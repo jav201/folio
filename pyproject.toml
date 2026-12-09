@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "folio"
+version = "0.1.0"
+description = "Keyboard-first terminal file and folder workbench for quick access, inspection, and safe actions."
+requires-python = ">=3.12"
+dependencies = [
+    "textual==8.2.8",
+    "rich==15.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.4",
+    "pytest-asyncio>=0.25.0",
+]
+
+[project.scripts]
+folio = "prototype:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
