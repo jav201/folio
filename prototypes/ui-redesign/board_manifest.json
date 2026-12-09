@@ -1,0 +1,192 @@
+{
+  "title": "folio — Round 1 UI & Screen-Economy Redesign",
+  "subtitle": "Real GNOME VTE truecolor captures (120x34 reference + 80x24 narrow) · Overhead cut from 41%–58% baseline down to 11.8%–16.7%",
+  "question": "Which layout variant (or combination of pieces) should we adopt as folio's real architecture for Increment 2?",
+  "variants": [
+    {
+      "id": "A",
+      "name": "Variant A — Station Bench (Corgi · Dark)",
+      "summary": "Top numbered bookmark strip [1]-[4], 2-column split tree + live inspector with 2x3 quick-action chips, braille proportional bars. Overhead: 11.8% at 120x34 (30 workspace rows), 16.7% at 80x24 (20 rows).",
+      "pros": [
+        "Maximum horizontal room for long Windows filenames in the tree (~68 cols at 120x34)",
+        "1-key numbered bookmark jumping [1]-[4] with zero sidebar width cost",
+        "High-contrast Corgi graphite/orange hierarchy + crisp braille density bars",
+        "All 6 quick actions ([e] Open, [x] Explorer, [y] CopyPath, [c] Copy, [m] Move, [!] Shell) visible in the inspector"
+      ],
+      "cons": [
+        "No persistent multi-folder Marked Queue sidebar (marked count is a header badge)",
+        "Copy/Move destination must be chosen in the review modal rather than a visible target pane"
+      ],
+      "frames": [
+        {
+          "label": "Browse + Format Profile (120x34)",
+          "path": "captures/png/varA__browse_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "Top row: numbered bookmarks [1]-[4] + project totals (replaces 4-row baseline header)",
+            "Right inspector: 2x3 quick-action chip deck + braille format profile + recent files",
+            "Overhead drops from 41% (baseline) to 11.8% (30 live workspace rows)"
+          ]
+        },
+        {
+          "label": "Binary File Hex Preview (120x34)",
+          "path": "captures/png/varA__file_preview_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "Live binary hex + ASCII strings preview renders inline beside the tree",
+            "Zero bottom #context panel needed — preview lives where the eye already inspects"
+          ]
+        },
+        {
+          "label": "Instant Filter 'torque' (120x34)",
+          "path": "captures/png/varA__filter_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "Typing / filters filenames immediately even before deep content indexing",
+            "Live HEAD + TAIL source preview for torque_map_v4.a2l"
+          ]
+        },
+        {
+          "label": "Safe Copy Review Modal (120x34)",
+          "path": "captures/png/varA__operation_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "Pre-flight sources, destination, KEEP BOTH collision policy, and safety check",
+            "Direct modal keys: c Commit / esc Cancel"
+          ]
+        },
+        {
+          "label": "Narrow Terminal (80x24)",
+          "path": "captures/png/varA__browse_80x24.png",
+          "size": "80x24",
+          "callouts": [
+            "20 workspace rows (vs 9 in baseline) — more than 2x visible files",
+            "Zero clipped Footer keys at 80 columns"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "name": "Variant B — Folio Rail (Darkside · Dark)",
+      "summary": "Persistent left Quick-Access Dock (Pinned Folders, Recent Roots, Marked Queue) + center table with eighth-block bars + right Dossier preview. Overhead: 11.8% at 120x34, 16.7% at 80x24.",
+      "pros": [
+        "Always-visible Pinned Folders, Recent Roots, and cross-folder Marked Queue in the left dock",
+        "Darkside discipline: electric blue strictly reserved for active focus and actions",
+        "Eighth-block solid fraction bars read cleanly at a glance on dark ground",
+        "Full Windows breadcrumb path displayed in the top bar"
+      ],
+      "cons": [
+        "3-column split leaves narrower filename width (~22 chars) at 120 cols (shines at 140-160+ cols)",
+        "Left dock auto-hides below 106 columns"
+      ],
+      "frames": [
+        {
+          "label": "Browse + Quick Dock (120x34)",
+          "path": "captures/png/varB__browse_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "Left 22-col Quick Dock: Pinned Folders [1]-[4], Recent Roots, and live Marked Queue",
+            "Center pane adapts columns dynamically so rows never wrap",
+            "Right dossier pairs 2x3 action chips with solid eighth-block format profile bars"
+          ]
+        },
+        {
+          "label": "Binary File Hex Preview (120x34)",
+          "path": "captures/png/varB__file_preview_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "Full path breadcrumb updates in top bar as selection moves",
+            "Inline hex + strings preview beside the tree"
+          ]
+        },
+        {
+          "label": "Instant Filter 'torque' (120x34)",
+          "path": "captures/png/varB__filter_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "FILTER: 10 hits badge lights up in Darkside electric blue",
+            "A2L head + tail preview updates live as cursor moves"
+          ]
+        },
+        {
+          "label": "Safe Copy Review Modal (120x34)",
+          "path": "captures/png/varB__operation_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "Marked Queue behind modal matches the 3 staged sources",
+            "Consistent collision and safety preflight"
+          ]
+        },
+        {
+          "label": "Narrow Terminal (80x24)",
+          "path": "captures/png/varB__browse_80x24.png",
+          "size": "80x24",
+          "callouts": [
+            "Dock and inspector collapse cleanly; 20 workspace rows with zero wrapping"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "name": "Variant C — Ledger Twin-Deck (Light Paper Ground)",
+      "summary": "Dual-pane Source <-> Target commander (zero destination path typing on copy/move) with p toggle to Live Preview, Swiss hairline bars, 1-row quick-action deck, and archival Ledger light ground. Overhead: 14.7% at 120x34, 16.7% at 80x24.",
+      "pros": [
+        "Dual-pane Source <-> Target makes Copy (c) and Move (m) 1-key operations without typing paths",
+        "Collisions in the target folder highlight live before you even open the Copy modal",
+        "High-legibility archival Ledger light ground (also supports live dark/light theme toggle)",
+        "Dedicated 1-row quick-action strip at the bottom makes every action key obvious"
+      ],
+      "cons": [
+        "Target folder and File Preview share the right pane (toggle via p) rather than showing simultaneously",
+        "Top bar shows active pair instead of all 4 pinned bookmarks at once"
+      ],
+      "frames": [
+        {
+          "label": "Dual-Pane Source <-> Target (120x34)",
+          "path": "captures/png/varC__browse_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "Right pane shows Target Folder (B) with amber collision flag on Torque_review_notes.docx",
+            "Swiss hairline bars (━─) keep the light paper ground airy and scannable",
+            "1-row Quick-Action strip above l LOG puts all 7 action hotkeys in plain sight"
+          ]
+        },
+        {
+          "label": "Preview Toggle — Binary Hex (120x34)",
+          "path": "captures/png/varC__file_preview_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "Pressing p flips the right pane between Target Folder (B) and Live Preview",
+            "Binary hex + strings preview renders cleanly on warm paper ground"
+          ]
+        },
+        {
+          "label": "Instant Filter 'torque' (120x34)",
+          "path": "captures/png/varC__filter_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "Instant filter narrows left tree while right pane previews A2L head + tail"
+          ]
+        },
+        {
+          "label": "Safe Copy Review Modal (120x34)",
+          "path": "captures/png/varC__operation_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "High-contrast archival modal with crisp navy frame and clear KEEP BOTH policy"
+          ]
+        },
+        {
+          "label": "Narrow Terminal (80x24)",
+          "path": "captures/png/varC__browse_80x24.png",
+          "size": "80x24",
+          "callouts": [
+            "Clean 20-row narrow tree with bold navy focus rail and zero clipped Footer keys"
+          ]
+        }
+      ]
+    }
+  ]
+}
