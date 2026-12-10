@@ -19,7 +19,7 @@ from gi.repository import Gdk, GLib, Gtk, Pango, Vte  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-PY_BIN = "python3"
+PY_BIN = os.environ.get("FOLIO_PYTHON") or shutil.which("python3") or "python3"
 
 
 def capture_one(option: str, scene: str, cols: int, rows: int, out_png: Path) -> None:

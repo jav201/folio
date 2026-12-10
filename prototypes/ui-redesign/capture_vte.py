@@ -19,7 +19,7 @@ from gi.repository import Gdk, GLib, Gtk, Pango, Vte  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-PY_BIN = "python3"
+PY_BIN = os.environ.get("FOLIO_PYTHON") or shutil.which("python3") or "python3"
 
 BG_BY_VARIANT = {"A": "#0d0d0d", "B": "#05070a", "C": "#eae2d0"}
 FG_BY_VARIANT = {"A": "#f2f2f2", "B": "#f0f4f8", "C": "#1c1a15"}

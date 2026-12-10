@@ -5,8 +5,37 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "folio"
 version = "1.1.0"
-description = "Keyboard-first terminal file and folder workbench for quick access, inspection, and safe actions."
+description = "Keyboard-first terminal file and folder workbench with Miller Explorer, anti-hang Root Finder, and safe reviewed actions."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
+authors = [
+    { name = "jav201" },
+]
+keywords = [
+    "tui",
+    "terminal",
+    "file-manager",
+    "explorer",
+    "textual",
+    "powershell",
+    "windows",
+    "cli",
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: System Administrators",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: System :: Filesystems",
+    "Topic :: Utilities",
+]
 dependencies = [
     "textual==8.2.8",
     "rich==15.0.0",
@@ -17,6 +46,12 @@ dev = [
     "pytest>=8.3.4",
     "pytest-asyncio>=0.25.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/jav201/folio"
+Repository = "https://github.com/jav201/folio"
+Issues = "https://github.com/jav201/folio/issues"
+Changelog = "https://github.com/jav201/folio/blob/main/CHANGELOG.md"
 
 [project.scripts]
 folio = "folio.app:main"

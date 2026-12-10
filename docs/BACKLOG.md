@@ -18,7 +18,7 @@ Canonical backlog for `folio` (`jav201/folio`). Kept lean, ordered by value, and
 - [x] **Inc 10:** First-class **Ad-Hoc PowerShell Command Bar (`:`)**: direct `:` entry into `> ` mode, inline `{path}`/`{dir}`/`{name}`/`{stem}`/`{marked}` single-quoted placeholder expansion (without duplicating args), persisted MRU ad-hoc command history (last 12), and 1-key `Alt+S` promotion directly into `FOLIO_HOME/tools.json`.
 - [x] **Inc 11:** Full `/tui-design` usability & visual remediation pass: color-coded responsive 2-col/1-col scrollable `HelpModal` (`?`), interactive keyboard+mouse `QuickDock` with always-visible group/folder cues, `Backspace`/`u` parent-folder (`..`) navigation, context-aware width-tiered `KeyLegendBar`, C-17 Rich `Text` option fix in `ToolLauncherModal`/`FuzzyWorkspaceHubModal`, live `↑`/`↓` + highlight in modal inputs, and 12-frame real GNOME VTE verification.
 - [x] **Inc 12 (`BL-01b`):** Group management (`rename_group`, `delete_group` migrating safely back to `General`) and interactive `Alt+L` **Relink** for offline (`!`) or moved roots inside `Ctrl+O` Workspace Hub (`Alt+R` rename group, `Ctrl+P` Command Palette entries).
-- [x] **Inc 13 (`v1.0.0` Release):** Retired the 6 legacy root baseline scripts from `jav201/folio` (leaving `legacy baseline` untouched), bumped package to `v1.0.0`, installed editable `folio` CLI in `venv`, added Windows PowerShell smoke-test checklist to `README.md`, merged to `main`, and tagged `v1.0.0`.
+- [x] **Inc 13 (`v1.0.0` Release):** Retired the 6 legacy root baseline scripts, bumped package to `v1.0.0`, installed editable `folio` CLI, added Windows PowerShell smoke-test checklist to `README.md`, merged to `main`, and tagged `v1.0.0`.
 - [x] **Stage 0 & Inc 14–15 (`v1.1.0` Option 3 Miller Explorer & Root Finder):** Round 3 `/tui-design` 3-variant real VTE prototype (`Option 3 Miller Crawler` selected), pure-Python lazy O(1)-directory crawler & Windows/POSIX anchor engine (`explorer.py`), and production 3-column Miller Explorer + wide `74%` streaming Root Finder (`explorer_widgets.py`, `f` toggle, `--explore` CLI flag).
 - [x] **Inc 16 (Finder Efficiency & Anti-Hang):** Same-filesystem guard (`st_dev` skips FUSE/remote & POSIX virtual mounts), Fast vs. Deep (`Alt+D`) safety budgets with honest `stop_reason`, time-throttled streaming (`≤8 msg/s`) + targeted refresh, zero-`relpath` hot loop, basename-participation relevance filter, and expanded build/cache/bare-git ignore set (`~` 4.05 s FUSE hang → 326 ms).
 - [x] **Inc 17 (Independent Explorer Sorting):** Pane-aware `o` / `Shift+O` and clickable header sort switchers for Folders (`A-Z` / `Z-A` / `REC↓` / `★PIN`), Files (`A-Z` / `Z-A` / `REC↓` / `SIZE↓` / `TYPE`), and Finder hits (`RANK` / `A-Z` / `SIZE↓`), persisted independently in `bookmarks.json`.
@@ -45,7 +45,7 @@ Canonical backlog for `folio` (`jav201/folio`). Kept lean, ordered by value, and
 ### BL-04 · Engineering & Platform Carry-Overs
 - **Real Windows host smoke test:** Run the 2-minute Windows PowerShell checklist in `README.md` on a real Windows box (`CF_UNICODETEXT` clipboard, Recycle Bin, `explorer.exe /select`, `wt.exe -d`, `ff` wrapper, `:` `$PROFILE` aliases).
 - **Module size hygiene:** Consider splitting `apply_directory_update` out of `src/folio/scanner.py` if scanner grows further.
-- **Legacy cleanup:** Retired the 6 legacy root baseline scripts in `jav201/folio` (`v1.0.0`); original `legacy baseline` folder left untouched on disk.
+- **Legacy cleanup:** Retired the 6 legacy root baseline scripts prior to `v1.0.0`.
 
 ---
 

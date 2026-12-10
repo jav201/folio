@@ -1,49 +1,202 @@
-# folio
+<p align="center">
+  <img src="docs/assets/folio-logo.png" width="168" alt="folio pixel-art logo — a running amber folder wearing glasses" />
+</p>
 
-Keyboard-first terminal file & folder workbench for quick access, inspection, and safe actions.
+<h1 align="center">folio</h1>
 
-Built with [Textual](https://textual.textualize.io/) (8.2.8) and [Rich](https://rich.readthedocs.io/) (15.0.0) using the **Folio Rail** layout + **Corgi** default palette (`Darkside` and `Ledger` switchable live via `t`). Designed **Windows-first** (Win32 `CF_UNICODETEXT` clipboard, `\\?\` extended paths, `explorer.exe /select`, `wt.exe -d`, Windows Terminal 1-cell glyph discipline) with full **Linux / POSIX** secondary support (`wl-copy`/`xclip`/`xsel`, `xdg-open`, `$TERMINAL`/`cosmic-term`).
+<p align="center">
+  <strong>Keyboard-first terminal file and folder workbench for fast navigation, inspection, and safe actions.</strong>
+</p>
 
-## What It Does
+<p align="center">
+  <a href="https://github.com/jav201/folio/actions/workflows/ci.yml"><img src="https://github.com/jav201/folio/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <img src="https://img.shields.io/badge/python-3.12%2B-3776ab?style=flat" alt="Python 3.12+" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-ff8a2b?style=flat" alt="MIT License" /></a>
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-6ec6f5?style=flat" alt="Windows and Linux" />
+</p>
 
-- **Option 3 Miller Explorer & Root Finder (`f` toggle or `folio --explore`):**
-  - 3-column lazy Miller folder crawler (`Parent` │ `Current Folders` with drive/root chips `~`/`C:`/`D:`/`/` via `d` │ `Live Files` table) with zero indentation drift at any depth, `←`/`→` horizontal glide (leaf folders hand off straight to Files), inline `★ Group` badges, and direct `p` / `Ctrl+G` / `[` / `]` pinning & grouping.
-  - **Cancellable Wide `74%` Root Finder (`/`):** Anchors on the current root folder (`26%` left) and streams matches across a wide `74%` results drawer with `Alt+F` (`FOLDERS+FILES` ↔ `FOLDERS ONLY`), `Alt+D` (`FAST` vs. `DEEP` safety budget), `Alt+H` (hidden/ignored dirs), same-filesystem mount protection (never hangs on FUSE/remote mounts like `gdrive` or `/proc`), `g` reveal in Miller, and `Enter` open in Workbench.
-  - **Independent Pane-Aware Sorting (`o` / `Shift+O` / Clickable Headers):** Separate persisted sort modes for Folders (`A-Z` / `Z-A` / `REC↓` / `★PIN`), Files (`A-Z` / `Z-A` / `REC↓` / `SIZE↓` / `TYPE` with clickable `NAME`/`TYPE`/`SIZE`/`MODIFIED` headers), and Finder hits (`RANK` / `A-Z` / `SIZE↓`).
-- **Grouped Quick-Access Dock (`[` / `]`, `1`–`9`, `p`, `Ctrl+G`, `Ctrl+O`):** Interactive keyboard + mouse Dock with opt-in named folder groups (`◀ WORK (1/2) ▶`, flat `"General"` by default), independent `[1]–[9]` slots per group, red `!` offline badges with **`Alt+L` Relink**, group rename (`Alt+R` / `Ctrl+P`) & safe delete-to-General (`Ctrl+P`), a frecency-ranked **`Ctrl+O` Workspace Hub** (`#group` filter + `Alt+A` Archive/Restore), and a cross-folder **Marked Queue** that persists while you switch roots.
-- **Instant Filter (`/`) + Background Content Search (`Ctrl+F`):**
-  - `/` filters file and folder names immediately as you type (auto-expanding matching branches).
-  - `Ctrl+F` runs a bounded, non-blocking streaming literal search across text/source/S19/HEX, binary ASCII & UTF-16LE strings, and stdlib OOXML (`.docx`/`.xlsx`/`.pptx`) — surfacing match evidence excerpts inline and reporting unsupported/denied files honestly.
-- **Live Dossier Inspector:** Balanced 2×3 quick-action chips, per-folder format profile bars (`block` / `braille` / `line` via `b`), and bounded streaming previews (16 KiB head + 8 KiB tail for text, hex + printable strings for binaries, **`.zip` archive manifest inspection**, honest encrypted PDF / symlink detection).
-- **1-Key Quick Actions & Safe Reviewed File Ops:**
-  - `y` copy selected or all marked paths to clipboard · `e` open file with OS handler · `x` reveal in Explorer / file manager · `!` open terminal in folder · `s` **Send To / Run Tool & PowerShell Scripts** (`FOLIO_HOME/tools.json` + ad-hoc `> my-alias` with `$PROFILE` loaded) · `Q` quit & `cd` current shell into selected folder.
-  - `c` Copy / `m` Move open a non-blocking pre-flight review modal with live destination input, **remembered recent destinations per group (`Alt+1..3`)**, disk free-space check, self-containment guard, live progress + `Esc` cancel, and explicit collision policy (**`KEEP BOTH`** default — zero silent overwrites).
-  - `z` **Zip / Extract** bundles marked or selected items atomically into a `.zip` (with `KEEP BOTH` + remembered targets), or safely extracts a selected `.zip` with **Zip Slip path-traversal protection** and live progress.
-  - `D` **Safe OS Trash** moves selected/marked items to the Windows Recycle Bin (`FOF_ALLOWUNDO`) or Linux Trash (`gio` / XDG) behind confirmation — never permanent `rm`.
-  - `R` Rename and `N` New Folder validate names and refuse sibling overwrites.
-- **Persistent Preferences & Tight Screen Economy:** Remembers your palette, bar style, sort order, and active group automatically across launches while keeping `11.8%` overhead at `120×34` (`30` workspace rows) and `16.7%` at `80×24` (`20` workspace rows), enforced by `pytest` + `/tui-design` static/runtime gates.
+---
 
-## Install & Run
+`folio` is a terminal user interface (TUI) built with [Textual](https://textual.textualize.io/) and [Rich](https://rich.readthedocs.io/). It combines two synchronized modes in one lightweight terminal window:
 
-Requires Python 3.12+.
+1. **Workbench Mode** — inspect a project folder with proportional size bars, grouped bookmarks, live file previews, content search, and pre-flight file operations.
+2. **Explorer Mode** — crawl drives and nested folders lazily with a 3-column Miller browser, sort folders and files independently, pin folders into groups, and search under any root folder with an anti-hang Root Finder.
+
+`folio` targets **Windows first** (Win32 UTF-16 clipboard, Win32 Recycle Bin, `\\?\` extended paths, `explorer.exe /select`, `wt.exe -d`, Windows PowerShell `$PROFILE` aliases, and 1-cell Windows Terminal glyphs) with full **Linux / POSIX** support (`wl-copy`/`xclip`/`xsel`, `gio`/XDG Trash, `xdg-open`, `$TERMINAL`).
+
+> **Writing convention:** Procedures in this document follow **ASD-STE100** structural rules (active voice, short imperative steps, one term per concept) while retaining standard CLI and software technical terms (`toggle`, `pin`, `fuzzy`, `symlink`, `CLI`, `TUI`, `PowerShell`).
+
+---
+
+## Screenshots
+
+### Workbench Mode (`QuickDock` · `FolioTree` · `Dossier`)
+
+![folio Workbench Mode showing QuickDock groups, proportional folder size bars, and live Dossier format profile](docs/assets/workbench.png)
+
+### Explorer Mode (3-Column Miller Crawler & Independent Sorting)
+
+![folio Explorer Mode showing Parent siblings, Current Folders sorted Pinned-First, and Live Files sorted Size-Descending](docs/assets/explorer-miller.png)
+
+### Wide `74%` Root Finder Drawer (`/`)
+
+![folio Root Finder anchored on Projects with a wide 74% streaming results drawer](docs/assets/root-finder.png)
+
+---
+
+## Core Terminology
+
+`folio` uses one consistent term for each interface component:
+
+| Term | Meaning |
+|---|---|
+| **Workbench** | The default 3-pane workspace (`QuickDock` + recursive `FolioTree` + `Dossier`) for deep inspection and file actions. |
+| **Explorer** | The 3-column Miller browser (`Parent` + `Current Folders` + `Live Files`) for lazy disk traversal and folder curation. Press `f` to toggle. |
+| **QuickDock** | The left rail in Workbench that holds `[1]`–`[9]` pinned folders for the active group, other groups, recent roots, and the `Marked Queue`. |
+| **Dossier** | The right pane in Workbench that shows quick-action chips, format-profile bars, `.zip` manifests, and bounded file previews. |
+| **Marked Queue** | A cross-folder staging list of items marked with `Space`. Marked items stay queued when you switch folders or modes. |
+| **Root Finder** | The cancellable breadth-first search bar (`/`) inside Explorer that searches under the current root folder. |
+| **Group** | A named collection of up to 9 pinned folders (`[1]`–`[9]`). All folders start in `General` until you create or assign a group with `Ctrl+G`. |
+
+---
+
+## Requirements
+
+- **Python:** 3.12 or newer.
+- **Operating System:** Windows 10/11 (PowerShell 7 `pwsh` or Windows PowerShell 5.1) or Linux (Wayland / X11).
+- **Terminal:** Any truecolor terminal (`Windows Terminal`, `GNOME Terminal`, `Alacritty`, `WezTerm`, `Kitty`). Recommended minimum size: `80×24` (`120×34` for full 3-pane layout).
+
+---
+
+## Quick Start
+
+### 1. Install `folio`
+
+Run these commands in your terminal:
 
 ```bash
+git clone https://github.com/jav201/folio.git
+cd folio
 pip install -e .
-folio [optional/path/to/folder]
-folio --explore [optional/path/to/folder]   # Launch directly in Miller Explorer mode
 ```
 
-Or run directly from source:
+### 2. Launch `folio`
+
+Choose one startup mode:
 
 ```bash
-PYTHONPATH=src python -m folio.app /path/to/folder
+folio                           # Open the last folder (or current directory) in Workbench
+folio /path/to/project          # Open a specific folder in Workbench
+folio --explore                 # Launch directly in Miller Explorer mode
+folio --explore D:\Projects     # Launch Miller Explorer at a specific root
 ```
 
-### Shell `cd` Integration (`ff` wrapper)
+### 3. Essential First-Minute Flow
 
-Press **`Q`** inside `folio` to quit and `cd` your current shell directly into the selected folder (or parent folder of the selected file).
+1. Press `f` to toggle between **Workbench** and **Explorer**.
+2. In **Explorer**, press `d` to cycle drives or root anchors (`~`, `C:`, `D:`, `/`).
+3. Press `↑`/`↓` to highlight a folder and inspect its files immediately in the right pane.
+4. Press `→` to drill into a folder (or enter the right Files pane on a leaf folder) and `←` to step back up.
+5. Press `p` to pin the highlighted folder into the active group, or `Ctrl+G` to assign it to a named group.
+6. Press `/` to search under the current root folder, then press `g` to reveal a hit in Miller or `Enter` to open it in **Workbench**.
+7. Press `?` at any time to open the color-coded **Keymap Reference**.
 
-**PowerShell (`$PROFILE`):**
+---
+
+## Key Capabilities
+
+### Explorer Mode & Anti-Hang Root Finder
+
+- **Lazy `O(1)`-Directory Crawling:** Reads one directory level on demand via `os.scandir()` without following symlinks. Navigating large drives (`C:\`, `~`) stays instantaneous.
+- **Windows & POSIX Root Anchors (`d`):** Decodes Windows drive letters via `kernel32.GetLogicalDrives()` without probing unmounted media. On Linux/macOS, exposes `~`, `/`, and non-empty `/mnt` or `/Volumes` mounts.
+- **Independent Pane-Aware Sorting (`o` / `Shift+O` / Mouse Click):**
+  - **Folders:** `NAME A-Z`, `NAME Z-A`, `RECENT ↓`, and `PINNED ★ FIRST` (floats pinned folders to the top).
+  - **Files:** `NAME A-Z`, `NAME Z-A`, `RECENT ↓`, `SIZE ↓`, and `TYPE A-Z`. Click `NAME`, `TYPE`, `SIZE`, or `MODIFIED` headers to sort immediately.
+  - **Finder Hits:** `RANK` (relevance), `NAME A-Z`, and `SIZE ↓`.
+  - Press `o` to sort the focused pane, or `Shift+O` to sort the opposite pane without moving focus. Both folder and file sort modes persist across sessions.
+- **Anti-Hang Root Finder (`/`):**
+  - **Same-Filesystem Guard:** Records `st_dev` and refuses to cross into remote FUSE mounts (such as Google Drive / rclone) or POSIX virtual filesystems (`/proc`, `/sys`, `/dev`, `/run`). The mount directory itself remains searchable, and skipped mounts are reported honestly.
+  - **Fast vs. Deep Budgets (`Alt+D`):** Defaults to Fast mode (`depth ≤ 8`, `15,000` dirs, `4.0 s` cap, `500` hits) for sub-second responses. Press `Alt+D` to widen caps to Deep mode (`depth ≤ 24`, `100,000` dirs, `20.0 s`).
+  - **Scope & Hidden Toggles:** Press `Alt+F` to switch between `FOLDERS+FILES` and `FOLDERS ONLY`. Press `Alt+H` to include dotfiles and ignored build/cache directories (`.git`, `node_modules`, `CMakeFiles`, `site-packages`, `__pycache__`, `.venv`, bare `*.git`).
+  - **Throttled Streaming:** Flushes the first hit immediately and caps intermediate redraws (`≤ 8/s`) so `Esc` cancels at any time without UI freeze.
+
+### Workbench Mode, Groups & Workspace Hub
+
+- **Grouped Bookmarks (`[` / `]`, `1`–`9`, `p`, `Ctrl+G`):** Keep up to 9 quick-jump pins per named group. Switch groups with `[` and `]` or interact directly with `QuickDock` via keyboard (`Shift+Tab`, `↑`/`↓`, `Enter`, `←`/`→`) or mouse click.
+- **Frecency Workspace Hub (`Ctrl+O`):** Fuzzy-search across all pinned, recent, and archived folders. Filter by `#group`, `offline`, or `archived`. Press `Alt+A` to archive/restore, `Alt+L` to relink moved or offline (`!`) folders, `Alt+R` to rename a group, or `Alt+G` to change a folder's group.
+- **Instant Filter (`/`) & Background Content Search (`Ctrl+F`):**
+  - `/` filters file and folder names in real time and auto-expands matching branches.
+  - `Ctrl+F` searches text/source/S19/HEX files, binary ASCII & UTF-16LE strings, and stdlib OOXML documents (`.docx`, `.xlsx`, `.pptx`) in a background thread, surfacing match excerpts inline.
+- **Live Dossier Previews:** Bounded streaming head/tail text previews (16 KiB head + 8 KiB tail), binary hex + printable strings sample, `.zip` archive manifest listing, and honest status indicators for symlinks and encrypted PDFs.
+
+### Safe Reviewed File Operations
+
+> **Safety invariants:** `folio` never overwrites existing files silently, never executes permanent `rm`, and never invokes shell interpolation on filenames.
+
+- **Copy (`c`) & Move (`m`):** Opens a pre-flight review modal with disk free-space check, self-containment guard, remembered recent destinations per group (`Alt+1`–`Alt+3`), explicit collision policy (**`KEEP BOTH`** default, `SKIP`, or `OVERWRITE`), and a non-blocking worker with live progress and `Esc` cancel.
+- **Zip & Extract (`z`):** Bundles marked or selected items atomically into a `.zip` archive, or extracts a selected `.zip` with **Zip Slip path-traversal protection**.
+- **Reversible OS Trash (`D`):** Moves selected or marked items to the **Windows Recycle Bin** (`SHFileOperationW` with `FOF_ALLOWUNDO`) or **Linux Trash** (`gio trash` with XDG Trash fallback) behind a confirmation dialog.
+- **Rename (`R`) & New Folder (`N`):** Validates names and blocks sibling overwrites.
+
+---
+
+## Custom Tools & Windows PowerShell Integration (`s` / `:`)
+
+`folio` integrates directly with Windows PowerShell scripts, `$PROFILE` aliases, and external CLI/GUI tools without shell-injection risk (all PowerShell path arguments use single-quoted literal escaping).
+
+### Run an Ad-Hoc PowerShell Command (`:`)
+
+1. Select a file, folder, or mark multiple items with `Space`.
+2. Press `:` to open the ad-hoc PowerShell bar (`> `).
+3. Type a `$PROFILE` alias or inline command:
+   - Bare alias: `my-s19-tool` (automatically appends single-quoted selected or marked paths).
+   - Inline placeholders: `Get-FileHash {path} -Algorithm SHA256` or `my-script -Out {dir} {marked}`.
+4. Press `Alt+M` to toggle **`CAPTURE`** (view output in `CommandOutputModal`, copy with `Alt+Y`) vs. **`INTERACTIVE`** (suspend `folio` and run in the terminal).
+5. Press `Alt+S` to promote any command from the 12-item MRU history into `tools.json`.
+
+Supported placeholders: `{path}`, `{dir}`, `{name}`, `{stem}`, `{marked}`, `{marked[0]}`, `{marked[1]}`.
+
+### Save Reusable Tools (`s` and `tools.json`)
+
+1. Press `s` to open the Tool Launcher modal.
+2. Press `Alt+E` to create and open `%LOCALAPPDATA%\folio\tools.json` (or `~/.config/folio/tools.json` on Linux).
+3. Add entries using `kind`: `"pwsh_alias"`, `"ps1"`, or `"argv"`, and `mode`: `"capture"`, `"interactive"`, or `"detached"`.
+
+```json
+{
+  "version": 1,
+  "tools": [
+    {
+      "id": "ps-sha256",
+      "label": "SHA-256 Hash (PowerShell)",
+      "kind": "pwsh_alias",
+      "mode": "capture",
+      "scope": "file",
+      "command": "Get-FileHash -Algorithm SHA256",
+      "args": ["{path}"],
+      "load_profile": false
+    },
+    {
+      "id": "pack-release",
+      "label": "Run Release Script (.ps1)",
+      "kind": "ps1",
+      "mode": "interactive",
+      "scope": "folder",
+      "command": "~/scripts/pack-release.ps1",
+      "args": ["{path}"]
+    }
+  ]
+}
+```
+
+---
+
+## Shell `cd` Integration (`Q` and `ff`)
+
+Press **`Q`** to exit `folio` and change your current shell directory to the selected folder (or parent folder of the selected file). Add the `ff` wrapper to your shell profile:
+
+### PowerShell (`$PROFILE`)
+
 ```powershell
 function ff {
     $tmp = [System.IO.Path]::GetTempFileName()
@@ -60,7 +213,8 @@ function ff {
 }
 ```
 
-**Bash / Zsh (`~/.bashrc` or `~/.zshrc`):**
+### Bash / Zsh (`~/.bashrc` or `~/.zshrc`)
+
 ```bash
 ff() {
     local tmp target
@@ -74,84 +228,80 @@ ff() {
 }
 ```
 
-### Custom Tools & Ad-Hoc Windows PowerShell Commands (`s` / `:` / `tools.json`)
+---
 
-- Press **`:`** to open the **Ad-Hoc PowerShell Command Bar** (`> `) with your `$PROFILE` loaded, MRU command history (last 12 commands), inline `{path}` / `{dir}` / `{name}` / `{stem}` / `{marked}` single-quoted placeholders, `Alt+M` (`CAPTURE` vs `INTERACTIVE`), and **`Alt+S`** to promote any ad-hoc command straight into `tools.json`:
-  - Bare alias: `: my-s19-tool` → automatically appends single-quoted selected/marked path(s).
-  - Inline pipeline: `: Get-Content {path} -Tail 40` or `: my-script -Out {dir} {marked}`.
-- Press **`s`** on any file, folder, or marked queue to pick from auto-detected tools (`VS Code`, `s19_app`, `agy`, `claude`, `PowerShell`) and your saved `FOLIO_HOME/tools.json` entries (`Alt+E` creates and opens a starter file).
+## Keymap Reference
 
-Example `%LOCALAPPDATA%\folio\tools.json`:
-```json
-{
-  "version": 1,
-  "tools": [
-    {
-      "id": "my-s19-parser",
-      "label": "Run my-s19 alias (PowerShell $PROFILE)",
-      "kind": "pwsh_alias",
-      "mode": "capture",
-      "scope": "file",
-      "extensions": [".s19", ".hex"],
-      "command": "my-s19",
-      "args": ["{marked}"],
-      "load_profile": true
-    },
-    {
-      "id": "pack-release",
-      "label": "Run release script (.ps1)",
-      "kind": "ps1",
-      "mode": "interactive",
-      "scope": "folder",
-      "command": "~/scripts/pack-release.ps1",
-      "args": ["{path}"]
-    }
-  ]
-}
-```
+| Category | Key | Action |
+|---|---|---|
+| **Modes** | `f` | Toggle **Workbench** and **Explorer** |
+| **Explorer** | `d` | Cycle drives and root anchors (`~`, `C:`, `D:`, `/`) |
+| **Explorer** | `←` / `→` (`h` / `l`) | Glide up to parent / drill into folder (or into Files on a leaf) |
+| **Explorer** | `Enter` | Open highlighted folder (or file's parent) in **Workbench** |
+| **Root Finder** | `/` · `Esc` | Start Root Finder under current root · Clear Finder |
+| **Root Finder** | `Alt+F` · `Alt+D` · `Alt+H` | Toggle scope (`All`/`Dirs`) · Toggle `Fast`/`Deep` · Toggle hidden |
+| **Root Finder** | `g` | Reveal highlighted Finder hit in Miller columns |
+| **Sorting** | `o` / `Shift+O` | Cycle sort for focused pane / opposite pane (Explorer) or tree |
+| **Groups** | `[` / `]` · `1`–`9` · `p` · `Ctrl+G` | Switch group · Jump to pin · Pin/unpin · Assign group |
+| **Navigation** | `Ctrl+O` · `a` · `Bksp` / `u` · `Tab` | Workspace Hub · Open path · Parent folder · Cycle panes |
+| **Search** | `/` · `Ctrl+F` | Instant filename filter (Workbench) · Content search |
+| **Quick Actions** | `y` · `e` · `x` · `!` · `s` · `:` | Copy path(s) · Open OS app · Reveal in FM · Terminal · Tools · PS cmd |
+| **File Ops** | `Space` · `X` · `c` · `m` · `z` · `D` · `R` · `N` | Mark · Clear · Copy · Move · Zip/Extract · Trash · Rename · New folder |
+| **Appearance** | `t` · `b` · `r` · `l` | Cycle palette (`Corgi`/`Darkside`/`Ledger`) · Bar style · Rescan · Log |
+| **System** | `Ctrl+P` · `?` · `Q` · `q` | Command palette · Keymap help · Quit & `cd` · Quit |
 
-## Keymap
+---
 
-| Key | Action |
+## Configuration & State (`FOLIO_HOME`)
+
+`folio` stores local state as atomic JSON files (temp file + replace) in:
+
+- **Windows:** `%LOCALAPPDATA%\folio\`
+- **Linux / macOS:** `$XDG_CONFIG_HOME/folio/` (defaults to `~/.config/folio/`)
+- **Override:** Set the `FOLIO_HOME` environment variable to isolate or relocate config files.
+
+| File | Contents |
 |---|---|
-| `f` · `d` · `Alt+F` · `Alt+D` · `Alt+H` · `g` | Toggle Workbench/Explorer · Cycle drives/roots · Finder scope · Fast/Deep cap · Hidden/ignored · Reveal Finder hit |
-| `↑/↓` or `j/k` · `←/→` · `g/G` · `Bksp` / `u` | Move cursor · Collapse/Expand or Miller glide · Top/Bottom · Parent folder (`..`) |
-| `[` / `]` · `1`–`9` · `p` · `Ctrl+G` · `Ctrl+O` · `a` | Switch group · Jump to group pin · Pin/Unpin · Assign group · Workspace Hub · Open folder |
-| `/` · `Ctrl+F` · `Esc` | Instant filter (Workbench) / Root Finder (Explorer) · Content search · Clear / Back |
-| `Space` · `X` | Mark/unmark item in cross-folder queue · Clear queue |
-| `y` · `e` · `x` · `!` · `s` · `:` | Copy path(s) · Open · Explorer/FM · Shell · Tools · Ad-hoc PowerShell cmd |
-| `c` · `m` · `z` · `D` · `R` · `N` | Copy · Move · Zip / Extract `.zip` · OS Trash · Rename · New folder |
-| `o` / `O` · `b` · `t` · `r` · `l` | Sort focused / other pane (Explorer) or tree · Bar style · Palette · Rescan · Event log |
-| `Ctrl+P` · `?` · `Q` · `q` | Command palette · Full keymap · Quit & `cd` here · Quit |
+| `bookmarks.json` | Schema v2 store: grouped `[1]`–`[9]` pins, recent roots, frecency counts, archive state, recent Copy/Move destinations, MRU PowerShell history, and UI preferences (`palette`, `bar_form`, `sort_mode`, `active_group`, `explorer_folder_sort`, `explorer_file_sort`). |
+| `tools.json` | Optional user-defined PowerShell aliases, `.ps1` scripts, and external CLI/GUI tools. |
+
+`folio` makes **zero network calls** and collects **zero telemetry**.
+
+---
 
 ## Architecture (`src/folio/`)
 
-- `models.py` — `Entry` tree model, instant filter, sibling sort, suffix rollups, `MarkedQueue`
-- `bookmarks.py` — Atomic JSON store for pinned folders & recent roots (`%LOCALAPPDATA%\folio\bookmarks.json` / `~/.config/folio/bookmarks.json`, `FOLIO_HOME` override)
-- `scanner.py` — Symlink/reparse-safe threaded `MetadataScanner` with branch priority
-- `actions.py` — Cross-platform clipboard & argv-list-only OS handoff seams
-- `preview.py` — Streaming bounded text head/tail & binary hex/strings previewer
-- `fileops.py` & `op_modals.py` — Pre-flight Copy/Move/Zip/Extract/Trash/Rename/Mkdir planner, executor, and modals
-- `tools.py` — Windows PowerShell-first external tool, `.ps1` script & `$PROFILE` alias runner (`FOLIO_HOME/tools.json`)
-- `search.py` — Background streaming literal search (text, binary ASCII/UTF-16LE, stdlib OOXML)
-- `explorer.py` & `explorer_widgets.py` — Lazy O(1)-directory Miller crawler, Windows/POSIX drive anchors, anti-hang BFS Root Finder, and Option 3 Miller widgets
-- `themes.py`, `widgets.py`, `app.py` — Corgi/Darkside/Ledger palettes, Folio Rail widgets, and `FolioApp`
-
-## Testing & Verification
-
-```bash
-env -u NO_COLOR pytest -v
+```text
+src/folio/
+├── models.py            # Entry tree model, instant filter, sibling sort, MarkedQueue
+├── bookmarks.py         # Atomic schema v2 JSON persistence for groups, hub & preferences
+├── scanner.py           # Symlink/reparse-safe background MetadataScanner with branch priority
+├── explorer.py          # Lazy O(1)-dir Miller crawler, drive anchors & anti-hang BFS Root Finder
+├── explorer_widgets.py  # Option 3 MillerParentPane, MillerCurrentPane & ExplorerFilesFinderPane
+├── preview.py           # Bounded text head/tail, binary hex/strings & .zip manifest previewer
+├── search.py            # Background streaming content search (text, binary ASCII/UTF-16LE, OOXML)
+├── actions.py           # Cross-platform clipboard & argv-list-only OS handoff seams
+├── fileops.py           # Pre-flight Copy/Move/Zip/Extract/Trash/Rename/Mkdir planner & worker
+├── tools.py             # Windows PowerShell $PROFILE alias, .ps1 script & CLI tool runner
+├── themes.py            # Corgi (default), Darkside, and Ledger semantic palettes & bar styles
+├── widgets.py           # QuickDock, FolioTree, DossierInspector, EventLog & KeyLegendBar
+├── op_modals.py         # Review modals, Workspace Hub, Tool Launcher, Output Viewer & HelpModal
+└── app.py               # FolioApp controller, keybindings, Command Palette & CLI entry point
 ```
 
-### Windows PowerShell Smoke-Test Checklist (`v1.1.0`)
+---
 
-After cloning on Windows (`git clone https://github.com/jav201/folio.git && cd folio && pip install -e .`):
+## Development & Testing
 
-1. **CLI & Shell `cd` (`ff`):** Add the PowerShell `ff` function above to `$PROFILE`, run `ff`, step up with `Backspace`, enter a subfolder, press `Q` → confirm your shell lands in that folder.
-2. **Miller Explorer & Root Finder (`f` / `--explore`):** Press `f` → press `d` to cycle `~`, `C:\`, `D:\` (instant via `GetLogicalDrives()` bitmask) → glide with `←`/`→`, press `o` / `Shift+O` to sort folders (`★PIN`/`REC↓`) and files (`SIZE↓`/`TYPE`) independently → press `/` to search under a root (`Alt+F` folders-only, `Alt+D` deep, `g` reveal, `p` pin, `Enter` open in Workbench).
-3. **Win32 Clipboard & OS Handoff:** Select a file → press `y` (paste into Notepad to verify UTF-16 clipboard), `x` (opens Explorer with file selected), `!` (opens Windows Terminal in folder).
-4. **Interactive Dock & Groups:** Press `p` + `Ctrl+G` to create a second group, `Shift+Tab` into Dock (`↑↓`/`Enter`/`←→`), `Ctrl+O` Hub (`Alt+A` Archive, `Alt+L` Relink, `Alt+R` Rename group).
-5. **Safe Ops & Recycle Bin:** Mark 2 files with `Space` → `z` create `.zip` → clear (`X`) → preview `.zip` manifest → `z` extract → press `D` on a scratch file and confirm it lands in the **Windows Recycle Bin**.
-6. **Ad-Hoc PowerShell (`:`):** Press `:` → type `Get-FileHash {path} -Algorithm SHA256` or one of your `$PROFILE` aliases → verify output in `CommandOutputModal` (`Alt+Y` copies output, `Alt+S` saves into `%LOCALAPPDATA%\folio\tools.json`).
+Install development dependencies and run the full test suite (79 unit and Textual Pilot integration tests):
 
-See [docs/BACKLOG.md](docs/BACKLOG.md) for delivery history and post-v1 ideas.
+```bash
+pip install -e ".[dev]"
+pytest -v
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md), and [SECURITY.md](SECURITY.md) for contribution guidelines, release history, and security reporting.
+
+## License
+
+Released under the [MIT License](LICENSE). Copyright (c) 2026 jav201.
