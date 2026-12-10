@@ -1,4 +1,4 @@
-"""Folio Rail TUI widgets: QuickDock, FolioTree, DossierInspector, EventLog."""
+"""Folio Rail TUI widgets: QuickDock, FolioTree, DossierInspector, EventLog, KeyLegendBar."""
 from __future__ import annotations
 
 import os
@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from rich.text import Text
+from textual import events
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical, VerticalScroll
@@ -29,60 +30,249 @@ if TYPE_CHECKING:
     from folio.app import FolioApp
 
 
+def tail_clip(text: str, width: int) -> str:
+    """Clip a long path keeping its distinctive tail (`…/Github/folio/tests`)."""
+    if width <= 0:
+        return ""
+    if len(text) <= width:
+        return text
+    if width <= 2:
+        return text[-width:]
+    return "…" + text[-(width - 1) :]
+
+
 class QuickDock(Static):
-    """Left Quick-Access Dock (Option 1): Group Switcher [ / ], [1]-[9] pins, Other Groups, Marked Queue."""
+    """Interactive Left Quick-Access Dock: Group Switcher [/], [1]-[9] pins, Other Groups, Recents & Queue."""
 
     can_focus = True
+    BINDINGS = [
+        Binding("up", "prev_item", "Up", show=False),
+        Binding("k", "prev_item", "Up", show=False),
+        Binding("down", "next_item", "Down", show=False),
+        Binding("j", "next_item", "Down", show=False),
+        Binding("enter", "activate_item", "Open/Switch", show=False),
+        Binding("space", "activate_item", "Open/Switch", show=False),
+        Binding("left", "prev_group", "Prev group", show=False),
+        Binding("h", "prev_group", "Prev group", show=False),
+        Binding("right", "next_group", "Next group", show=False),
+        Binding("l", "next_group", "Next group", show=False),
+    ]
+
+    def __init__(self, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self.cursor: int = 0
+        self._row_items: list[tuple[str, str, int]] = []  # (kind, value, visual_line_y)
+        self._pill_line: int = 0
+
+    def _collect_items(self) -> list[tuple[str, str]]:
+        """Return ordered navigable items `(kind, value)` currently displayed in the Dock."""
+        app: FolioApp = self.app  # type: ignore[assignment]
+        groups = app.bookmarks.groups()
+        grp = app.active_group if app.active_group in groups else groups[0]
+        grp_pins = app.bookmarks.pins_in_group(grp)
+        items: list[tuple[str, str]] = [("pin", bm.path) for bm in grp_pins]
+        other_groups = [g for g in groups if g != grp]
+        for og in other_groups[:5]:
+            items.append(("group", og))
+        pin_keys = {norm_key(b.path) for b in grp_pins}
+        recents = [r for r in app.bookmarks.recents if not r.archived and norm_key(r.path) not in pin_keys][:3]
+        for rec in recents:
+            items.append(("recent", rec.path))
+        return items
+
+    def highlighted_item(self) -> tuple[str, str] | None:
+        items = self._collect_items()
+        if not items:
+            return None
+        self.cursor = max(0, min(self.cursor, len(items) - 1))
+        return items[self.cursor]
+
+    def highlighted_path(self) -> str | None:
+        item = self.highlighted_item()
+        if item is not None and item[0] in {"pin", "recent"}:
+            return item[1]
+        return None
+
+    def _move(self, delta: int) -> None:
+        items = self._collect_items()
+        if not items:
+            return
+        self.cursor = (self.cursor + delta) % len(items)
+        self.refresh()
+
+    def action_prev_item(self) -> None:
+        self._move(-1)
+
+    def action_next_item(self) -> None:
+        self._move(1)
+
+    def action_prev_group(self) -> None:
+        self.cursor = 0
+        self.app.action_prev_group()  # type: ignore[attr-defined]
+
+    def action_next_group(self) -> None:
+        self.cursor = 0
+        self.app.action_next_group()  # type: ignore[attr-defined]
+
+    def action_activate_item(self) -> None:
+        item = self.highlighted_item()
+        if item is None:
+            return
+        kind, value = item
+        app: FolioApp = self.app  # type: ignore[assignment]
+        if kind == "group":
+            app.switch_to_group(value)
+            self.cursor = 0
+            self.refresh()
+            return
+        if not os.path.isdir(value):
+            app.log_event(f"Folder offline: {value} · Ctrl+O to archive or remove", severity="error")
+            return
+        app.load_folder(value)
+        app.query_one("#tree", FolioTree).focus()
+
+    def on_click(self, event: events.Click) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        y = event.y
+        if y == self._pill_line:
+            if event.x < max(1, self.content_size.width // 2):
+                self.action_prev_group()
+            else:
+                self.action_next_group()
+            return
+        for idx, (_kind, _val, line_y) in enumerate(self._row_items):
+            if line_y == y:
+                self.cursor = idx
+                self.action_activate_item()
+                return
+
+    def on_focus(self) -> None:
+        self.refresh()
+        self.app.refresh_key_legend()  # type: ignore[attr-defined]
+
+    def on_blur(self) -> None:
+        self.refresh()
+        self.app.refresh_key_legend()  # type: ignore[attr-defined]
 
     def render(self) -> Text:
         app: FolioApp = self.app  # type: ignore[assignment]
         pal = app.pal
-        w = max(16, self.size.width - 1)
+        w = max(16, self.content_size.width or (self.size.width - 2))
         out = Text(no_wrap=True, overflow="crop")
         active_key = norm_key(app.root.path) if app.root is not None else ""
+        focused = self.has_focus
 
         groups = app.bookmarks.groups()
         grp = app.active_group if app.active_group in groups else groups[0]
+        grp_idx = groups.index(grp) + 1 if grp in groups else 1
         grp_pins = app.bookmarks.pins_in_group(grp)
 
-        pill = clip(f"◀ {grp.upper()} ({len(grp_pins)}) ▶", w).rstrip()
-        out.append(pill + "\n", style=f"bold {pal['ground']} on {pal['accent']}")
-        hint = "  [ / ] switch group" if len(groups) > 1 else "  ^G assign group"
-        out.append(clip(hint, w).rstrip() + "\n\n", style=str(pal["dim"]))
+        items = self._collect_items()
+        if items:
+            self.cursor = max(0, min(self.cursor, len(items) - 1))
+        else:
+            self.cursor = 0
+        self._row_items = []
+        line_y = 0
 
+        # Line 0: Group switcher pill
+        self._pill_line = line_y
+        count_tag = f"{grp_idx}/{len(groups)}" if len(groups) > 1 else f"{len(grp_pins)}"
+        pill = clip(f"◀ {grp.upper()} ({count_tag}) ▶", w).rstrip()
+        out.append(pill + "\n", style=f"bold {pal['ground']} on {pal['accent']}")
+        line_y += 1
+
+        # Line 1: Always-visible compact key cue (never hides [/], ^G, or a)
+        out.append("[/]", style=f"bold {pal['accent']}")
+        out.append(" grp ", style=str(pal["dim"]))
+        out.append("^G", style=f"bold {pal['accent']}")
+        out.append(" set ", style=str(pal["dim"]))
+        out.append("a", style=f"bold {pal['accent']}")
+        out.append(" open\n", style=str(pal["dim"]))
+        line_y += 1
+
+        # Blank line
+        out.append("\n")
+        line_y += 1
+
+        # Active group pins [1]-[9]
+        item_cursor = 0
         if grp_pins:
             for idx, bm in enumerate(grp_pins, start=1):
-                active = bool(active_key) and norm_key(bm.path) == active_key
+                is_sel = focused and item_cursor == self.cursor
+                is_active = bool(active_key) and norm_key(bm.path) == active_key
                 offline = not os.path.isdir(bm.path)
+                self._row_items.append(("pin", bm.path, line_y))
+                prefix = "▸" if is_sel else " "
                 if offline:
-                    line = f"[{idx}] {clip(bm.label, w - 7).rstrip()} !\n"
-                    out.append(line, style=str(pal["alert"]))
+                    style = f"bold {pal['alert']} on {pal['selected']}" if is_sel else str(pal["alert"])
+                    out.append(f"{prefix}[{idx}] {clip(bm.label, w - 8).rstrip()} !\n", style=style)
+                elif is_sel or is_active:
+                    style = f"bold {pal['accent']} on {pal['selected']}"
+                    out.append(f"{prefix}[{idx}] {clip(bm.label, w - 6).rstrip()}\n", style=style)
                 else:
-                    line = f"[{idx}] {clip(bm.label, w - 5).rstrip()}\n"
-                    style = f"bold {pal['accent']} on {pal['selected']}" if active else str(pal["ink"])
-                    out.append(line, style=style)
+                    out.append(f"{prefix}[{idx}]", style=f"bold {pal['accent']}")
+                    out.append(f" {clip(bm.label, w - 6).rstrip()}\n", style=str(pal["ink"]))
+                item_cursor += 1
+                line_y += 1
         else:
-            out.append("  p pins active root\n", style=str(pal["dim"]))
+            out.append("  p", style=f"bold {pal['accent']}")
+            out.append(" pins active folder\n", style=str(pal["dim"]))
+            line_y += 1
 
+        # Other groups (clickable & keyboard-selectable when Dock focused)
         other_groups = [g for g in groups if g != grp]
         if other_groups:
-            out.append("\nOTHER GROUPS\n", style=f"bold {pal['dim']}")
-            for og in other_groups[:4]:
+            out.append("\n")
+            line_y += 1
+            out.append("OTHER GROUPS ", style=f"bold {pal['dim']}")
+            out.append("[/]\n", style=f"bold {pal['accent']}")
+            line_y += 1
+            for og in other_groups[:5]:
+                is_sel = focused and item_cursor == self.cursor
                 cnt = len(app.bookmarks.pins_in_group(og))
-                line = f"  · {clip(og, max(6, w - 9)).rstrip():<9} ({cnt})\n"
-                out.append(clip(line, w).rstrip() + "\n", style=str(pal["dim"]))
-        else:
-            out.append("\nRECENT ROOTS\n", style=f"bold {pal['dim']}")
-            pin_keys = {norm_key(b.path) for b in grp_pins}
-            recents = [r for r in app.bookmarks.recents if not r.archived and norm_key(r.path) not in pin_keys][:4]
+                self._row_items.append(("group", og, line_y))
+                prefix = "▸ " if is_sel else "· "
+                name_w = max(6, w - 8)
+                label_txt = f"{prefix}{clip(og, name_w).rstrip():<{name_w}} ({cnt})\n"
+                if is_sel:
+                    out.append(clip(label_txt, w).rstrip() + "\n", style=f"bold {pal['accent']} on {pal['selected']}")
+                else:
+                    out.append(prefix, style=str(pal["dim"]))
+                    out.append(f"{clip(og, name_w).rstrip():<{name_w}}", style=str(pal["source"]))
+                    out.append(f" ({cnt})\n", style=str(pal["dim"]))
+                item_cursor += 1
+                line_y += 1
+
+        # Recent roots (unpinned)
+        pin_keys = {norm_key(b.path) for b in grp_pins}
+        recents = [r for r in app.bookmarks.recents if not r.archived and norm_key(r.path) not in pin_keys][:3]
+        if recents or not other_groups:
+            out.append("\n")
+            line_y += 1
+            out.append("RECENT ROOTS ", style=f"bold {pal['dim']}")
+            out.append("^O\n", style=f"bold {pal['accent']}")
+            line_y += 1
             if recents:
                 for rec in recents:
-                    active = bool(active_key) and norm_key(rec.path) == active_key
-                    line = f"  {clip(rec.label, w - 3).rstrip()}\n"
-                    out.append(line, style=f"bold {pal['accent']}" if active else str(pal["dim"]))
+                    is_sel = focused and item_cursor == self.cursor
+                    is_active = bool(active_key) and norm_key(rec.path) == active_key
+                    self._row_items.append(("recent", rec.path, line_y))
+                    prefix = "▸ " if is_sel else "  "
+                    style = (
+                        f"bold {pal['accent']} on {pal['selected']}"
+                        if is_sel
+                        else (f"bold {pal['accent']}" if is_active else str(pal["ink"]))
+                    )
+                    out.append(f"{prefix}{clip(rec.label, w - 3).rstrip()}\n", style=style)
+                    item_cursor += 1
+                    line_y += 1
             else:
-                out.append("  ^O workspace hub\n", style=str(pal["dim"]))
+                out.append("  ^O", style=f"bold {pal['accent']}")
+                out.append(" all groups & hub\n", style=str(pal["dim"]))
+                line_y += 1
 
+        # Marked queue
         mq = app.marked
         out.append(f"\nMARKED QUEUE ({mq.count})\n", style=f"bold {pal['accent']}")
         if mq.count:
@@ -90,10 +280,96 @@ class QuickDock(Static):
                 out.append(clip(f"  * {item.name}", w).rstrip() + "\n", style=str(pal["ink"]))
             if mq.count > 4:
                 out.append(f"  +{mq.count - 4} more\n", style=str(pal["dim"]))
-            out.append(clip(f"  {fmt_bytes(mq.total_bytes())} · c Copy", w).rstrip() + "\n", style=str(pal["source"]))
+            out.append(clip(f"  {fmt_bytes(mq.total_bytes())} · c/m/z/s", w).rstrip() + "\n", style=str(pal["source"]))
             out.append(clip("  y Paths · X Clear", w).rstrip(), style=str(pal["dim"]))
         else:
             out.append("  Space marks items\n  across folders", style=str(pal["dim"]))
+        return out
+
+
+class KeyLegendBar(Static):
+    """Context-aware, width-tiered 1-row bottom key legend bar (replaces sparse default Footer)."""
+
+    can_focus = False
+
+    def render(self) -> Text:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        pal = app.pal
+        w = max(40, self.size.width)
+        out = Text(no_wrap=True, overflow="crop")
+        focused = app.focused
+        fid = getattr(focused, "id", "") if focused is not None else ""
+
+        if fid == "dock":
+            if w >= 96:
+                pairs = [
+                    ("↑↓", "Select"),
+                    ("↵", "Open/Grp"),
+                    ("←→", "Group"),
+                    ("p", "Unpin"),
+                    ("^G", "Set grp"),
+                    ("a", "Open"),
+                    ("Tab", "Tree"),
+                    ("?", "Keys"),
+                ]
+            else:
+                pairs = [
+                    ("↑↓", "Select"),
+                    ("↵", "Open"),
+                    ("←→", "Grp"),
+                    ("^G", "Set"),
+                    ("Tab", "Tree"),
+                    ("?", "Keys"),
+                ]
+        elif fid == "filter-input":
+            pairs = [
+                ("↵", "Apply"),
+                ("Esc", "Tree"),
+                ("^F", "Content search"),
+            ]
+        elif w >= 112:
+            pairs = [
+                ("[/]", "Grp"),
+                ("1-9", "Pins"),
+                ("^O", "Hub"),
+                ("a", "Open"),
+                ("Bksp", "Up"),
+                ("/", "Filter"),
+                ("s", "Tools"),
+                (":", "PS"),
+                ("?", "Keys"),
+                ("^P", "Cmds"),
+                ("q", "Quit"),
+            ]
+        elif w >= 92:
+            pairs = [
+                ("[/]", "Grp"),
+                ("^O", "Hub"),
+                ("a", "Open"),
+                ("/", "Filter"),
+                ("s", "Tools"),
+                (":", "PS"),
+                ("?", "Keys"),
+                ("q", "Quit"),
+            ]
+        else:
+            pairs = [
+                ("[/]", "Grp"),
+                ("^O", "Hub"),
+                ("/", "Filter"),
+                ("s", "Tools"),
+                ("?", "Keys"),
+                ("q", "Quit"),
+            ]
+
+        key_style = f"bold {pal['ground']} on {pal['accent']}"
+        lbl_style = f"{pal['ink']} on {pal['elevated']}"
+        sep_style = f"{pal['dim']} on {pal['elevated']}"
+        for idx, (key, lbl) in enumerate(pairs):
+            if idx:
+                out.append(" ", style=sep_style)
+            out.append(f" {key} ", style=key_style)
+            out.append(f" {lbl}", style=lbl_style)
         return out
 
 
@@ -111,8 +387,9 @@ class FolioTree(Static):
         Binding("left", "collapse_node", "Collapse", show=False),
         Binding("h", "collapse_node", "Collapse", show=False),
         Binding("right", "expand_node", "Expand", show=False),
-        Binding("space", "toggle_mark", "Mark"),
-        Binding("enter", "inspect", "Open"),
+        Binding("u", "parent_folder", "Parent dir", show=False),
+        Binding("space", "toggle_mark", "Mark", show=False),
+        Binding("enter", "inspect", "Open", show=False),
     ]
 
     def __init__(self, **kwargs) -> None:
@@ -199,6 +476,9 @@ class FolioTree(Static):
 
     def action_inspect(self) -> None:
         self.app.action_open_inspector()  # type: ignore[attr-defined]
+
+    def action_parent_folder(self) -> None:
+        self.app.action_parent_folder()  # type: ignore[attr-defined]
 
     def render(self) -> Text:
         app: FolioApp = self.app  # type: ignore[assignment]

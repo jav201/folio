@@ -7,11 +7,12 @@ from pathlib import Path
 
 import pytest
 
+from rich.text import Text
 import folio.app as app_mod
 from folio.actions import ActionResult
 from folio.app import FolioApp, HelpModal
-from folio.op_modals import CommandOutputModal, FuzzyWorkspaceHubModal, ToolLauncherModal
-from folio.widgets import FolioTree
+from folio.op_modals import KEYMAP_SECTIONS, CommandOutputModal, FuzzyWorkspaceHubModal, ToolLauncherModal
+from folio.widgets import FolioTree, KeyLegendBar, QuickDock
 
 
 def _build_workspace(tmp_path: Path) -> tuple[Path, Path]:
@@ -558,6 +559,157 @@ async def test_pilot_colon_adhoc_pwsh_history_and_alt_s_promote(tmp_path: Path):
         await pilot.pause()
         assert isinstance(app.screen, ToolLauncherModal)
         assert any(s.command == "my-s19-check {path}" for s in app.screen._all_tools)
+
+
+def test_keymap_sections_every_entry_maps_to_real_live_action():
+    """Guard against phantom keymap entries: every advertised action must exist on App, Tree, or Dock."""
+    owners = (FolioApp, FolioTree, QuickDock)
+    for section_title, _role, rows in KEYMAP_SECTIONS:
+        for key_lbl, _desc, action_name in rows:
+            method = f"action_{action_name}"
+            assert any(hasattr(cls, method) for cls in owners), (
+                f"Phantom keymap entry in '{section_title}': {key_lbl!r} -> {method} not found"
+            )
+
+
+@pytest.mark.asyncio
+async def test_pilot_interactive_dock_parent_nav_and_context_legend(tmp_path: Path):
+    proj_a, proj_b = _build_workspace(tmp_path)
+    bm_file = tmp_path / "bookmarks.json"
+
+    app = FolioApp(initial_path=proj_a, bookmarks_path=bm_file)
+    app.bookmarks.pin(str(proj_a), group="General")
+    app.bookmarks.pin(str(proj_a / "calibration"), group="General")
+    app.bookmarks.pin(str(proj_b), group="Work")
+
+    async with app.run_test(size=(120, 34), notifications=False) as pilot:
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        # Default tree KeyLegendBar surfaces ? Keys, ^O Hub, [/] Grp, Bksp Up
+        legend_txt = " ".join(app.query_one("#key-legend", KeyLegendBar).render().plain.split())
+        assert "? Keys" in legend_txt
+        assert "^O Hub" in legend_txt
+        assert "[/] Grp" in legend_txt
+        assert "Bksp Up" in legend_txt
+
+        # Focus #dock -> KeyLegendBar switches contextually to Dock actions
+        dock = app.query_one("#dock", QuickDock)
+        dock.focus()
+        await pilot.pause()
+        dock_legend = app.query_one("#key-legend", KeyLegendBar).render().plain
+        assert "Open/Grp" in dock_legend
+
+        # Navigate in Dock: cursor 0 = EV_MOTOR_2026, cursor 1 = calibration, cursor 2 = OTHER GROUPS 'Work'
+        await pilot.press("down")
+        await pilot.press("down")
+        await pilot.pause()
+        assert dock.highlighted_item() == ("group", "Work")
+
+        # Enter switches to Work group; cursor resets to [1] ARCHIVE_2026; Enter opens it & focuses #tree
+        await pilot.press("enter")
+        await pilot.pause()
+        assert app.active_group == "Work"
+        assert dock.highlighted_item() == ("pin", str(proj_b.resolve()))
+
+        await pilot.press("enter")
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert app.root is not None and app.root.name == "ARCHIVE_2026"
+        assert app.focused is app.query_one("#tree", FolioTree)
+
+        # Backspace steps cleanly up to parent folder (tmp_path)
+        await pilot.press("backspace")
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert app.root is not None and Path(app.root.path).resolve() == tmp_path.resolve()
+
+
+@pytest.mark.asyncio
+async def test_pilot_help_hub_and_tools_visual_and_keyboard_integrity(tmp_path: Path):
+    proj_a, proj_b = _build_workspace(tmp_path)
+    bm_file = tmp_path / "bookmarks.json"
+    tools_file = tmp_path / "tools.json"
+    tools_file.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "tools": [
+                    {
+                        "id": "demo-cli",
+                        "label": "Demo Script",
+                        "kind": "argv",
+                        "mode": "capture",
+                        "scope": "any",
+                        "argv": [sys.executable, "-c", "print('ok')"],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    # 1. Verify HelpModal at narrow 80x24: Close button never clips off screen, styled Text has color spans
+    app_narrow = FolioApp(initial_path=proj_a, bookmarks_path=bm_file, tools_path=tools_file)
+    async with app_narrow.run_test(size=(80, 24), notifications=False) as pilot:
+        await pilot.pause()
+        await app_narrow.workers.wait_for_complete()
+        await pilot.press("question_mark")
+        await pilot.pause()
+        assert isinstance(app_narrow.screen, HelpModal)
+        close_btn = app_narrow.screen.query_one("#close-btn")
+        assert close_btn.region.bottom <= 24
+        assert close_btn.region.right <= 80
+        body_render = app_narrow.screen.query_one("#help-body").render()
+        assert len(body_render.spans) >= 20
+
+    # 2. Verify Hub & Tool modals at 120x34: esc Close fits inside width, ↑↓ moves list while typing, badges unstripped
+    app = FolioApp(initial_path=proj_a, bookmarks_path=bm_file, tools_path=tools_file)
+    app.bookmarks.pin(str(proj_a), group="General")
+    app.bookmarks.pin(str(proj_b), group="Work")
+    app.bookmarks.record_command("my-s19-tool")
+
+    async with app.run_test(size=(120, 34), notifications=False) as pilot:
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        # Ctrl+O Hub: esc Close button fits inside viewport, ↓ moves highlight while #hub-query stays focused
+        await pilot.press("ctrl+o")
+        await pilot.pause()
+        assert isinstance(app.screen, FuzzyWorkspaceHubModal)
+        assert app.screen.query_one("#close-btn").region.right <= 120
+        ol = app.screen.query_one("#hub-list")
+        assert ol.highlighted == 0
+        await pilot.press("down")
+        await pilot.pause()
+        assert ol.highlighted == 1
+        assert app.screen.focused is app.screen.query_one("#hub-query")
+        await pilot.press("escape")
+        await pilot.pause()
+
+        # `s` ToolLauncherModal: Option prompts are Rich Text objects preserving literal [CLI CAPT] tags
+        await pilot.press("s")
+        await pilot.pause()
+        assert isinstance(app.screen, ToolLauncherModal)
+        ol_tools = app.screen.query_one("#hub-list")
+        first_prompt = ol_tools.get_option_at_index(0).prompt
+        assert isinstance(first_prompt, Text)
+        assert "[CLI CAPT]" in first_prompt.plain
+        await pilot.press("escape")
+        await pilot.pause()
+
+        # `:` Ad-hoc PowerShell history preserves literal [HIST CAPT] tag in Rich Text
+        await pilot.press("colon")
+        await pilot.pause()
+        assert isinstance(app.screen, ToolLauncherModal)
+        ol_hist = app.screen.query_one("#hub-list")
+        hist_prompt = ol_hist.get_option_at_index(0).prompt
+        assert isinstance(hist_prompt, Text)
+        assert "[HIST CAPT]" in hist_prompt.plain
 
 
 

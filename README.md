@@ -109,7 +109,7 @@ Example `%LOCALAPPDATA%\folio\tools.json`:
 
 | Key | Action |
 |---|---|
-| `↑/↓` or `j/k` · `←/→` · `g/G` | Move cursor · Collapse / Expand · Top / Bottom |
+| `↑/↓` or `j/k` · `←/→` · `g/G` · `Bksp` / `u` | Move cursor · Collapse/Expand (Dock: switch group) · Top/Bottom · Parent folder (`..`) |
 | `[` / `]` · `1`–`9` · `p` · `Ctrl+G` · `Ctrl+O` · `a` | Switch group · Jump to group pin · Pin/Unpin · Assign group · Workspace Hub · Open folder |
 | `/` · `Ctrl+F` · `Esc` | Instant filename filter · Content search (`Enter` runs) · Clear / Back |
 | `Space` · `X` | Mark/unmark item in cross-folder queue · Clear queue |

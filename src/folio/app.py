@@ -17,7 +17,7 @@ from textual.events import Resize
 from textual.message import Message
 from textual.screen import ModalScreen
 from textual.theme import Theme
-from textual.widgets import Button, Footer, Input, Static
+from textual.widgets import Button, Input, Static
 
 from folio.actions import (
     ActionError,
@@ -41,6 +41,7 @@ from folio.models import SORT_LABELS, SORT_MODES, Entry, MarkedQueue, clip, fmt_
 from folio.op_modals import (
     CommandOutputModal,
     FuzzyWorkspaceHubModal,
+    HelpModal,
     NamePromptModal,
     OperationReviewModal,
     ToolLauncherModal,
@@ -69,7 +70,7 @@ from folio.tools import (
     run_tool_capture,
     run_tool_detached,
 )
-from folio.widgets import DossierInspector, EventLog, FolioTree, QuickDock
+from folio.widgets import DossierInspector, EventLog, FolioTree, KeyLegendBar, QuickDock
 
 
 class ScanMessage(Message):
@@ -130,36 +131,12 @@ class AddFolderModal(ModalScreen[str | None]):
         self.dismiss(None)
 
 
-class HelpModal(ModalScreen[None]):
-    BINDINGS = [Binding("escape", "close", "Close"), Binding("question_mark", "close", "Close", show=False)]
-
-    def compose(self) -> ComposeResult:
-        keys = "\n".join([
-            "Navigation     ↑/↓ j/k Move · ←/→ Collapse/Expand · g/G Top/Bottom · Tab Panes",
-            "Groups & Roots [ / ] Switch group · 1-9 Group pins · p Pin · Ctrl+G Assign group · Ctrl+O Hub · a Open",
-            "Filter & Sort  / Instant filename filter · Ctrl+F Content search · Esc Clear · o Sort",
-            "Quick Actions  y Copy path(s) · e Open · x Explorer/FM · ! Shell · s Tools · : PS command",
-            "Queue & Ops    Space Mark · X Clear · c Copy · m Move · z Zip/Extract · D Trash · R Rename · N New",
-            "Appearance     t Palette (Corgi/Darkside/Ledger) · b Bar form · l Toggle log · r Rescan",
-            "System         Ctrl+P Command palette · ? Keys · Q Quit & cd · q Quit",
-        ])
-        with Vertical(id="modal-box"):
-            yield Static("FOLIO · KEYMAP", id="modal-title")
-            yield Static(keys, id="help-body")
-            yield Button("esc  Close", id="close-btn", compact=True)
-
-    def on_button_pressed(self) -> None:
-        self.dismiss(None)
-
-    def action_close(self) -> None:
-        self.dismiss(None)
-
-
 class FolioCommands(Provider):
     def _items(self) -> list[tuple[str, str, object]]:
         app: FolioApp = self.screen.app  # type: ignore[assignment]
         return [
             ("Open local folder (a)", "Scan a folder into the workbench", app.action_add_folder),
+            ("Go up to parent folder (Backspace / u)", "Navigate up one directory level (..)", app.action_parent_folder),
             ("Workspace Hub — all groups & frecency (Ctrl+O)", "Fuzzy search, archive/restore, filter #group", app.action_quick_jump),
             ("Switch active group ([ / ])", f"Current group: {app.active_group}", app.action_next_group),
             ("Assign folder to group (Ctrl+G)", "Organize current or selected folder into a named group", app.action_assign_group),
@@ -218,7 +195,7 @@ class FolioApp(App[None]):
     #filter-badge { width: auto; height: 1; padding: 0 1; color: $source; }
 
     #workspace { height: 1fr; }
-    #dock { width: 24; height: 100%; background: $panel; border-right: tall $track; padding: 0 1; }
+    #dock { width: 25; height: 100%; background: $panel; border-right: tall $track; padding: 0 1; }
     #dock:focus { border-left: heavy $accent; }
     #tree { width: 1fr; height: 100%; background: $ground; padding: 0 1; }
     #tree:focus { border-left: heavy $accent; }
@@ -230,22 +207,26 @@ class FolioApp(App[None]):
     #event-history { display: none; height: 1fr; background: $ground; scrollbar-size: 1 1; }
     #event-history:focus { border-left: heavy $accent; }
 
-    Footer { height: 1; background: $elevated; color: $ink; }
-    Footer > .footer--key { background: $accent; color: $ground; text-style: bold; }
-    Footer > .footer--highlight { background: $selected; color: $accent; }
+    #key-legend { height: 1; background: $elevated; color: $ink; padding: 0 1; }
 
     #modal-box { width: 78; max-width: 92%; height: auto; max-height: 90%; padding: 1 2; background: $panel; border: heavy $accent; }
+    #help-dialog { width: 100; max-width: 96%; height: 29; max-height: 94%; padding: 1 2; background: $panel; border: heavy $accent; }
+    #help-subtitle { color: $dim; height: 1; margin-bottom: 1; }
+    #help-scroll { height: 1fr; border-top: tall $track; border-bottom: tall $track; margin-bottom: 1; }
     #modal-title { text-style: bold; color: $accent; margin-bottom: 1; }
+    #help-dialog #modal-title { margin-bottom: 0; height: 1; }
     #modal-help { color: $dim; margin-bottom: 1; }
     #modal-error { color: $alert; height: 1; margin-bottom: 1; }
     #folder-path, #name-input, #op-dest, #op-name, #hub-query { height: 1; border: none; padding: 0 1; background: $ground; color: $ink; }
     #folder-path, #name-input, #hub-query { margin-bottom: 1; }
     #folder-path:focus, #name-input:focus, #op-dest:focus, #op-name:focus, #hub-query:focus { background: $selected; border-left: heavy $accent; }
-    #hub-dialog { width: 92; max-width: 94%; height: 24; max-height: 92%; padding: 1 2; background: $panel; border: heavy $accent; }
+    #hub-dialog { width: 92; max-width: 96%; height: 24; max-height: 92%; padding: 1 2; background: $panel; border: heavy $accent; }
     #hub-chips { height: 1; margin-bottom: 1; }
     #hub-list { height: 1fr; margin-bottom: 1; background: $ground; border: tall $track; }
     #hub-list:focus { border: tall $accent; }
-    #op-dialog { width: 90; max-width: 94%; height: 26; max-height: 92%; padding: 1 2; background: $panel; border: heavy $accent; }
+    #hub-list > .option-list--option-highlighted { background: $selected; text-style: bold; }
+    #hub-list:focus > .option-list--option-highlighted { background: $selected; text-style: bold; }
+    #op-dialog { width: 90; max-width: 96%; height: 26; max-height: 92%; padding: 1 2; background: $panel; border: heavy $accent; }
     #op-title { text-style: bold; color: $accent; height: 1; }
     #op-summary { color: $source; text-style: bold; height: 1; margin-bottom: 1; }
     #op-name-row, #op-dest-row { height: 1; margin-bottom: 1; }
@@ -259,9 +240,9 @@ class FolioApp(App[None]):
     #op-buttons Button { margin-right: 2; }
     #jump-list { height: 8; margin-bottom: 1; background: $ground; border: tall $track; }
     #jump-list:focus { border: tall $accent; }
-    #help-body { margin-bottom: 1; }
+    #help-body { padding: 0; }
     #modal-buttons { height: 1; }
-    #modal-buttons Button { margin-right: 2; }
+    #modal-buttons Button { margin-right: 1; }
     Button { border: none; background: $elevated; color: $ink; }
     Button.-primary { background: $track; color: $ink; }
     Button:focus, Button.-primary:focus { background: $accent; color: $ground; text-style: bold; }
@@ -286,6 +267,7 @@ class FolioApp(App[None]):
         Binding("R", "rename_item", "Rename", show=False),
         Binding("N", "new_folder", "New folder", show=False),
         Binding("a", "add_folder", "Add", show=False),
+        Binding("backspace", "parent_folder", "Up", show=False),
         Binding("ctrl+o", "quick_jump", "Hub", show=False),
         Binding("left_square_bracket", "prev_group", "Prev grp", show=False),
         Binding("right_square_bracket", "next_group", "Next grp", show=False),
@@ -406,7 +388,7 @@ class FolioApp(App[None]):
             yield DossierInspector(id="inspector")
         self.event_log = EventLog()
         yield self.event_log
-        yield Footer()
+        yield KeyLegendBar(id="key-legend")
 
     def on_mount(self) -> None:
         self.bookmarks.load()
@@ -639,6 +621,19 @@ class FolioApp(App[None]):
         dock.refresh()
         tree.refresh()
         insp.update_view(cur, self._preview_for(cur))
+        self.refresh_key_legend()
+
+    def refresh_key_legend(self) -> None:
+        try:
+            self.query_one("#key-legend", KeyLegendBar).refresh()
+        except Exception:
+            pass
+
+    def on_descendant_focus(self) -> None:
+        self.refresh_key_legend()
+
+    def on_descendant_blur(self) -> None:
+        self.refresh_key_legend()
 
     # --- Input & Actions ---
 
@@ -783,6 +778,27 @@ class FolioApp(App[None]):
     def action_add_folder(self) -> None:
         self.push_screen(AddFolderModal(), self.load_folder)
 
+    def action_parent_folder(self) -> None:
+        if isinstance(self.focused, Input):
+            return
+        if self.root is None:
+            self.log_event("Open a folder first · press a", severity="warning")
+            return
+        parent = Path(self.root.path).parent
+        if norm_key(str(parent)) == norm_key(self.root.path):
+            self.log_event("Already at filesystem root")
+            return
+        self.load_folder(str(parent))
+
+    def switch_to_group(self, group_name: str) -> None:
+        groups = self.bookmarks.groups()
+        if group_name not in groups:
+            return
+        self.active_group = group_name
+        self._save_pref("active_group", self.active_group)
+        self.log_event(f"Group: {self.active_group} ({len(self.bookmarks.pins_in_group(self.active_group))} pinned)")
+        self.refresh_surfaces()
+
     def action_quick_jump(self) -> None:
         def _on_pick(choice: str | None) -> None:
             if choice == "__add__":
@@ -815,9 +831,19 @@ class FolioApp(App[None]):
     def action_next_group(self) -> None:
         self._switch_group(1)
 
-    def action_assign_group(self) -> None:
+    def _folder_target_for_group_or_pin(self) -> str:
+        dock = self.query_one("#dock", QuickDock)
+        if dock.has_focus:
+            dock_path = dock.highlighted_path()
+            if dock_path:
+                return dock_path
         cur = self.selected_entry()
-        target = cur.path if (cur is not None and cur.kind == "folder") else (self.root.path if self.root else "")
+        if cur is not None and cur.kind == "folder":
+            return cur.path
+        return self.root.path if self.root else ""
+
+    def action_assign_group(self) -> None:
+        target = self._folder_target_for_group_or_pin()
         if not target:
             self.log_event("Open a folder before assigning a group", severity="warning")
             return
@@ -858,8 +884,7 @@ class FolioApp(App[None]):
         self.load_folder(bm.path)
 
     def action_pin_toggle(self) -> None:
-        cur = self.selected_entry()
-        target = cur.path if (cur is not None and cur.kind == "folder") else (self.root.path if self.root else "")
+        target = self._folder_target_for_group_or_pin()
         if not target:
             self.log_event("Open a folder before pinning", severity="warning")
             return

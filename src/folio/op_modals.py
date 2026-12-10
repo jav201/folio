@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import threading
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Sequence
 
 from rich.text import Text
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.events import Resize
 from textual.screen import ModalScreen
 from textual.widgets import Button, Input, OptionList, Static
 from textual.widgets.option_list import Option
@@ -43,9 +44,202 @@ from folio.tools import (
     resolve_tools_for_target,
     save_user_tool,
 )
+from folio.widgets import tail_clip
 
 if TYPE_CHECKING:
     from folio.app import FolioApp
+
+
+# Single-source structured keymap: (section_title, palette_role, ((key_label, description, action_name), ...))
+# Every action_name is validated by unit tests against live FolioApp / FolioTree / QuickDock actions.
+KEYMAP_SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str, str], ...]], ...] = (
+    (
+        "GROUPS & ROOTS",
+        "accent",
+        (
+            ("[ / ]", "Switch active group", "next_group"),
+            ("1 - 9", "Jump to pinned slot in group", "jump_pin"),
+            ("p", "Pin / unpin selected folder", "pin_toggle"),
+            ("Ctrl+G", "Assign folder to a group", "assign_group"),
+            ("Ctrl+O", "Workspace Hub (all groups)", "quick_jump"),
+            ("a", "Open local folder by path", "add_folder"),
+            ("Bksp / u", "Go up to parent folder (..)", "parent_folder"),
+        ),
+    ),
+    (
+        "NAVIGATION & FILTER",
+        "source",
+        (
+            ("↑↓  j/k", "Move cursor (Tree or Dock)", "next_row"),
+            ("←→  h/l", "Collapse/Expand · Dock: group", "expand_node"),
+            ("g / G", "Jump to top / bottom of tree", "first_row"),
+            ("Tab", "Cycle Dock / Tree / Dossier", "focus_next"),
+            ("/", "Instant filename filter", "focus_filter"),
+            ("Ctrl+F", "Content search (text/bin/doc)", "content_search"),
+            ("Esc", "Clear filter / return to tree", "escape_back"),
+            ("o", "Cycle sort order", "cycle_sort"),
+        ),
+    ),
+    (
+        "QUICK ACTIONS & TOOLS",
+        "accent",
+        (
+            ("y", "Copy selected / marked path(s)", "copy_path"),
+            ("e", "Open file with OS default app", "open_os"),
+            ("x", "Reveal in Explorer / file mgr", "reveal_fm"),
+            ("!", "Open terminal in folder", "open_shell"),
+            ("s", "Send to Tool / tools.json", "send_to_tool"),
+            (":", "Ad-hoc PowerShell ($PROFILE)", "adhoc_pwsh"),
+        ),
+    ),
+    (
+        "QUEUE & SAFE FILE OPS",
+        "ready",
+        (
+            ("Space", "Mark / unmark in queue", "toggle_mark"),
+            ("X", "Clear marked queue", "clear_marks"),
+            ("c / m", "Pre-flight Copy / Move", "copy_op"),
+            ("z", "Create .zip or extract .zip", "zip_op"),
+            ("D", "Move to OS Recycle Bin/Trash", "trash_op"),
+            ("R / N", "Rename item / New folder", "rename_item"),
+        ),
+    ),
+    (
+        "APPEARANCE & SYSTEM",
+        "source",
+        (
+            ("t / b", "Cycle palette / bar style", "cycle_palette"),
+            ("l / r", "Toggle event log / Rescan", "toggle_log"),
+            ("Ctrl+P", "Command palette (by name)", "command_palette"),
+            ("Q / q", "Quit & cd shell / Quit", "quit_cd"),
+            ("?", "Toggle this keymap reference", "help"),
+        ),
+    ),
+)
+
+
+def _render_keymap_section(
+    title: str,
+    role: str,
+    rows: Sequence[tuple[str, str, str]],
+    pal: dict[str, str],
+    col_w: int,
+) -> list[Text]:
+    """Render one color-coded keymap section into fixed-width non-wrapping Rich Text lines."""
+    lines: list[Text] = []
+    hdr = Text(no_wrap=True, overflow="crop")
+    hdr_label = f"{title} "
+    rule_len = max(2, col_w - len(hdr_label))
+    hdr.append(hdr_label, style=f"bold {pal[role]}")
+    hdr.append("─" * rule_len, style=str(pal["track"]))
+    lines.append(hdr)
+
+    key_w = 10
+    desc_w = max(12, col_w - key_w - 2)
+    for key_lbl, desc, _action in rows:
+        ln = Text(no_wrap=True, overflow="crop")
+        ln.append(f" {key_lbl:<{key_w - 1}}", style=f"bold {pal['accent']} on {pal['elevated']}")
+        ln.append("  ", style=str(pal["dim"]))
+        ln.append(f"{clip(desc, desc_w):<{desc_w}}", style=str(pal["ink"]))
+        lines.append(ln)
+    return lines
+
+
+class HelpModal(ModalScreen[None]):
+    """Color-coded, responsive 2-column (120x34) / 1-column scrollable (80x24) keymap reference."""
+
+    BINDINGS = [
+        Binding("escape", "close", "Close"),
+        Binding("question_mark", "close", "Close", show=False),
+        Binding("q", "close", "Close", show=False),
+        Binding("down", "scroll_down", "Down", show=False),
+        Binding("j", "scroll_down", "Down", show=False),
+        Binding("up", "scroll_up", "Up", show=False),
+        Binding("k", "scroll_up", "Up", show=False),
+    ]
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="help-dialog"):
+            yield Static("FOLIO · KEYMAP REFERENCE", id="modal-title")
+            yield Static(
+                "Tab: Dock/Tree/Dossier · Dock: ↑↓/Enter/←→ · ↑↓ scroll · Esc/? close",
+                id="help-subtitle",
+            )
+            with VerticalScroll(id="help-scroll"):
+                yield Static("", id="help-body")
+            with Horizontal(id="modal-buttons"):
+                yield Button("esc  Close", id="close-btn", variant="primary", compact=True)
+
+    def on_mount(self) -> None:
+        self._render_keymap()
+
+    def on_resize(self, _event: Resize) -> None:
+        self._render_keymap()
+
+    def _render_keymap(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        pal = app.pal
+        vw = app.size.width
+        out = Text(no_wrap=True, overflow="crop")
+
+        if vw >= 96:
+            # #help-dialog inner width at 120 cols = 100 - 4(pad) - 2(border) - 2(scrollbar) = 92
+            usable = max(80, min(92, vw - 12))
+            col_w = (usable - 3) // 2
+            left_secs = KEYMAP_SECTIONS[:2]
+            right_secs = KEYMAP_SECTIONS[2:]
+            left_lines: list[Text] = []
+            for idx, (title, role, rows) in enumerate(left_secs):
+                if idx:
+                    left_lines.append(Text(""))
+                left_lines.extend(_render_keymap_section(title, role, rows, pal, col_w))
+            right_lines: list[Text] = []
+            for idx, (title, role, rows) in enumerate(right_secs):
+                if idx:
+                    right_lines.append(Text(""))
+                right_lines.extend(_render_keymap_section(title, role, rows, pal, col_w))
+
+            total = max(len(left_lines), len(right_lines))
+            blank_left = Text(" " * col_w)
+            for i in range(total):
+                if i:
+                    out.append("\n")
+                l_line = left_lines[i] if i < len(left_lines) else blank_left
+                if l_line.cell_len < col_w:
+                    padded = l_line.copy()
+                    padded.append(" " * (col_w - l_line.cell_len))
+                    out.append_text(padded)
+                else:
+                    out.append_text(l_line)
+                out.append("   ")
+                if i < len(right_lines):
+                    out.append_text(right_lines[i])
+        else:
+            col_w = max(44, min(68, vw - 10))
+            first = True
+            for title, role, rows in KEYMAP_SECTIONS:
+                if not first:
+                    out.append("\n\n")
+                first = False
+                sec_lines = _render_keymap_section(title, role, rows, pal, col_w)
+                for j, ln in enumerate(sec_lines):
+                    if j:
+                        out.append("\n")
+                    out.append_text(ln)
+
+        self.query_one("#help-body", Static).update(out)
+
+    def action_scroll_down(self) -> None:
+        self.query_one("#help-scroll", VerticalScroll).scroll_down(animate=False)
+
+    def action_scroll_up(self) -> None:
+        self.query_one("#help-scroll", VerticalScroll).scroll_up(animate=False)
+
+    def on_button_pressed(self) -> None:
+        self.dismiss(None)
+
+    def action_close(self) -> None:
+        self.dismiss(None)
 
 
 class OperationReviewModal(ModalScreen[OperationOutcome | None]):
@@ -139,23 +333,22 @@ class OperationReviewModal(ModalScreen[OperationOutcome | None]):
             body.append(f"  ✗ {plan.destination_error}\n", style=f"bold {pal['alert']}")
         else:
             free_lbl = fmt_bytes(plan.free_bytes) if plan.free_bytes is not None else "unknown"
-            body.append(f"  {plan.destination_dir}\n", style=str(pal["ink"]))
-            body.append(f"  Free space: {free_lbl}\n", style=str(pal["dim"]))
+            body.append(f"  {plan.destination_dir}  (free: {free_lbl})\n", style=str(pal["ink"]))
             if plan.space_warning:
                 body.append(f"  ! {plan.space_warning}\n", style=f"bold {pal['warn']}")
 
-        body.append("\n03 · COLLISION POLICY (Alt+P cycles)\n", style=f"bold {pal['source']}")
-        body.append(f"  Active: {POLICY_LABELS[plan.policy]}\n", style=f"bold {pal['accent']}")
+        body.append("03 · POLICY (Alt+P)  ", style=f"bold {pal['source']}")
+        body.append(f"{POLICY_LABELS[plan.policy]}\n", style=f"bold {pal['accent']}")
 
-        body.append("\n04 · SAFETY PREFLIGHT\n", style=f"bold {pal['source']}")
+        body.append("04 · PREFLIGHT       ", style=f"bold {pal['source']}")
         if plan.can_commit:
             overwrites = plan.collision_count if plan.policy == "overwrite" else 0
             body.append(
-                f"  ✓ Ready to {plan.verb.lower()} {len(plan.items)} item(s) · {overwrites} overwrite(s) · 0 deletions\n",
+                f"✓ Ready to {plan.verb.lower()} {len(plan.items)} item(s) · {overwrites} overwrite(s) · 0 deletions\n",
                 style=str(pal["ready"]),
             )
         else:
-            body.append("  ✗ Resolve blocked items or destination before committing.\n", style=f"bold {pal['alert']}")
+            body.append("✗ Resolve blocked items or destination before committing.\n", style=f"bold {pal['alert']}")
 
         self.query_one("#op-body", Static).update(body)
         self.query_one("#op-commit", Button).disabled = not plan.can_commit
@@ -256,6 +449,8 @@ class FuzzyWorkspaceHubModal(ModalScreen[str | None]):
     AUTO_FOCUS = "#hub-query"
     BINDINGS = [
         Binding("escape", "close", "Close"),
+        Binding("down", "list_down", "Next", show=False),
+        Binding("up", "list_up", "Prev", show=False),
         Binding("alt+a", "archive_selected", "Archive"),
         Binding("alt+g", "cycle_group_filter", "Group"),
         Binding("alt+n", "add_new", "Add folder"),
@@ -269,17 +464,17 @@ class FuzzyWorkspaceHubModal(ModalScreen[str | None]):
         with Vertical(id="hub-dialog"):
             yield Static("WORKSPACE HUB · ALL GROUPS & FRECENCY", id="modal-title")
             yield Input(
-                placeholder="Type to filter by name, path, #group, offline, or archived…",
+                placeholder="Filter by name, path, #group, offline, or archived · ↑↓ select · Enter opens…",
                 id="hub-query",
             )
             yield Static("", id="hub-chips")
             yield OptionList(id="hub-list")
             with Horizontal(id="modal-buttons"):
-                yield Button("Enter  Open", id="open-btn", variant="primary", compact=True)
-                yield Button("Alt+A  Archive/Restore", id="arch-btn", compact=True)
-                yield Button("Alt+G  Cycle #group", id="grp-btn", compact=True)
-                yield Button("Alt+N  Add folder…", id="add-btn", compact=True)
-                yield Button("esc  Close", id="close-btn", compact=True)
+                yield Button("Enter Open", id="open-btn", variant="primary", compact=True)
+                yield Button("Alt+A Archive", id="arch-btn", compact=True)
+                yield Button("Alt+G #Group", id="grp-btn", compact=True)
+                yield Button("Alt+N Add", id="add-btn", compact=True)
+                yield Button("esc Close", id="close-btn", compact=True)
 
     def on_mount(self) -> None:
         self._rebuild()
@@ -291,7 +486,7 @@ class FuzzyWorkspaceHubModal(ModalScreen[str | None]):
         all_roots = app.bookmarks.all_roots_by_frecency()
         groups = app.bookmarks.groups()
 
-        chips = Text()
+        chips = Text(no_wrap=True, overflow="crop")
         for g in ("All",) + groups:
             active = (q == f"#{g.casefold()}") or (g == "All" and not q.startswith("#"))
             if active:
@@ -304,6 +499,7 @@ class FuzzyWorkspaceHubModal(ModalScreen[str | None]):
         ol = self.query_one("#hub-list", OptionList)
         ol.clear_options()
         self._visible_roots = []
+        path_w = 34 if app.size.width >= 100 else 22
         for r in all_roots:
             if q.startswith("#"):
                 tok = q[1:]
@@ -314,11 +510,37 @@ class FuzzyWorkspaceHubModal(ModalScreen[str | None]):
                 if q not in hay:
                     continue
             self._visible_roots.append(r)
-            badge = "! OFFLINE" if r.offline else (ARCHIVE_GROUP.upper() if r.archived else f"★ {r.group:<7}" if r.pinned else f"· {r.group:<7}")
-            line = f"{badge:<10}  {clip(r.label, 16)}  {clip(r.path, 28)}  {r.visits:>2}×"
-            ol.add_option(Option(line, id=r.path))
+            row = Text(no_wrap=True, overflow="crop")
+            if r.offline:
+                row.append(f"{'! OFFLINE':<10}", style=f"bold {pal['alert']}")
+            elif r.archived:
+                row.append(f"{ARCHIVE_GROUP.upper():<10}", style=str(pal["dim"]))
+            elif r.pinned:
+                row.append("★ ", style=f"bold {pal['accent']}")
+                row.append(f"{clip(r.group, 8):<8}", style=f"bold {pal['source']}")
+            else:
+                row.append(f"· {clip(r.group, 8):<8}", style=str(pal["dim"]))
+            row.append("  ")
+            row.append(f"{clip(r.label, 16):<16}", style=f"bold {pal['ink']}")
+            row.append("  ")
+            row.append(f"{tail_clip(r.path, path_w):<{path_w}}", style=str(pal["dim"]))
+            row.append(f"  {r.visits:>2}×", style=str(pal["source"]))
+            ol.add_option(Option(row, id=r.path))
         if not self._visible_roots:
-            ol.add_option(Option("+ Open a new local folder… (Alt+N)", id="__add__"))
+            empty_row = Text("+ Open a new local folder… (Alt+N)", style=f"bold {pal['accent']}", no_wrap=True)
+            ol.add_option(Option(empty_row, id="__add__"))
+        if ol.option_count:
+            ol.highlighted = 0
+
+    def action_list_down(self) -> None:
+        ol = self.query_one("#hub-list", OptionList)
+        if ol.option_count and not ol.has_focus:
+            ol.action_cursor_down()
+
+    def action_list_up(self) -> None:
+        ol = self.query_one("#hub-list", OptionList)
+        if ol.option_count and not ol.has_focus:
+            ol.action_cursor_up()
 
     def _highlighted_path(self) -> str | None:
         ol = self.query_one("#hub-list", OptionList)
@@ -888,6 +1110,8 @@ class ToolLauncherModal(ModalScreen[ToolSpec | str | None]):
     AUTO_FOCUS = "#hub-query"
     BINDINGS = [
         Binding("escape", "close", "Close"),
+        Binding("down", "list_down", "Next", show=False),
+        Binding("up", "list_up", "Prev", show=False),
         Binding("alt+m", "toggle_adhoc_mode", "Mode"),
         Binding("alt+s", "save_adhoc", "Save"),
         Binding("alt+e", "edit_tools", "Edit tools.json"),
@@ -915,17 +1139,17 @@ class ToolLauncherModal(ModalScreen[ToolSpec | str | None]):
             yield Static(f"{heading} · {tgt_lbl}", id="modal-title")
             yield Input(
                 value=self._initial_query,
-                placeholder="Filter tools, or '> alias' / '> Get-Content {path} -Tail 40'…",
+                placeholder="Filter tools, or '> alias' / '> Get-Content {path} -Tail 40' · ↑↓ select…",
                 id="hub-query",
             )
             yield Static("", id="hub-chips")
             yield OptionList(id="hub-list")
             with Horizontal(id="modal-buttons"):
-                yield Button("Enter  Run", id="run-btn", variant="primary", compact=True)
-                yield Button("Alt+M  Mode", id="mode-btn", compact=True)
-                yield Button("Alt+S  Save", id="save-btn", compact=True)
-                yield Button("Alt+E  Edit", id="edit-btn", compact=True)
-                yield Button("esc  Close", id="close-btn", compact=True)
+                yield Button("Enter Run", id="run-btn", variant="primary", compact=True)
+                yield Button("Alt+M Mode", id="mode-btn", compact=True)
+                yield Button("Alt+S Save", id="save-btn", compact=True)
+                yield Button("Alt+E Edit", id="edit-btn", compact=True)
+                yield Button("esc Close", id="close-btn", compact=True)
 
     def on_mount(self) -> None:
         self._all_tools, self._tools_err = resolve_tools_for_target(
@@ -942,7 +1166,7 @@ class ToolLauncherModal(ModalScreen[ToolSpec | str | None]):
         raw_q = self.query_one("#hub-query", Input).value.strip()
         q = raw_q.casefold()
 
-        chips = Text()
+        chips = Text(no_wrap=True, overflow="crop")
         if self._tools_err:
             chips.append(f"! {clip(self._tools_err, 36).rstrip()}  ", style=f"bold {pal['alert']}")
         elif self._status_flash:
@@ -969,7 +1193,11 @@ class ToolLauncherModal(ModalScreen[ToolSpec | str | None]):
                 )
                 self._visible_tools.append(spec)
                 arg_hint = "inline tokens" if not spec.args else ("{marked}" if self.target.marked else self.target.name)
-                ol.add_option(Option(f"[PS {m_tag}]   {clip(cmd_part, 36)}  ({clip(arg_hint, 22)})", id="0"))
+                row = Text(no_wrap=True, overflow="crop")
+                row.append(f"[PS {m_tag}]", style=f"bold {pal['accent']}")
+                row.append(f"   {clip(cmd_part, 36):<36}  ", style=f"bold {pal['ink']}")
+                row.append(f"({clip(arg_hint, 22).rstrip()})", style=str(pal["dim"]))
+                ol.add_option(Option(row, id="0"))
                 for h_cmd in history:
                     if cmd_part.casefold() in h_cmd.casefold() and h_cmd.casefold() != cmd_part.casefold():
                         h_spec = build_adhoc_pwsh_spec(
@@ -979,7 +1207,10 @@ class ToolLauncherModal(ModalScreen[ToolSpec | str | None]):
                         )
                         idx = len(self._visible_tools)
                         self._visible_tools.append(h_spec)
-                        ol.add_option(Option(f"[HIST {m_tag}] {clip(h_cmd, 52)}", id=str(idx)))
+                        hrow = Text(no_wrap=True, overflow="crop")
+                        hrow.append(f"[HIST {m_tag}]", style=f"bold {pal['warn']}")
+                        hrow.append(f" {clip(h_cmd, 54)}", style=str(pal["ink"]))
+                        ol.add_option(Option(hrow, id=str(idx)))
             elif history:
                 for h_cmd in history:
                     h_spec = build_adhoc_pwsh_spec(
@@ -989,11 +1220,20 @@ class ToolLauncherModal(ModalScreen[ToolSpec | str | None]):
                     )
                     idx = len(self._visible_tools)
                     self._visible_tools.append(h_spec)
-                    ol.add_option(Option(f"[HIST {m_tag}] {clip(h_cmd, 52)}", id=str(idx)))
+                    hrow = Text(no_wrap=True, overflow="crop")
+                    hrow.append(f"[HIST {m_tag}]", style=f"bold {pal['warn']}")
+                    hrow.append(f" {clip(h_cmd, 54)}", style=str(pal["ink"]))
+                    ol.add_option(Option(hrow, id=str(idx)))
             else:
-                ol.add_option(
-                    Option("Type PowerShell alias or pipeline (e.g. > my-alias  or  > Get-Content {path} -Tail 40)", id="__hint__")
+                hint_row = Text(
+                    "Type PowerShell alias or pipeline (e.g. > my-alias · > Get-Content {path} -Tail 40)",
+                    style=str(pal["dim"]),
+                    no_wrap=True,
+                    overflow="crop",
                 )
+                ol.add_option(Option(hint_row, id="__hint__"))
+            if ol.option_count:
+                ol.highlighted = 0
             return
 
         for spec in self._all_tools:
@@ -1005,13 +1245,34 @@ class ToolLauncherModal(ModalScreen[ToolSpec | str | None]):
             self._visible_tools.append(spec)
             mode_tag = {"capture": "CAPT", "interactive": "TERM", "detached": "GUI "}.get(spec.mode, "RUN ")
             kind_tag = {"pwsh_alias": "PS", "ps1": "PS1", "argv": "CLI"}.get(spec.kind, "CMD")
-            src_tag = " " if spec.builtin else "★"
+            badge_color = pal["accent"] if spec.kind in {"pwsh_alias", "ps1"} else pal["source"]
             desc = spec.description or spec.command or " ".join(spec.argv)
-            line = f"{src_tag}[{kind_tag:<3} {mode_tag}]  {clip(spec.label, 28)}  {clip(desc, 32)}"
-            ol.add_option(Option(line, id=str(idx)))
+            trow = Text(no_wrap=True, overflow="crop")
+            trow.append("★" if not spec.builtin else " ", style=f"bold {pal['ready']}")
+            trow.append(f"[{kind_tag:<3} {mode_tag}]", style=f"bold {badge_color}")
+            trow.append(f"  {clip(spec.label, 28):<28}  ", style=f"bold {pal['ink']}")
+            trow.append(clip(desc, 34).rstrip(), style=str(pal["dim"]))
+            ol.add_option(Option(trow, id=str(idx)))
 
         if not self._visible_tools:
-            ol.add_option(Option("+ Edit tools.json to add your PowerShell aliases & scripts (Alt+E)", id="__edit_tools__"))
+            empty_row = Text(
+                "+ Edit tools.json to add your PowerShell aliases & scripts (Alt+E)",
+                style=f"bold {pal['accent']}",
+                no_wrap=True,
+            )
+            ol.add_option(Option(empty_row, id="__edit_tools__"))
+        if ol.option_count:
+            ol.highlighted = 0
+
+    def action_list_down(self) -> None:
+        ol = self.query_one("#hub-list", OptionList)
+        if ol.option_count and not ol.has_focus:
+            ol.action_cursor_down()
+
+    def action_list_up(self) -> None:
+        ol = self.query_one("#hub-list", OptionList)
+        if ol.option_count and not ol.has_focus:
+            ol.action_cursor_up()
 
     def _selected_result(self) -> ToolSpec | str | None:
         ol = self.query_one("#hub-list", OptionList)

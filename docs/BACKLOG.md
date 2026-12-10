@@ -16,6 +16,7 @@ Canonical backlog for `folio` (`jav201/folio`). Kept lean, ordered by value, and
 - [x] **Inc 8:** Zip workflow (`z` create `.zip` atomically + Zip-Slip-safe extract), `.zip` manifest preview in Dossier, and reversible OS Trash (`D` -> Windows Recycle Bin `FOF_ALLOWUNDO` / Linux `gio` / XDG Trash).
 - [x] **Inc 9:** Configurable **"Send To / Run Tool & PowerShell Scripts"** (`s`, `FOLIO_HOME/tools.json`): first-class Windows PowerShell `$PROFILE` alias/function runner (`pwsh_alias` with single-quoted literal escaping), `.ps1` scripts, direct `argv` tools, auto-detected built-ins, ad-hoc `> my-alias` mode (`Alt+M` capture/interactive), and `CommandOutputModal` (`Alt+Y` copy output).
 - [x] **Inc 10:** First-class **Ad-Hoc PowerShell Command Bar (`:`)**: direct `:` entry into `> ` mode, inline `{path}`/`{dir}`/`{name}`/`{stem}`/`{marked}` single-quoted placeholder expansion (without duplicating args), persisted MRU ad-hoc command history (last 12), and 1-key `Alt+S` promotion directly into `FOLIO_HOME/tools.json`.
+- [x] **Inc 11:** Full `/tui-design` usability & visual remediation pass: color-coded responsive 2-col/1-col scrollable `HelpModal` (`?`), interactive keyboard+mouse `QuickDock` with always-visible group/folder cues, `Backspace`/`u` parent-folder (`..`) navigation, context-aware width-tiered `KeyLegendBar`, C-17 Rich `Text` option fix in `ToolLauncherModal`/`FuzzyWorkspaceHubModal`, live `↑`/`↓` + highlight in modal inputs, and 12-frame real GNOME VTE verification.
 
 ---
 
