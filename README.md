@@ -12,7 +12,7 @@ Built with [Textual](https://textual.textualize.io/) (8.2.8) and [Rich](https://
   - `Ctrl+F` runs a bounded, non-blocking streaming literal search across text/source/S19/HEX, binary ASCII & UTF-16LE strings, and stdlib OOXML (`.docx`/`.xlsx`/`.pptx`) — surfacing match evidence excerpts inline and reporting unsupported/denied files honestly.
 - **Live Dossier Inspector:** Balanced 2×3 quick-action chips, per-folder format profile bars (`block` / `braille` / `line` via `b`), and bounded streaming previews (16 KiB head + 8 KiB tail for text, hex + printable strings for binaries, **`.zip` archive manifest inspection**, honest encrypted PDF / symlink detection).
 - **1-Key Quick Actions & Safe Reviewed File Ops:**
-  - `y` copy selected or all marked paths to clipboard · `e` open file with OS handler · `x` reveal in Explorer / file manager · `!` open terminal in folder · `Q` quit & `cd` current shell into selected folder.
+  - `y` copy selected or all marked paths to clipboard · `e` open file with OS handler · `x` reveal in Explorer / file manager · `!` open terminal in folder · `s` **Send To / Run Tool & PowerShell Scripts** (`FOLIO_HOME/tools.json` + ad-hoc `> my-alias` with `$PROFILE` loaded) · `Q` quit & `cd` current shell into selected folder.
   - `c` Copy / `m` Move open a non-blocking pre-flight review modal with live destination input, **remembered recent destinations per group (`Alt+1..3`)**, disk free-space check, self-containment guard, live progress + `Esc` cancel, and explicit collision policy (**`KEEP BOTH`** default — zero silent overwrites).
   - `z` **Zip / Extract** bundles marked or selected items atomically into a `.zip` (with `KEEP BOTH` + remembered targets), or safely extracts a selected `.zip` with **Zip Slip path-traversal protection** and live progress.
   - `D` **Safe OS Trash** moves selected/marked items to the Windows Recycle Bin (`FOF_ALLOWUNDO`) or Linux Trash (`gio` / XDG) behind confirmation — never permanent `rm`.
@@ -69,6 +69,39 @@ ff() {
 }
 ```
 
+### Custom Tools & Windows PowerShell Aliases (`s` / `tools.json`)
+
+Press **`s`** on any file, folder, or marked queue to run auto-detected tools (`VS Code`, `s19_app`, `agy`, `claude`, `PowerShell`), your own entries from `FOLIO_HOME/tools.json` (`Alt+E` creates and opens a starter file), or type **`> my-alias`** directly in the modal to run any PowerShell `$PROFILE` alias/function on the selected/marked paths (toggle `CAPTURE` vs `INTERACTIVE` via `Alt+M`).
+
+Example `%LOCALAPPDATA%\folio\tools.json`:
+```json
+{
+  "version": 1,
+  "tools": [
+    {
+      "id": "my-s19-parser",
+      "label": "Run my-s19 alias (PowerShell $PROFILE)",
+      "kind": "pwsh_alias",
+      "mode": "capture",
+      "scope": "file",
+      "extensions": [".s19", ".hex"],
+      "command": "my-s19",
+      "args": ["{marked}"],
+      "load_profile": true
+    },
+    {
+      "id": "pack-release",
+      "label": "Run release script (.ps1)",
+      "kind": "ps1",
+      "mode": "interactive",
+      "scope": "folder",
+      "command": "~/scripts/pack-release.ps1",
+      "args": ["{path}"]
+    }
+  ]
+}
+```
+
 ## Keymap
 
 | Key | Action |
@@ -77,7 +110,7 @@ ff() {
 | `[` / `]` · `1`–`9` · `p` · `Ctrl+G` · `Ctrl+O` · `a` | Switch group · Jump to group pin · Pin/Unpin · Assign group · Workspace Hub · Open folder |
 | `/` · `Ctrl+F` · `Esc` | Instant filename filter · Content search (`Enter` runs) · Clear / Back |
 | `Space` · `X` | Mark/unmark item in cross-folder queue · Clear queue |
-| `y` · `e` · `x` · `!` | Copy path(s) · Open file · Reveal in Explorer/FM · Open shell here |
+| `y` · `e` · `x` · `!` · `s` | Copy path(s) · Open file · Explorer/FM · Shell here · Send to Tool / PowerShell alias |
 | `c` · `m` · `z` · `D` · `R` · `N` | Copy · Move · Zip / Extract `.zip` · OS Trash · Rename · New folder |
 | `o` · `b` · `t` · `r` · `l` | Sort order · Bar style · Palette (`Corgi`/`Darkside`/`Ledger`) · Rescan · Event log |
 | `Ctrl+P` · `?` · `Q` · `q` | Command palette · Full keymap · Quit & `cd` here · Quit |
@@ -89,7 +122,8 @@ ff() {
 - `scanner.py` — Symlink/reparse-safe threaded `MetadataScanner` with branch priority
 - `actions.py` — Cross-platform clipboard & argv-list-only OS handoff seams
 - `preview.py` — Streaming bounded text head/tail & binary hex/strings previewer
-- `fileops.py` & `op_modals.py` — Pre-flight Copy/Move/Rename/Mkdir planner, executor, and modals
+- `fileops.py` & `op_modals.py` — Pre-flight Copy/Move/Zip/Extract/Trash/Rename/Mkdir planner, executor, and modals
+- `tools.py` — Windows PowerShell-first external tool, `.ps1` script & `$PROFILE` alias runner (`FOLIO_HOME/tools.json`)
 - `search.py` — Background streaming literal search (text, binary ASCII/UTF-16LE, stdlib OOXML)
 - `themes.py`, `widgets.py`, `app.py` — Corgi/Darkside/Ledger palettes, Folio Rail widgets, and `FolioApp`
 

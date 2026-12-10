@@ -13,6 +13,7 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Input, OptionList, Static
 from textual.widgets.option_list import Option
 
+from folio.actions import ActionError, copy_text_to_clipboard
 from folio.bookmarks import ARCHIVE_GROUP, RootSummary
 from folio.fileops import (
     POLICIES,
@@ -33,6 +34,13 @@ from folio.fileops import (
     send_to_trash,
 )
 from folio.models import clip, fmt_bytes
+from folio.tools import (
+    CommandRunResult,
+    ToolSpec,
+    ToolTarget,
+    build_adhoc_pwsh_spec,
+    resolve_tools_for_target,
+)
 
 if TYPE_CHECKING:
     from folio.app import FolioApp
@@ -870,3 +878,228 @@ class TrashConfirmModal(ModalScreen[TrashOutcome | None]):
             self.action_commit()
         else:
             self.action_cancel()
+
+
+class ToolLauncherModal(ModalScreen[ToolSpec | str | None]):
+    """`s` Send-To / Run Tool modal: saved tools.json, auto-detected tools, and `> alias` ad-hoc PowerShell."""
+
+    AUTO_FOCUS = "#hub-query"
+    BINDINGS = [
+        Binding("escape", "close", "Close"),
+        Binding("alt+m", "toggle_adhoc_mode", "Mode"),
+        Binding("alt+e", "edit_tools", "Edit tools.json"),
+    ]
+
+    def __init__(self, target: ToolTarget, tools_path: Path | None = None) -> None:
+        super().__init__()
+        self.target = target
+        self.tools_path = tools_path
+        self.adhoc_mode = "capture"  # "capture" | "interactive"
+        self._all_tools: list[ToolSpec] = []
+        self._visible_tools: list[ToolSpec] = []
+        self._tools_err = ""
+
+    def compose(self) -> ComposeResult:
+        tgt_lbl = (
+            f"{len(self.target.marked)} marked item(s)"
+            if self.target.marked
+            else f"{self.target.kind}: {clip(self.target.name, 36).rstrip()}"
+        )
+        with Vertical(id="hub-dialog"):
+            yield Static(f"SEND TO / RUN TOOL · {tgt_lbl}", id="modal-title")
+            yield Input(
+                placeholder="Filter tools, or type '> my-alias' to run a PowerShell $PROFILE command…",
+                id="hub-query",
+            )
+            yield Static("", id="hub-chips")
+            yield OptionList(id="hub-list")
+            with Horizontal(id="modal-buttons"):
+                yield Button("Enter  Run", id="run-btn", variant="primary", compact=True)
+                yield Button("Alt+M  > Mode", id="mode-btn", compact=True)
+                yield Button("Alt+E  Edit tools.json", id="edit-btn", compact=True)
+                yield Button("esc  Close", id="close-btn", compact=True)
+
+    def on_mount(self) -> None:
+        self._all_tools, self._tools_err = resolve_tools_for_target(
+            self.target,
+            tools_path=self.tools_path,
+        )
+        self._rebuild()
+
+    def _rebuild(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        pal = app.pal
+        raw_q = self.query_one("#hub-query", Input).value.strip()
+        q = raw_q.casefold()
+
+        chips = Text()
+        if self._tools_err:
+            chips.append(f"! {clip(self._tools_err, 50).rstrip()}  ", style=f"bold {pal['alert']}")
+        chips.append(f" {len(self._all_tools)} tool(s) ", style=f"bold {pal['ground']} on {pal['source']}")
+        chips.append(f"  ·  ad-hoc '>' mode: ", style=str(pal["dim"]))
+        chips.append(f" {self.adhoc_mode.upper()} ", style=f"bold {pal['ground']} on {pal['accent']}")
+        chips.append(" (Alt+M)", style=str(pal["dim"]))
+        self.query_one("#hub-chips", Static).update(chips)
+
+        ol = self.query_one("#hub-list", OptionList)
+        ol.clear_options()
+        self._visible_tools = []
+
+        if raw_q.startswith(">"):
+            cmd_part = raw_q[1:].strip()
+            if cmd_part:
+                spec = build_adhoc_pwsh_spec(
+                    cmd_part,
+                    mode=self.adhoc_mode,
+                    use_marked=bool(self.target.marked),
+                )
+                self._visible_tools = [spec]
+                tgt_arg = "{marked}" if self.target.marked else self.target.name
+                ol.add_option(Option(f"[PS {self.adhoc_mode[:4].upper()}]  {clip(cmd_part, 34)}  ({clip(tgt_arg, 22)})", id="0"))
+            else:
+                ol.add_option(Option("Type a PowerShell alias or function after '>' (e.g. > my-script)", id="__hint__"))
+            return
+
+        for spec in self._all_tools:
+            if q:
+                hay = f"{spec.label} {spec.command} {' '.join(spec.argv)} {spec.kind} {spec.mode} {spec.description}".casefold()
+                if q not in hay:
+                    continue
+            idx = len(self._visible_tools)
+            self._visible_tools.append(spec)
+            mode_tag = {"capture": "CAPT", "interactive": "TERM", "detached": "GUI "}.get(spec.mode, "RUN ")
+            kind_tag = {"pwsh_alias": "PS", "ps1": "PS1", "argv": "CLI"}.get(spec.kind, "CMD")
+            src_tag = " " if spec.builtin else "★"
+            desc = spec.description or spec.command or " ".join(spec.argv)
+            line = f"{src_tag}[{kind_tag:<3} {mode_tag}]  {clip(spec.label, 28)}  {clip(desc, 32)}"
+            ol.add_option(Option(line, id=str(idx)))
+
+        if not self._visible_tools:
+            ol.add_option(Option("+ Edit tools.json to add your PowerShell aliases & scripts (Alt+E)", id="__edit_tools__"))
+
+    def _selected_result(self) -> ToolSpec | str | None:
+        ol = self.query_one("#hub-list", OptionList)
+        idx = ol.highlighted
+        if idx is None or idx < 0:
+            idx = 0
+        if idx < len(self._visible_tools):
+            return self._visible_tools[idx]
+        if not self._visible_tools:
+            raw_q = self.query_one("#hub-query", Input).value.strip()
+            if not raw_q.startswith(">"):
+                return "__edit_tools__"
+        return None
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        if event.input.id == "hub-query":
+            self._rebuild()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if event.input.id == "hub-query":
+            chosen = self._selected_result()
+            if chosen is not None:
+                self.dismiss(chosen)
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        oid = str(event.option.id or "")
+        if oid == "__edit_tools__":
+            self.dismiss("__edit_tools__")
+            return
+        if oid.isdigit():
+            i = int(oid)
+            if 0 <= i < len(self._visible_tools):
+                self.dismiss(self._visible_tools[i])
+
+    def action_toggle_adhoc_mode(self) -> None:
+        self.adhoc_mode = "interactive" if self.adhoc_mode == "capture" else "capture"
+        self._rebuild()
+
+    def action_edit_tools(self) -> None:
+        self.dismiss("__edit_tools__")
+
+    def action_close(self) -> None:
+        self.dismiss(None)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        bid = str(event.button.id or "")
+        if bid == "run-btn":
+            chosen = self._selected_result()
+            if chosen is not None:
+                self.dismiss(chosen)
+        elif bid == "mode-btn":
+            self.action_toggle_adhoc_mode()
+        elif bid == "edit-btn":
+            self.action_edit_tools()
+        else:
+            self.action_close()
+
+
+class CommandOutputModal(ModalScreen[None]):
+    """Displays captured stdout, stderr, and exit code from a `capture` mode tool run."""
+
+    BINDINGS = [
+        Binding("escape", "close", "Close"),
+        Binding("enter", "close", "Close", show=False),
+        Binding("alt+y", "copy_output", "Copy output"),
+    ]
+
+    def __init__(self, result: CommandRunResult) -> None:
+        super().__init__()
+        self.result = result
+
+    def compose(self) -> ComposeResult:
+        r = self.result
+        status = (
+            "TIMED OUT"
+            if r.timed_out
+            else (f"ERROR · {r.error}" if r.error else (f"✓ exit 0" if r.returncode == 0 else f"✗ exit {r.returncode}"))
+        )
+        with Vertical(id="op-dialog"):
+            yield Static(f"OUTPUT · {clip(r.tool_label, 54).rstrip()}", id="op-title")
+            yield Static(f"{status} · cwd: {clip(r.cwd, 52).rstrip()}", id="op-summary")
+            with VerticalScroll(id="op-scroll"):
+                yield Static("", id="op-body")
+            with Horizontal(id="op-buttons"):
+                yield Button("Alt+Y  Copy output", id="copy-out-btn", compact=True)
+                yield Button("esc  Close", id="close-btn", variant="primary", compact=True)
+
+    def on_mount(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        pal = app.pal
+        r = self.result
+        body = Text()
+        body.append("COMMAND\n", style=f"bold {pal['source']}")
+        body.append(f"  {' '.join(r.argv)}\n\n", style=str(pal["dim"]))
+        if r.error:
+            body.append(f"ERROR\n  {r.error}\n\n", style=f"bold {pal['alert']}")
+        if r.stdout.strip():
+            body.append("STDOUT\n", style=f"bold {pal['ready']}")
+            body.append(r.stdout.rstrip() + "\n\n", style=str(pal["ink"]))
+        if r.stderr.strip():
+            body.append("STDERR\n", style=f"bold {pal['alert']}")
+            body.append(r.stderr.rstrip() + "\n", style=str(pal["warn"]))
+        if not r.stdout.strip() and not r.stderr.strip() and not r.error:
+            body.append("(no output produced)\n", style=str(pal["dim"]))
+        self.query_one("#op-body", Static).update(body)
+
+    def action_copy_output(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        text = self.result.stdout.strip() or self.result.stderr.strip() or self.result.error
+        if not text:
+            app.log_event("No command output to copy", severity="warning")
+            return
+        try:
+            copy_text_to_clipboard(text)
+        except ActionError as exc:
+            app.log_event(f"Copy output failed · {exc}", severity="error")
+        else:
+            app.log_event(f"Copied {len(text):,} chars of command output")
+
+    def action_close(self) -> None:
+        self.dismiss(None)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "copy-out-btn":
+            self.action_copy_output()
+        else:
+            self.action_close()

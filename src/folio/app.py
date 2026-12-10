@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import subprocess
 import threading
 from datetime import datetime
 from pathlib import Path
@@ -38,9 +39,11 @@ from folio.fileops import (
 )
 from folio.models import SORT_LABELS, SORT_MODES, Entry, MarkedQueue, clip, fmt_bytes, norm_key
 from folio.op_modals import (
+    CommandOutputModal,
     FuzzyWorkspaceHubModal,
     NamePromptModal,
     OperationReviewModal,
+    ToolLauncherModal,
     TrashConfirmModal,
     ZipCreateModal,
     ZipExtractModal,
@@ -56,6 +59,16 @@ from folio.scanner import (
 )
 from folio.search import FileMatch, SearchResult, apply_match_counts, search_files
 from folio.themes import BAR_FORMS, PALETTE_ORDER, PALETTES
+from folio.tools import (
+    CommandRunResult,
+    ToolError,
+    ToolSpec,
+    ToolTarget,
+    build_tool_argv,
+    ensure_tools_file,
+    run_tool_capture,
+    run_tool_detached,
+)
 from folio.widgets import DossierInspector, EventLog, FolioTree, QuickDock
 
 
@@ -67,6 +80,12 @@ class ScanMessage(Message):
 
 class SearchDoneMessage(Message):
     def __init__(self, result: SearchResult) -> None:
+        super().__init__()
+        self.result = result
+
+
+class CommandDoneMessage(Message):
+    def __init__(self, result: CommandRunResult) -> None:
         super().__init__()
         self.result = result
 
@@ -119,7 +138,7 @@ class HelpModal(ModalScreen[None]):
             "Navigation     ↑/↓ j/k Move · ←/→ Collapse/Expand · g/G Top/Bottom · Tab Panes",
             "Groups & Roots [ / ] Switch group · 1-9 Group pins · p Pin · Ctrl+G Assign group · Ctrl+O Hub · a Open",
             "Filter & Sort  / Instant filename filter · Ctrl+F Content search · Esc Clear · o Sort",
-            "Quick Actions  y Copy path(s) · e Open file · x Explorer/FM · ! Shell here",
+            "Quick Actions  y Copy path(s) · e Open file · x Explorer/FM · ! Shell · s Tools/Scripts",
             "Queue & Ops    Space Mark · X Clear · c Copy · m Move · z Zip/Extract · D Trash · R Rename · N New",
             "Appearance     t Palette (Corgi/Darkside/Ledger) · b Bar form · l Toggle log · r Rescan",
             "System         Ctrl+P Command palette · ? Keys · Q Quit & cd · q Quit",
@@ -151,6 +170,7 @@ class FolioCommands(Provider):
             ("Open file with OS default app (e)", "Launch selected item via OS handler", app.action_open_os),
             ("Reveal in Explorer / file manager (x)", "Open folder or select file in OS FM", app.action_reveal_fm),
             ("Open terminal here (!)", "Spawn a terminal in the selected folder", app.action_open_shell),
+            ("Send to / Run tool or PowerShell script (s)", "Run tools.json entries or '> alias' on selection", app.action_send_to_tool),
             ("Copy marked / selected (c)", "Open pre-flight Copy review dialog", app.action_copy_op),
             ("Move marked / selected (m)", "Open pre-flight Move review dialog", app.action_move_op),
             ("Zip marked / Extract .zip (z)", "Bundle items into .zip or safely extract selected .zip", app.action_zip_op),
@@ -256,6 +276,7 @@ class FolioApp(App[None]):
         Binding("e", "open_os", "Open", show=False),
         Binding("x", "reveal_fm", "Folder", show=False),
         Binding("exclamation_mark", "open_shell", "Shell", show=False),
+        Binding("s", "send_to_tool", "Tools", show=False),
         Binding("c", "copy_op", "Copy", show=False),
         Binding("m", "move_op", "Move", show=False),
         Binding("z", "zip_op", "Zip", show=False),
@@ -296,6 +317,7 @@ class FolioApp(App[None]):
         palette_name: str | None = None,
         bar_form: str | None = None,
         bookmarks_path: str | Path | None = None,
+        tools_path: str | Path | None = None,
         ready_file: str = "",
         cd_file: str | Path | None = None,
     ) -> None:
@@ -342,6 +364,7 @@ class FolioApp(App[None]):
         self._start_empty = empty
         self._ready_file = Path(ready_file) if ready_file else None
         self._cd_file = Path(cd_file) if cd_file else None
+        self._tools_path = Path(tools_path) if tools_path else None
 
         for p in PALETTES.values():
             t = p.tokens
@@ -903,6 +926,93 @@ class FolioApp(App[None]):
             self.log_event(str(exc), severity="error")
         else:
             self.log_event(res.message)
+
+    def action_send_to_tool(self) -> None:
+        cur = self.selected_entry()
+        marked = tuple(self.marked.sorted_paths())
+        if cur is not None:
+            t_path = cur.path
+            t_kind = cur.kind
+            t_dir = cur.path if cur.kind == "folder" else str(Path(cur.path).parent)
+        elif self.root is not None:
+            t_path = self.root.path
+            t_kind = "folder"
+            t_dir = self.root.path
+        elif marked:
+            p0 = Path(marked[0])
+            t_path = marked[0]
+            t_kind = "folder" if p0.is_dir() else "file"
+            t_dir = t_path if t_kind == "folder" else str(p0.parent)
+        else:
+            self.log_event("Open a folder or select an item before running a tool", severity="warning")
+            return
+
+        target = ToolTarget(path=t_path, kind=t_kind, directory=t_dir, marked=marked)
+
+        def _on_pick(choice: ToolSpec | str | None) -> None:
+            if choice is None:
+                return
+            if choice == "__edit_tools__":
+                try:
+                    tpath = ensure_tools_file(self._tools_path)
+                except OSError as exc:
+                    self.log_event(f"Could not create tools.json ({exc})", severity="error")
+                    return
+                try:
+                    open_file_in_os(tpath)
+                except ActionError:
+                    self.log_event(f"Created tools config: {tpath}")
+                else:
+                    self.log_event(f"Opened tools config: {tpath}")
+                return
+
+            try:
+                argv, cwd = build_tool_argv(choice, target)
+            except ToolError as exc:
+                self.log_event(str(exc), severity="error")
+                return
+
+            if choice.mode == "detached":
+                try:
+                    run_tool_detached(argv, cwd)
+                except ToolError as exc:
+                    self.log_event(str(exc), severity="error")
+                else:
+                    self.log_event(f"Launched {choice.label}")
+                return
+
+            if choice.mode == "interactive":
+                self.log_event(f"Interactive tool: {choice.label}")
+                try:
+                    with self.suspend():
+                        proc = subprocess.run(argv, cwd=cwd, check=False)
+                except OSError as exc:
+                    self.log_event(f"{choice.label} failed · {exc}", severity="error")
+                else:
+                    sev = "information" if proc.returncode == 0 else "warning"
+                    self.log_event(f"{choice.label} finished · exit {proc.returncode}", severity=sev)
+                    self.action_rescan()
+                return
+
+            # capture mode: non-blocking background worker -> CommandOutputModal
+            self.log_event(f"Running {choice.label}…")
+
+            def _worker() -> None:
+                res = run_tool_capture(choice.label, argv, cwd)
+                self.post_message(CommandDoneMessage(res))
+
+            self.run_worker(_worker, name="folio-tool", group="folio-tool", thread=True, exclusive=False)
+
+        self.push_screen(ToolLauncherModal(target, tools_path=self._tools_path), _on_pick)
+
+    def on_command_done_message(self, message: CommandDoneMessage) -> None:
+        res = message.result
+        sev = "error" if (res.error or res.timed_out or res.returncode != 0) else "information"
+        summary = res.error if res.error else f"exit {res.returncode}"
+        self.log_event(f"{res.tool_label} · {summary}", severity=sev)
+        self.push_screen(CommandOutputModal(res))
+        if not res.error and not res.timed_out and res.returncode == 0 and self.root is not None:
+            self.action_rescan()
 
     def _default_destination(self) -> str:
         cur_root = norm_key(self.root.path) if self.root is not None else ""

@@ -14,6 +14,7 @@ Canonical backlog for `folio` (`jav201/folio`). Kept lean, ordered by value, and
 - [x] **Inc 6:** Round 2 **Option 1** implementation (`BL-01` + `BL-02` + `BL-03`): schema v2 backward-compatible `BookmarkStore` with named groups (`[`/`]`, `Ctrl+G`), 9 pins per group, offline `!` badges, `Archive` group, frecency-ranked `Ctrl+O` `FuzzyWorkspaceHubModal` (`#group` filter + `Alt+A` archive/restore), and remembered recent Copy/Move destinations (`Alt+1..3`).
 - [x] **Inc 7:** Shell `cd` handoff (`Q` / `--cd-file` + PowerShell & bash/zsh `ff` wrappers), persisted UI preferences (`palette`, `bar_form`, `sort_mode`, `active_group`), and non-blocking Copy/Move background worker with live progress & cooperative `Esc` cancel (`BL-03b`).
 - [x] **Inc 8:** Zip workflow (`z` create `.zip` atomically + Zip-Slip-safe extract), `.zip` manifest preview in Dossier, and reversible OS Trash (`D` -> Windows Recycle Bin `FOF_ALLOWUNDO` / Linux `gio` / XDG Trash).
+- [x] **Inc 9:** Configurable **"Send To / Run Tool & PowerShell Scripts"** (`s`, `FOLIO_HOME/tools.json`): first-class Windows PowerShell `$PROFILE` alias/function runner (`pwsh_alias` with single-quoted literal escaping), `.ps1` scripts, direct `argv` tools, auto-detected built-ins, ad-hoc `> my-alias` mode (`Alt+M` capture/interactive), and `CommandOutputModal` (`Alt+Y` copy output).
 
 ---
 
@@ -31,8 +32,8 @@ Canonical backlog for `folio` (`jav201/folio`). Kept lean, ordered by value, and
 ### BL-03b · Async Progress for Multi-GB Transfers *(Shipped in Inc 7)*
 - Copy/Move runs on a background worker thread with live progress status + cooperative `Esc` cancel (including mid-directory copy).
 
-### BL-05 · Configurable "Send To / Run Tool & Scripts" (`Inc 9` Planned)
-- Configurable **"Send To / Run Tool"** launcher (`s`, backed by `FOLIO_HOME/tools.json`) tailored **Windows PowerShell-first** (PowerShell profile functions/aliases, `.ps1` scripts, VS Code, `s19_app`, `agy`, `claude`, plus Linux secondary) over selected files, folders, or marked queues (detached, captured-output, or `app.suspend()` interactive modes).
+### BL-05 · Configurable "Send To / Run Tool & Scripts" *(Shipped in Inc 9)*
+- Live via `s` (`FOLIO_HOME/tools.json` + ad-hoc `> alias` PowerShell `$PROFILE` runner + `detached`/`capture`/`interactive` modes).
 
 ### BL-04 · Engineering & Platform Carry-Overs
 - **Real Windows host smoke test:** Verify Win32 `CF_UNICODETEXT` clipboard, `explorer.exe /select`, `wt.exe -d`, and Windows Terminal glyph rendering on a real Windows box.

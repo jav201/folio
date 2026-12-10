@@ -1,6 +1,8 @@
 """Textual Pilot end-to-end tests for FolioApp (Variant B Folio Rail + Corgi palette)."""
 from __future__ import annotations
 
+import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -8,7 +10,7 @@ import pytest
 import folio.app as app_mod
 from folio.actions import ActionResult
 from folio.app import FolioApp, HelpModal
-from folio.op_modals import FuzzyWorkspaceHubModal
+from folio.op_modals import CommandOutputModal, FuzzyWorkspaceHubModal, ToolLauncherModal
 from folio.widgets import FolioTree
 
 
@@ -439,6 +441,83 @@ async def test_pilot_zip_create_preview_extract_and_safe_trash(monkeypatch, tmp_
         await pilot.pause()
         assert not (proj_a / "bundle.zip").exists()
         assert (xdg_data / "Trash" / "files" / "bundle.zip").exists()
+
+
+@pytest.mark.asyncio
+async def test_pilot_send_to_tool_capture_output_and_adhoc_mode(tmp_path: Path):
+    proj_a, _ = _build_workspace(tmp_path)
+    bm_file = tmp_path / "bookmarks.json"
+    tools_file = tmp_path / "tools.json"
+
+    # Seed a deterministic capture tool that writes a sibling marker file and prints stdout
+    script = (
+        "import sys; from pathlib import Path; "
+        "p = Path(sys.argv[1]); "
+        "(p.parent / 'tool_ran.txt').write_text(p.name, encoding='utf-8'); "
+        "print('PROCESSED:' + p.name)"
+    )
+    tools_file.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "tools": [
+                    {
+                        "id": "py-mark",
+                        "label": "Process File Script",
+                        "kind": "argv",
+                        "mode": "capture",
+                        "scope": "file",
+                        "argv": [sys.executable, "-c", script, "{path}"],
+                        "description": "Test capture script over selected file",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    app = FolioApp(initial_path=proj_a, bookmarks_path=bm_file, tools_path=tools_file)
+    async with app.run_test(size=(120, 34), notifications=False) as pilot:
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        tree = app.query_one("#tree", FolioTree)
+        cal_idx = next(i for i, (e, _, _) in enumerate(tree.rows) if e.name == "calibration")
+        tree.cursor = cal_idx
+        await pilot.press("right")
+        await pilot.pause()
+        tree.cursor = next(i for i, (e, _, _) in enumerate(tree.rows) if e.name == "baseline.csv")
+        app.refresh_surfaces()
+
+        # Open `s` ToolLauncherModal, verify ad-hoc mode toggle (Alt+M), then filter & run our capture tool
+        await pilot.press("s")
+        await pilot.pause()
+        assert isinstance(app.screen, ToolLauncherModal)
+        await pilot.press("alt+m")
+        await pilot.pause()
+        assert app.screen.adhoc_mode == "interactive"
+        await pilot.press("alt+m")
+        await pilot.pause()
+        assert app.screen.adhoc_mode == "capture"
+
+        app.screen.query_one("#hub-query").value = "Process File"
+        await pilot.pause()
+        await pilot.press("enter")
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        assert isinstance(app.screen, CommandOutputModal)
+        assert "PROCESSED:baseline.csv" in app.screen.result.stdout
+        assert app.screen.result.returncode == 0
+        assert (proj_a / "calibration" / "tool_ran.txt").read_text(encoding="utf-8") == "baseline.csv"
+
+        await pilot.press("escape")
+        await pilot.pause()
+        assert not isinstance(app.screen, CommandOutputModal)
 
 
 
