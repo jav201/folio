@@ -4,6 +4,7 @@ from __future__ import annotations
 import ctypes
 import os
 import threading
+import time
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,11 +13,22 @@ from typing import Callable, Sequence
 from folio.models import SORT_MODES, classify_suffix, norm_key
 
 DEFAULT_MAX_FIND_HITS = 500
+DEFAULT_MAX_DEPTH = 8
+DEFAULT_MAX_DIRS = 15_000
+DEFAULT_MAX_SECONDS = 4.0
+DEFAULT_EMIT_INTERVAL_S = 0.12
+
+DEEP_MAX_DEPTH = 24
+DEEP_MAX_DIRS = 100_000
+DEEP_MAX_SECONDS = 20.0
+
 DEFAULT_FIND_BATCH_DIRS = 40
 DEFAULT_FIND_BATCH_HITS = 12
 
 DEFAULT_IGNORED_DIRS: frozenset[str] = frozenset({
     ".git",
+    ".hg",
+    ".svn",
     "node_modules",
     "__pycache__",
     ".venv",
@@ -25,9 +37,24 @@ DEFAULT_IGNORED_DIRS: frozenset[str] = frozenset({
     ".pytest_cache",
     ".ruff_cache",
     ".tox",
+    ".next",
+    ".nuxt",
+    ".cache",
+    ".gradle",
+    ".cargo",
+    ".npm",
+    ".pnpm-store",
+    "cmakefiles",
+    "site-packages",
+    "dist-packages",
     "$recycle.bin",
     "system volume information",
+    "winsxs",
+    "msocache",
+    "config.msi",
 })
+
+_POSIX_VIRTUAL_ROOTS: frozenset[str] = frozenset({"/proc", "/sys", "/dev", "/run"})
 
 _WIN_SYSTEM_HIDDEN_CF: frozenset[str] = frozenset({
     "$recycle.bin",
@@ -104,6 +131,9 @@ class FindUpdate:
     dirs_scanned: int
     skipped_errors: int
     truncated: bool = False
+    seq: int = 0
+    skipped_mounts: int = 0
+    stop_reason: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,6 +148,9 @@ class FindFinished:
     skipped_errors: int
     truncated: bool = False
     cancelled: bool = False
+    seq: int = 0
+    skipped_mounts: int = 0
+    stop_reason: str = ""
 
 
 FindEvent = FindUpdate | FindFinished
@@ -295,30 +328,48 @@ def find_under_root(
     scope: str = "all",
     show_hidden: bool = False,
     max_hits: int = DEFAULT_MAX_FIND_HITS,
+    max_depth: int = DEFAULT_MAX_DEPTH,
+    max_dirs: int = DEFAULT_MAX_DIRS,
+    max_seconds: float = DEFAULT_MAX_SECONDS,
+    stay_on_filesystem: bool = True,
+    emit_interval_s: float = DEFAULT_EMIT_INTERVAL_S,
     batch_dirs: int = DEFAULT_FIND_BATCH_DIRS,
     batch_hits: int = DEFAULT_FIND_BATCH_HITS,
     cancel_event: threading.Event | None = None,
     on_update: Callable[[FindEvent], None] | None = None,
+    clock: Callable[[], float] = time.monotonic,
+    dev_for_path: Callable[[str], int | None] | None = None,
 ) -> FindFinished:
     """Breadth-first, cancellable folder/file finder anchored at `root`.
 
-    - `scope`: `"all"` (folders + files) or `"folders"` (folders only).
-    - Skips hidden entries and `DEFAULT_IGNORED_DIRS` unless `show_hidden=True`.
-    - Never follows directory symlinks (immune to symlink cycles).
-    - Emits batched `FindUpdate` snapshots and a final `FindFinished` via `on_update`.
+    Efficiency rules applied:
+    - Same-filesystem boundary (`stay_on_filesystem=True`) prevents descending into slow
+      remote FUSE mounts (e.g. Google Drive / rclone) or POSIX virtual mounts (`/proc`, `/sys`).
+    - Explicit `max_depth`, `max_dirs`, `max_seconds`, and `max_hits` safety budgets with
+      honest `stop_reason` reporting (`hit_cap`, `dir_cap`, `time_cap`, `depth_cap`).
+    - Zero per-file `os.path.relpath()` / `abspath()` / full-directory sorting in hot loop;
+      pre-computes remaining query tokens once per directory and requires basename participation
+      so ancestor folder matches do not spam unrelated descendant files.
+    - Time-throttled `FindUpdate` emits (`emit_interval_s`) with immediate first-hit flush so
+      the UI stays responsive (`<=8 updates/s`) without choking keyboard cancellation.
     """
+    del batch_dirs, batch_hits  # Legacy count knobs superseded by time-throttled emits.
     root_abs = os.path.abspath(str(root))
     clean_scope = "folders" if scope == "folders" else "all"
-    tokens = [tok for tok in query.casefold().split() if tok]
+    tokens = tuple(tok for tok in query.casefold().split() if tok)
+    seq = 0
 
     def _finish(
         hits: list[FindHit],
         dirs_scanned: int,
         skipped_errors: int,
+        skipped_mounts: int,
         *,
-        truncated: bool = False,
+        stop_reason: str = "",
         cancelled: bool = False,
     ) -> FindFinished:
+        nonlocal seq
+        seq += 1
         ev = FindFinished(
             generation=generation,
             root=root_abs,
@@ -326,119 +377,207 @@ def find_under_root(
             hits=_rank_hits(hits),
             dirs_scanned=dirs_scanned,
             skipped_errors=skipped_errors,
-            truncated=truncated,
+            truncated=bool(stop_reason),
             cancelled=cancelled,
+            seq=seq,
+            skipped_mounts=skipped_mounts,
+            stop_reason=stop_reason,
         )
         if on_update is not None:
             on_update(ev)
         return ev
 
     if not tokens or max_hits <= 0:
-        return _finish([], 0, 0)
+        return _finish([], 0, 0, 0)
 
     if not os.path.isdir(root_abs):
-        return _finish([], 0, 1)
+        return _finish([], 0, 1, 0)
 
-    queue: deque[str] = deque([root_abs])
-    seen_dirs: set[str] = {norm_key(root_abs)}
+    def _get_dev(target_path: str, entry: os.DirEntry[str] | None = None) -> int | None:
+        if dev_for_path is not None:
+            return dev_for_path(target_path)
+        try:
+            st = entry.stat(follow_symlinks=False) if entry is not None else os.stat(target_path)
+            return int(st.st_dev)
+        except OSError:
+            return None
+
+    root_dev: int | None = _get_dev(root_abs) if stay_on_filesystem else None
+    t_start = clock()
+    last_emit_t = t_start
+    first_hit_emitted = False
+
+    # Queue tuples: (abs_dir_path, rel_path_posix, rel_path_casefold, depth)
+    queue: deque[tuple[str, str, str, int]] = deque([(root_abs, "", "", 0)])
     hits: list[FindHit] = []
     dirs_scanned = 0
     skipped_errors = 0
-    truncated = False
-    dirs_since_emit = 0
-    hits_since_emit = 0
+    skipped_mounts = 0
+    stop_reason = ""
+    hit_depth_cap = False
+    is_posix = os.name != "nt"
+
+    def _maybe_emit(*, force: bool = False) -> None:
+        nonlocal last_emit_t, seq, first_hit_emitted
+        if on_update is None:
+            return
+        now = clock()
+        if not force and (now - last_emit_t) < emit_interval_s:
+            return
+        last_emit_t = now
+        if hits:
+            first_hit_emitted = True
+        seq += 1
+        on_update(
+            FindUpdate(
+                generation=generation,
+                root=root_abs,
+                query=query.strip(),
+                hits=_rank_hits(hits),
+                dirs_scanned=dirs_scanned,
+                skipped_errors=skipped_errors,
+                truncated=False,
+                seq=seq,
+                skipped_mounts=skipped_mounts,
+                stop_reason="",
+            )
+        )
 
     while queue:
         if cancel_event is not None and cancel_event.is_set():
-            return _finish(hits, dirs_scanned, skipped_errors, truncated=truncated, cancelled=True)
+            return _finish(hits, dirs_scanned, skipped_errors, skipped_mounts, stop_reason=stop_reason, cancelled=True)
 
-        cur_dir = queue.popleft()
+        if max_dirs > 0 and dirs_scanned >= max_dirs:
+            stop_reason = "dir_cap"
+            break
+
+        if max_seconds > 0 and (dirs_scanned & 31) == 0 and (clock() - t_start) >= max_seconds:
+            stop_reason = "time_cap"
+            break
+
+        cur_dir, cur_rel, cur_rel_cf, depth = queue.popleft()
         dirs_scanned += 1
-        dirs_since_emit += 1
+
+        # Pre-compute which query tokens are NOT already satisfied by ancestor directory segments.
+        remaining_tokens = tuple(tok for tok in tokens if tok not in cur_rel_cf)
+        child_dirs_batch: list[tuple[str, str, str, int]] = []
 
         try:
             with os.scandir(cur_dir) as it:
-                entries = list(it)
+                for entry in it:
+                    if cancel_event is not None and cancel_event.is_set():
+                        return _finish(
+                            hits,
+                            dirs_scanned,
+                            skipped_errors,
+                            skipped_mounts,
+                            stop_reason=stop_reason,
+                            cancelled=True,
+                        )
+
+                    name = entry.name
+                    name_cf = name.casefold()
+                    if not show_hidden:
+                        if name.startswith(".") or name_cf in _WIN_SYSTEM_HIDDEN_CF:
+                            continue
+
+                    try:
+                        is_dir = entry.is_dir(follow_symlinks=False)
+                    except OSError:
+                        skipped_errors += 1
+                        continue
+
+                    real_dir = False
+                    if is_dir:
+                        try:
+                            is_link = entry.is_symlink()
+                        except OSError:
+                            skipped_errors += 1
+                            continue
+                        if not is_link:
+                            if not show_hidden and (name_cf in DEFAULT_IGNORED_DIRS or name_cf.endswith(".git")):
+                                continue
+                            real_dir = True
+                            # Decide whether to descend into this subdirectory (BFS).
+                            if is_posix and entry.path in _POSIX_VIRTUAL_ROOTS:
+                                skipped_mounts += 1
+                            elif stay_on_filesystem and root_dev is not None:
+                                child_dev = _get_dev(entry.path, entry)
+                                if child_dev is not None and child_dev != root_dev:
+                                    skipped_mounts += 1
+                                elif max_depth <= 0 or (depth + 1) < max_depth:
+                                    c_rel = f"{cur_rel}/{name}" if cur_rel else name
+                                    c_cf = f"{cur_rel_cf}/{name_cf}" if cur_rel_cf else name_cf
+                                    child_dirs_batch.append((entry.path, c_rel, c_cf, depth + 1))
+                                else:
+                                    hit_depth_cap = True
+                            elif max_depth <= 0 or (depth + 1) < max_depth:
+                                c_rel = f"{cur_rel}/{name}" if cur_rel else name
+                                c_cf = f"{cur_rel_cf}/{name_cf}" if cur_rel_cf else name_cf
+                                child_dirs_batch.append((entry.path, c_rel, c_cf, depth + 1))
+                            else:
+                                hit_depth_cap = True
+
+                    if clean_scope == "folders" and not real_dir:
+                        continue
+
+                    # Basename participation + remaining-token check (eliminates descendant spam & hot-loop concat).
+                    if remaining_tokens:
+                        if not all(tok in name_cf for tok in remaining_tokens):
+                            continue
+                    elif not any(tok in name_cf for tok in tokens):
+                        continue
+
+                    rel_norm = f"{cur_rel}/{name}" if cur_rel else name
+                    size_val: int | None = None
+                    if not real_dir:
+                        try:
+                            if not entry.is_symlink():
+                                size_val = int(entry.stat(follow_symlinks=False).st_size)
+                        except OSError:
+                            size_val = None
+
+                    rank = 0 if all(tok in name_cf for tok in tokens) else 1
+                    hits.append(
+                        FindHit(
+                            path=entry.path,
+                            rel_path=rel_norm,
+                            name=name,
+                            is_dir=real_dir,
+                            size=size_val,
+                            folder_path=entry.path if real_dir else cur_dir,
+                            match_rank=rank,
+                        )
+                    )
+
+                    if not first_hit_emitted:
+                        _maybe_emit(force=True)
+
+                    if len(hits) >= max_hits:
+                        stop_reason = "hit_cap"
+                        break
         except OSError:
             skipped_errors += 1
             continue
 
-        entries.sort(key=lambda e: e.name.casefold())
-
-        for entry in entries:
-            if cancel_event is not None and cancel_event.is_set():
-                return _finish(hits, dirs_scanned, skipped_errors, truncated=truncated, cancelled=True)
-
-            try:
-                is_link = entry.is_symlink()
-                is_dir = entry.is_dir(follow_symlinks=False)
-            except OSError:
-                skipped_errors += 1
-                continue
-
-            name_cf = entry.name.casefold()
-            if not show_hidden:
-                if entry.name.startswith(".") or name_cf in _WIN_SYSTEM_HIDDEN_CF:
-                    continue
-                if is_dir and name_cf in DEFAULT_IGNORED_DIRS:
-                    continue
-
-            if is_dir and not is_link:
-                dkey = norm_key(entry.path)
-                if dkey not in seen_dirs:
-                    seen_dirs.add(dkey)
-                    queue.append(entry.path)
-
-            if clean_scope == "folders" and not (is_dir and not is_link):
-                continue
-
-            rel_raw = os.path.relpath(entry.path, root_abs)
-            rel_norm = rel_raw.replace("\\", "/")
-            rel_cf = rel_norm.casefold()
-            if not all(tok in rel_cf for tok in tokens):
-                continue
-
-            size_val: int | None = None
-            if not is_dir and not is_link:
-                try:
-                    size_val = int(entry.stat(follow_symlinks=False).st_size)
-                except OSError:
-                    size_val = None
-
-            rank = 0 if all(tok in name_cf for tok in tokens) else 1
-            hits.append(
-                FindHit(
-                    path=entry.path,
-                    rel_path=rel_norm,
-                    name=entry.name,
-                    is_dir=(is_dir and not is_link),
-                    size=size_val,
-                    folder_path=entry.path if (is_dir and not is_link) else cur_dir,
-                    match_rank=rank,
-                )
-            )
-            hits_since_emit += 1
-
-            if len(hits) >= max_hits:
-                truncated = True
-                break
-
-        if truncated:
+        if stop_reason:
             break
 
-        if on_update is not None and (dirs_since_emit >= batch_dirs or hits_since_emit >= batch_hits):
-            on_update(
-                FindUpdate(
-                    generation=generation,
-                    root=root_abs,
-                    query=query.strip(),
-                    hits=_rank_hits(hits),
-                    dirs_scanned=dirs_scanned,
-                    skipped_errors=skipped_errors,
-                    truncated=False,
-                )
-            )
-            dirs_since_emit = 0
-            hits_since_emit = 0
+        if child_dirs_batch:
+            if len(child_dirs_batch) > 1:
+                child_dirs_batch.sort(key=lambda item: item[2])
+            queue.extend(child_dirs_batch)
 
-    return _finish(hits, dirs_scanned, skipped_errors, truncated=truncated, cancelled=False)
+        _maybe_emit(force=False)
+
+    if not stop_reason and hit_depth_cap:
+        stop_reason = "depth_cap"
+
+    return _finish(
+        hits,
+        dirs_scanned,
+        skipped_errors,
+        skipped_mounts,
+        stop_reason=stop_reason,
+        cancelled=False,
+    )

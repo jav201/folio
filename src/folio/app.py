@@ -29,6 +29,12 @@ from folio.actions import (
 )
 from folio.bookmarks import ARCHIVE_GROUP, DEFAULT_GROUP, BookmarkStore
 from folio.explorer import (
+    DEEP_MAX_DEPTH,
+    DEEP_MAX_DIRS,
+    DEEP_MAX_SECONDS,
+    DEFAULT_MAX_DEPTH,
+    DEFAULT_MAX_DIRS,
+    DEFAULT_MAX_SECONDS,
     AnchorRoot,
     DirListing,
     FindEvent,
@@ -172,6 +178,7 @@ class FolioCommands(Provider):
             ("Toggle Explorer / Miller Crawler (f)", f"Current mode: {app.view_mode.upper()}", app.action_toggle_explorer),
             ("Cycle drives & root anchors (d)", "Jump across ~, drives, or mounts in Explorer", app.action_explorer_cycle_anchor),
             ("Toggle Explorer Finder scope (Alt+F)", f"Current scope: {app.explorer_find_scope.upper()}", app.action_explorer_toggle_find_scope),
+            ("Toggle Explorer Finder Fast / Deep cap (Alt+D)", f"Current budget: {'DEEP' if app.explorer_find_deep else 'FAST'}", app.action_explorer_toggle_deep),
             ("Toggle hidden & ignored dirs (Alt+H)", f"Hidden visible: {'ON' if app.explorer_show_hidden else 'OFF'}", app.action_explorer_toggle_hidden),
             ("Reveal Finder hit in Miller crawler (g)", "Jump Miller columns to highlighted Finder result", app.action_explorer_reveal_hit),
             ("Open local folder (a)", "Scan a folder into the workbench", app.action_add_folder),
@@ -302,6 +309,7 @@ class FolioApp(App[None]):
         Binding("f", "toggle_explorer", "Explore", show=False),
         Binding("d", "explorer_cycle_anchor", "Drives", show=False),
         Binding("alt+f", "explorer_toggle_find_scope", "Find scope", show=False),
+        Binding("alt+d", "explorer_toggle_deep", "Deep find", show=False),
         Binding("alt+h", "explorer_toggle_hidden", "Hidden", show=False),
         Binding("slash", "focus_filter", "Filter"),
         Binding("ctrl+f", "content_search", "Search", show=False),
@@ -424,6 +432,10 @@ class FolioApp(App[None]):
         self.explorer_find_dirs: int = 0
         self.explorer_find_running: bool = False
         self.explorer_find_truncated: bool = False
+        self.explorer_find_deep: bool = False
+        self.explorer_find_stop_reason: str = ""
+        self.explorer_find_skipped_mounts: int = 0
+        self.explorer_find_last_seq: int = 0
         self.explorer_find_generation: int = 0
         self._explorer_find_cancel: threading.Event | None = None
         self._pending_workbench_select_path: str = ""
@@ -955,6 +967,9 @@ class FolioApp(App[None]):
         self.explorer_find_hits = ()
         self.explorer_find_dirs = 0
         self.explorer_find_truncated = False
+        self.explorer_find_stop_reason = ""
+        self.explorer_find_skipped_mounts = 0
+        self.explorer_find_last_seq = 0
         self.explorer_right_cursor = 0
         try:
             inp = self.query_one("#filter-input", Input)
@@ -980,18 +995,28 @@ class FolioApp(App[None]):
         cancel_ev = threading.Event()
         self._explorer_find_cancel = cancel_ev
         self.explorer_find_root = root_dir
-        self.explorer_find_root_folders = list_directory_split(root_dir, show_hidden=self.explorer_show_hidden).folders
+        if self.explorer_dir and norm_key(root_dir) == norm_key(self.explorer_dir):
+            self.explorer_find_root_folders = self.explorer_center_listing.folders
+        else:
+            self.explorer_find_root_folders = list_directory_split(root_dir, show_hidden=self.explorer_show_hidden).folders
         self.explorer_find_query = needle
         self.explorer_finder_active = True
         self.explorer_find_running = True
         self.explorer_find_hits = ()
         self.explorer_find_dirs = 0
         self.explorer_find_truncated = False
+        self.explorer_find_stop_reason = ""
+        self.explorer_find_skipped_mounts = 0
+        self.explorer_find_last_seq = 0
         self.explorer_right_cursor = 0
         self.refresh_surfaces()
-        self.log_event(f"Finding '{needle}' under {root_dir} ({self.explorer_find_scope})…")
+        mode_lbl = "deep" if self.explorer_find_deep else "fast"
+        self.log_event(f"Finding '{needle}' under {root_dir} ({self.explorer_find_scope} · {mode_lbl})…")
         scope = self.explorer_find_scope
         show_hid = self.explorer_show_hidden
+        max_depth = DEEP_MAX_DEPTH if self.explorer_find_deep else DEFAULT_MAX_DEPTH
+        max_dirs = DEEP_MAX_DIRS if self.explorer_find_deep else DEFAULT_MAX_DIRS
+        max_seconds = DEEP_MAX_SECONDS if self.explorer_find_deep else DEFAULT_MAX_SECONDS
         self.run_worker(
             lambda: find_under_root(
                 root_dir,
@@ -999,6 +1024,10 @@ class FolioApp(App[None]):
                 gen,
                 scope=scope,
                 show_hidden=show_hid,
+                max_depth=max_depth,
+                max_dirs=max_dirs,
+                max_seconds=max_seconds,
+                stay_on_filesystem=True,
                 cancel_event=cancel_ev,
                 on_update=lambda ev: self.post_message(ExplorerFindMessage(ev)),
             ),
@@ -1012,11 +1041,17 @@ class FolioApp(App[None]):
         ev = message.event
         if ev.generation != self.explorer_find_generation or not self.explorer_finder_active:
             return
+        if ev.seq and ev.seq < self.explorer_find_last_seq:
+            return
+        self.explorer_find_last_seq = ev.seq
         if isinstance(ev, FindUpdate):
             self.explorer_find_hits = ev.hits
             self.explorer_find_dirs = ev.dirs_scanned
             self.explorer_find_truncated = ev.truncated
-            self.refresh_surfaces()
+            self.explorer_find_skipped_mounts = ev.skipped_mounts
+            # Targeted lightweight refresh during live streaming (avoid full-workspace thrash).
+            self._update_explorer_filter_badge(self.size.width < 96)
+            self.query_one("#explorer-right", ExplorerFilesFinderPane).refresh()
             return
         if isinstance(ev, FindFinished):
             self.explorer_find_running = False
@@ -1026,13 +1061,24 @@ class FolioApp(App[None]):
             self.explorer_find_hits = ev.hits
             self.explorer_find_dirs = ev.dirs_scanned
             self.explorer_find_truncated = ev.truncated
+            self.explorer_find_stop_reason = ev.stop_reason
+            self.explorer_find_skipped_mounts = ev.skipped_mounts
             self.explorer_right_cursor = max(0, min(self.explorer_right_cursor, max(0, len(ev.hits) - 1)))
             self.refresh_surfaces()
-            suffix = " (capped at 500)" if ev.truncated else ""
-            err_note = f" · {ev.skipped_errors} denied" if ev.skipped_errors else ""
+            notes: list[str] = []
+            if ev.stop_reason:
+                notes.append(ev.stop_reason.replace("_", " "))
+            if ev.skipped_mounts:
+                noun = "mount" if ev.skipped_mounts == 1 else "mounts"
+                notes.append(f"{ev.skipped_mounts} {noun} skipped")
+            if ev.skipped_errors:
+                notes.append(f"{ev.skipped_errors} denied")
+            if ev.stop_reason in {"dir_cap", "time_cap", "depth_cap"} and not self.explorer_find_deep:
+                notes.append("Alt+D deep")
+            tail = f" · {' · '.join(notes)}" if notes else ""
             self.log_event(
-                f"Find '{ev.query}' · {len(ev.hits)} hit(s) across {ev.dirs_scanned} dirs{suffix}{err_note}",
-                severity="warning" if ev.truncated else "information",
+                f"Find '{ev.query}' · {len(ev.hits)} hit(s) across {ev.dirs_scanned} dirs{tail}",
+                severity="warning" if ev.stop_reason else "information",
             )
 
     def action_toggle_explorer(self) -> None:
@@ -1086,6 +1132,17 @@ class FolioApp(App[None]):
         else:
             self.refresh_surfaces()
 
+    def action_explorer_toggle_deep(self) -> None:
+        if self.view_mode != "explorer":
+            return
+        self.explorer_find_deep = not self.explorer_find_deep
+        lbl = f"DEEP (depth {DEEP_MAX_DEPTH} · {DEEP_MAX_DIRS:,} dirs)" if self.explorer_find_deep else f"FAST (depth {DEFAULT_MAX_DEPTH} · {DEFAULT_MAX_DIRS:,} dirs)"
+        self.log_event(f"Finder budget: {lbl}")
+        if self.explorer_finder_active and self.explorer_find_query:
+            self._start_explorer_find(self.explorer_find_query)
+        else:
+            self.refresh_surfaces()
+
     def action_explorer_toggle_hidden(self) -> None:
         if self.view_mode != "explorer":
             return
@@ -1132,6 +1189,30 @@ class FolioApp(App[None]):
     def on_selection_changed(self) -> None:
         self.prioritize_selection()
         self.refresh_surfaces()
+
+    def _update_explorer_filter_badge(self, narrow_explorer: bool) -> None:
+        pal = self.pal
+        root_lbl = Path(self.explorer_find_root or self.explorer_dir).name or (self.explorer_find_root or self.explorer_dir or "root")
+        badge = Text(no_wrap=True)
+        scope_lbl = "FOLDERS ONLY" if self.explorer_find_scope == "folders" else "FOLDERS+FILES"
+        deep_lbl = " · DEEP" if self.explorer_find_deep else ""
+        hid_lbl = " · HID ON" if self.explorer_show_hidden else (" · Alt+H hid" if not narrow_explorer else "")
+        if self.explorer_find_running:
+            badge.append(
+                f"FIND: {len(self.explorer_find_hits)} hits · {self.explorer_find_dirs} dirs…",
+                style=f"bold {pal['warn']}",
+            )
+        elif self.explorer_finder_active:
+            badge.append(
+                f"FIND: {len(self.explorer_find_hits)} hits · {scope_lbl}{deep_lbl} (Alt+F)" if not narrow_explorer else f"{len(self.explorer_find_hits)} hits · Alt+F",
+                style=f"bold {pal['accent']}",
+            )
+        else:
+            badge.append(
+                f"FIND ROOT: {clip(root_lbl, 14).rstrip()} · Alt+F scope{deep_lbl}{hid_lbl}" if not narrow_explorer else f"ROOT: {clip(root_lbl, 10).rstrip()} · Alt+F",
+                style=str(pal["dim"]),
+            )
+        self.query_one("#filter-badge", Static).update(badge)
 
     def refresh_surfaces(self) -> None:
         w = max(40, self.size.width)
@@ -1207,22 +1288,7 @@ class FolioApp(App[None]):
                 else f"/ Find under {clip(root_lbl, 14).rstrip()}…"
             )
 
-            badge = Text(no_wrap=True)
-            scope_lbl = "FOLDERS ONLY" if self.explorer_find_scope == "folders" else "FOLDERS+FILES"
-            hid_lbl = " · HID ON" if self.explorer_show_hidden else (" · Alt+H hid" if not narrow_explorer else "")
-            if self.explorer_find_running:
-                badge.append(f"FIND: {len(self.explorer_find_hits)} hits · scanning…", style=f"bold {pal['warn']}")
-            elif self.explorer_finder_active:
-                badge.append(
-                    f"FIND: {len(self.explorer_find_hits)} hits · {scope_lbl} (Alt+F)" if not narrow_explorer else f"{len(self.explorer_find_hits)} hits · Alt+F",
-                    style=f"bold {pal['accent']}",
-                )
-            else:
-                badge.append(
-                    f"FIND ROOT: {clip(root_lbl, 14).rstrip()} · Alt+F scope{hid_lbl}" if not narrow_explorer else f"ROOT: {clip(root_lbl, 10).rstrip()} · Alt+F",
-                    style=str(pal["dim"]),
-                )
-            self.query_one("#filter-badge", Static).update(badge)
+            self._update_explorer_filter_badge(narrow_explorer)
 
             exp_parent.refresh()
             exp_center.refresh()

@@ -252,3 +252,34 @@ async def test_pilot_explorer_narrow_80x24_tab_and_help_keymap(tmp_path: Path):
         help_plain = str(app.screen.query_one("#help-body").render())
         assert "EXPLORER & ROOT FINDER" in help_plain
         assert "Toggle Workbench / Explorer" in help_plain
+
+
+@pytest.mark.asyncio
+async def test_pilot_explorer_alt_d_deep_mode_and_stop_reason_display(tmp_path: Path):
+    projects = _build_explorer_fixture(tmp_path)
+    bm_file = tmp_path / "bookmarks.json"
+
+    app = FolioApp(initial_path=projects, bookmarks_path=bm_file, explore=True)
+    async with app.run_test(size=(120, 34), notifications=False) as pilot:
+        await pilot.pause()
+        assert app.explorer_find_deep is False
+
+        await pilot.press("slash")
+        await pilot.pause()
+        await pilot.press(*list("torque"), "enter")
+        await _wait_for_find(app, pilot)
+        await pilot.pause()
+
+        # Toggle Deep Mode via Alt+D -> re-runs Finder and displays [DEEP] in header
+        await pilot.press("alt+d")
+        await _wait_for_find(app, pilot)
+        await pilot.pause()
+        assert app.explorer_find_deep is True
+        right_txt = app.query_one("#explorer-right", ExplorerFilesFinderPane).render().plain
+        assert "[DEEP]" in right_txt
+
+        # Toggle back to Fast Mode via Alt+D
+        await pilot.press("alt+d")
+        await _wait_for_find(app, pilot)
+        await pilot.pause()
+        assert app.explorer_find_deep is False

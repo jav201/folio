@@ -87,6 +87,7 @@ KEYMAP_SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str, str], ...]], ...] =
             ("f", "Toggle Workbench / Explorer", "toggle_explorer"),
             ("d", "Cycle drives & root anchors", "explorer_cycle_anchor"),
             ("Alt+F", "Finder scope (All / Dirs)", "explorer_toggle_find_scope"),
+            ("Alt+D", "Toggle Finder fast/deep cap", "explorer_toggle_deep"),
             ("Alt+H", "Toggle hidden / ignored dirs", "explorer_toggle_hidden"),
             ("g", "Reveal Finder hit in Miller", "explorer_reveal_hit"),
         ),

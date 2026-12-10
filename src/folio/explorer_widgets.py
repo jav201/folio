@@ -457,17 +457,37 @@ class ExplorerFilesFinderPane(Static):
         out = Text(no_wrap=True, overflow="crop")
         self._row_indices = []
 
-        root_lbl = tail_clip(app.explorer_find_root or app.explorer_dir, max(12, w - 38))
+        root_lbl = tail_clip(app.explorer_find_root or app.explorer_dir, max(12, w - 42))
         hits: tuple[FindHit, ...] = app.explorer_find_hits
-        status_tail = " · searching…" if app.explorer_find_running else (" · capped" if app.explorer_find_truncated else "")
+        mode_tag = " [DEEP]" if app.explorer_find_deep else ""
+        if app.explorer_find_running:
+            status_tail = " · searching…"
+        else:
+            reason_map = {
+                "hit_cap": "hit cap",
+                "dir_cap": "dir cap",
+                "time_cap": "time cap",
+                "depth_cap": "depth cap",
+            }
+            parts: list[str] = []
+            if app.explorer_find_stop_reason:
+                parts.append(reason_map.get(app.explorer_find_stop_reason, app.explorer_find_stop_reason))
+            if app.explorer_find_skipped_mounts:
+                noun = "mount" if app.explorer_find_skipped_mounts == 1 else "mounts"
+                parts.append(f"{app.explorer_find_skipped_mounts} {noun} skipped")
+            if app.explorer_find_stop_reason in {"dir_cap", "time_cap", "depth_cap"} and not app.explorer_find_deep:
+                parts.append("Alt+D deep")
+            status_tail = f" · {' · '.join(parts)}" if parts else ""
         if w >= 54:
-            out.append("FIND RESULTS ", style=f"bold {pal['accent']}")
+            out.append(f"FIND RESULTS{mode_tag} ", style=f"bold {pal['accent']}")
             meta = f"under {root_lbl} · {len(hits)} hits · {app.explorer_find_dirs} dirs{status_tail}"
-            out.append(clip(meta, max(10, w - 13)).rstrip() + "\n", style=str(pal["warn"] if app.explorer_find_running else pal["source"]))
+            hdr_color = pal["warn"] if (app.explorer_find_running or app.explorer_find_stop_reason) else pal["source"]
+            out.append(clip(meta, max(10, w - 13 - len(mode_tag))).rstrip() + "\n", style=str(hdr_color))
         else:
             out.append("FIND ", style=f"bold {pal['accent']}")
             meta = f"{len(hits)} hits ({app.explorer_find_dirs} dirs){status_tail}"
-            out.append(clip(meta, max(10, w - 5)).rstrip() + "\n", style=str(pal["warn"] if app.explorer_find_running else pal["source"]))
+            hdr_color = pal["warn"] if (app.explorer_find_running or app.explorer_find_stop_reason) else pal["source"]
+            out.append(clip(meta, max(10, w - 5)).rstrip() + "\n", style=str(hdr_color))
 
         out.append("─" * w + "\n", style=str(pal["track"]))
 
@@ -476,7 +496,8 @@ class ExplorerFilesFinderPane(Static):
                 out.append(f"  Searching under {tail_clip(app.explorer_find_root, max(12, w - 20))}…\n", style=str(pal["warn"]))
             else:
                 out.append("  No matches found.\n", style=str(pal["dim"]))
-                out.append("  Alt+F scope · Alt+H hidden · Esc clears", style=str(pal["dim"]))
+                extra = " · Alt+D deep" if (app.explorer_find_stop_reason and not app.explorer_find_deep) else ""
+                out.append(f"  Alt+F scope · Alt+H hidden{extra} · Esc clears", style=str(pal["dim"]))
             return out
 
         cap = max(1, h - 4)

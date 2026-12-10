@@ -209,3 +209,132 @@ def test_find_under_root_cancellation_truncation_streaming_and_symlink_loop(tmp_
     assert seen_updates >= 1
     assert cancelled.cancelled is True
     assert cancelled.generation == 8
+
+
+def test_find_under_root_stays_on_filesystem_and_reports_skipped_mounts(tmp_path: Path):
+    (tmp_path / "local_proj").mkdir()
+    (tmp_path / "local_proj" / "gdrive_notes.md").write_text("local", encoding="utf-8")
+    (tmp_path / "gdrive" / "deep_remote").mkdir(parents=True)
+    (tmp_path / "gdrive" / "deep_remote" / "remote_secret.md").write_text("remote", encoding="utf-8")
+
+    gdrive_path = str(tmp_path / "gdrive")
+
+    def _fake_dev(p: str) -> int:
+        return 999 if p == gdrive_path else 100
+
+    res = find_under_root(
+        tmp_path,
+        "gdrive",
+        generation=10,
+        stay_on_filesystem=True,
+        dev_for_path=_fake_dev,
+    )
+    rels = [h.rel_path for h in res.hits]
+    assert "gdrive" in rels  # Mount point itself is still discoverable
+    assert "local_proj/gdrive_notes.md" in rels
+    assert not any("deep_remote" in r for r in rels)
+    assert res.skipped_mounts == 1
+
+    # Searching for file inside remote mount does NOT descend into it
+    miss = find_under_root(
+        tmp_path,
+        "remote_secret",
+        generation=11,
+        stay_on_filesystem=True,
+        dev_for_path=_fake_dev,
+    )
+    assert miss.hits == ()
+    assert miss.skipped_mounts == 1
+
+
+def test_find_under_root_enforces_depth_dir_and_time_caps_with_honest_stop_reason(tmp_path: Path):
+    # Deep 5-level chain: l1/l2/l3/l4/deep_target.txt
+    deep = tmp_path / "l1" / "l2" / "l3" / "l4"
+    deep.mkdir(parents=True)
+    (deep / "deep_target.txt").write_text("found", encoding="utf-8")
+    (tmp_path / "l1" / "shallow_target.txt").write_text("found", encoding="utf-8")
+
+    # Depth cap = 2 reaches l1 (depth 1) and l1/shallow_target.txt (depth 2), stops before l2's children
+    depth_res = find_under_root(tmp_path, "target", generation=12, max_depth=2)
+    assert [h.rel_path for h in depth_res.hits] == ["l1/shallow_target.txt"]
+    assert depth_res.stop_reason == "depth_cap"
+    assert depth_res.truncated is True
+
+    # Deeper cap finds both
+    full_res = find_under_root(tmp_path, "target", generation=13, max_depth=8)
+    assert {h.rel_path for h in full_res.hits} == {"l1/shallow_target.txt", "l1/l2/l3/l4/deep_target.txt"}
+    assert full_res.stop_reason == ""
+    assert full_res.truncated is False
+
+    # Dir cap
+    for i in range(10):
+        (tmp_path / f"dir_{i:02d}").mkdir()
+    dir_res = find_under_root(tmp_path, "zzz_none", generation=14, max_dirs=3)
+    assert dir_res.dirs_scanned == 3
+    assert dir_res.stop_reason == "dir_cap"
+    assert dir_res.truncated is True
+
+    # Time cap via deterministic monotonic clock (0.0 -> 5.0 after first check)
+    for i in range(40):
+        (tmp_path / f"tdir_{i:02d}").mkdir()
+    ticks = iter([0.0, 0.0, 5.0, 5.0, 5.0])
+    time_res = find_under_root(
+        tmp_path,
+        "zzz_none",
+        generation=15,
+        max_seconds=1.0,
+        clock=lambda: next(ticks, 5.0),
+    )
+    assert time_res.stop_reason == "time_cap"
+    assert time_res.truncated is True
+
+
+def test_find_under_root_name_participation_blocks_descendant_spam_and_skips_build_noise(tmp_path: Path):
+    proj = tmp_path / "s19_app"
+    proj.mkdir()
+    (proj / "README.md").write_text("unrelated basename", encoding="utf-8")
+    (proj / "utils.py").write_text("unrelated basename", encoding="utf-8")
+    (proj / "s19_app_cli.py").write_text("matches basename", encoding="utf-8")
+    (tmp_path / "CMakeFiles" / "s19_app_build").mkdir(parents=True)
+    (tmp_path / "courses.git" / "objects").mkdir(parents=True)
+    (tmp_path / "courses.git" / "objects" / "s19_app_blob").write_text("bare git", encoding="utf-8")
+    (tmp_path / "site-packages" / "s19_app_wheel").mkdir(parents=True)
+
+    res = find_under_root(tmp_path, "s19_app", generation=16, show_hidden=False)
+    rels = [h.rel_path for h in res.hits]
+    assert "s19_app" in rels
+    assert "s19_app/s19_app_cli.py" in rels
+    # Unrelated children inside matched ancestor folder must NOT spam results
+    assert "s19_app/README.md" not in rels
+    assert "s19_app/utils.py" not in rels
+    # Heavy build/package/bare-git noise skipped by default
+    assert not any("CMakeFiles" in r or "courses.git" in r or "site-packages" in r for r in rels)
+
+
+def test_find_under_root_time_throttled_emits_flush_first_hit_and_cap_update_rate(tmp_path: Path):
+    for i in range(25):
+        d = tmp_path / f"sub_{i:02d}"
+        d.mkdir()
+        (d / f"hit_{i:02d}.csv").write_text("x", encoding="utf-8")
+
+    now = [0.0]
+
+    def _fast_clock() -> float:
+        now[0] += 0.005  # 5ms per call -> 25 dirs ~ 0.125s total
+        return now[0]
+
+    events: list[FindUpdate | FindFinished] = []
+    res = find_under_root(
+        tmp_path,
+        "hit_",
+        generation=17,
+        emit_interval_s=0.12,
+        on_update=events.append,
+        clock=_fast_clock,
+    )
+    updates = [ev for ev in events if isinstance(ev, FindUpdate)]
+    assert len(res.hits) == 25
+    # First hit flushes immediately, then throttled — never 25 unthrottled redraws!
+    assert 1 <= len(updates) <= 4
+    seqs = [ev.seq for ev in events]
+    assert seqs == sorted(seqs) and len(set(seqs)) == len(seqs)
