@@ -47,7 +47,7 @@ class QuickDock(Static):
 
         pill = clip(f"◀ {grp.upper()} ({len(grp_pins)}) ▶", w).rstrip()
         out.append(pill + "\n", style=f"bold {pal['ground']} on {pal['accent']}")
-        hint = "  [ / ] switch group" if len(groups) > 1 else "  G assign group"
+        hint = "  [ / ] switch group" if len(groups) > 1 else "  ^G assign group"
         out.append(clip(hint, w).rstrip() + "\n\n", style=str(pal["dim"]))
 
         if grp_pins:

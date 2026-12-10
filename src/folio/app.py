@@ -102,7 +102,7 @@ class HelpModal(ModalScreen[None]):
     def compose(self) -> ComposeResult:
         keys = "\n".join([
             "Navigation     ↑/↓ j/k Move · ←/→ Collapse/Expand · g/G Top/Bottom · Tab Panes",
-            "Groups & Roots [ / ] Switch group · 1-9 Group pins · p Pin · G Assign group · Ctrl+O Hub · a Open",
+            "Groups & Roots [ / ] Switch group · 1-9 Group pins · p Pin · Ctrl+G Assign group · Ctrl+O Hub · a Open",
             "Filter & Sort  / Instant filename filter · Ctrl+F Content search · Esc Clear · o Sort",
             "Quick Actions  y Copy path(s) · e Open file · x Explorer/FM · ! Shell here",
             "Queue & Ops    Space Mark · X Clear · c Copy · m Move · R Rename · N New folder",
@@ -128,7 +128,7 @@ class FolioCommands(Provider):
             ("Open local folder (a)", "Scan a folder into the workbench", app.action_add_folder),
             ("Workspace Hub — all groups & frecency (Ctrl+O)", "Fuzzy search, archive/restore, filter #group", app.action_quick_jump),
             ("Switch active group ([ / ])", f"Current group: {app.active_group}", app.action_next_group),
-            ("Assign folder to group (G)", "Organize current or selected folder into a named group", app.action_assign_group),
+            ("Assign folder to group (Ctrl+G)", "Organize current or selected folder into a named group", app.action_assign_group),
             ("Pin / unpin folder (p)", f"Toggle folder in group '{app.active_group}' [1]-[9]", app.action_pin_toggle),
             ("Instant filename filter (/)", "Focus instant filename/path filter", app.action_focus_filter),
             ("Content search (Ctrl+F)", "Search text, binary ASCII/UTF-16LE, and OOXML files", app.action_content_search),
@@ -246,7 +246,7 @@ class FolioApp(App[None]):
         Binding("ctrl+o", "quick_jump", "Hub", show=False),
         Binding("left_square_bracket", "prev_group", "Prev grp", show=False),
         Binding("right_square_bracket", "next_group", "Next grp", show=False),
-        Binding("G", "assign_group", "Group", show=False),
+        Binding("ctrl+g", "assign_group", "Group", show=False),
         Binding("r", "rescan", "Rescan", show=False),
         Binding("o", "cycle_sort", "Order", show=False),
         Binding("b", "cycle_bars", "Bars", show=False),

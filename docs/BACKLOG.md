@@ -11,7 +11,7 @@ Canonical backlog for `folio` (`jav201/folio`). Kept lean, ordered by value, and
 - [x] **Inc 3:** Variant B (`Folio Rail`) + `Corgi` TUI shell (`themes.py`, `preview.py`, `widgets.py`, `app.py`) + `folio` CLI entry point + Pilot / `tui_lint` / `tui_audit` + real VTE verification (`87f2ea6`).
 - [x] **Inc 4:** Pre-flight safe file operations: Copy (`c`), Move (`m`), Rename (`R`), New Folder (`N`) with destination picker, `KEEP BOTH` collision policy, self-copy guard, and partial-failure reporting (`c62a2d5`).
 - [x] **Inc 5:** Optional background `Ctrl+F` content search (text/source/S19/HEX, binary ASCII/UTF-16LE strings, stdlib OOXML `.docx`/`.xlsx`/`.pptx`) + match excerpts + updated `README.md`. *(Legacy root `prototype.py` files retained until operator approves deletion.)*
-- [x] **Inc 6:** Round 2 **Option 1** implementation (`BL-01` + `BL-02` + `BL-03`): schema v2 backward-compatible `BookmarkStore` with named groups (`[`/`]`, `G`), 9 pins per group, offline `!` badges, `Archive` group, frecency-ranked `Ctrl+O` `FuzzyWorkspaceHubModal` (`#group` filter + `Alt+A` archive/restore), and remembered recent Copy/Move destinations (`Alt+1..3`).
+- [x] **Inc 6:** Round 2 **Option 1** implementation (`BL-01` + `BL-02` + `BL-03`): schema v2 backward-compatible `BookmarkStore` with named groups (`[`/`]`, `Ctrl+G`), 9 pins per group, offline `!` badges, `Archive` group, frecency-ranked `Ctrl+O` `FuzzyWorkspaceHubModal` (`#group` filter + `Alt+A` archive/restore), and remembered recent Copy/Move destinations (`Alt+1..3`).
 
 ---
 

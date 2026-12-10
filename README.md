@@ -6,7 +6,7 @@ Built with [Textual](https://textual.textualize.io/) (8.2.8) and [Rich](https://
 
 ## What It Does
 
-- **Grouped Quick-Access Dock (`[` / `]`, `1`–`9`, `p`, `G`, `Ctrl+O`):** Opt-in named folder groups (`◀ WORK (4) ▶`, flat `"General"` by default), independent `[1]–[9]` slots per group, red `!` offline badges, a frecency-ranked **`Ctrl+O` Workspace Hub** (`#group` filter + `Alt+A` Archive/Restore), and a cross-folder **Marked Queue** that persists while you switch roots.
+- **Grouped Quick-Access Dock (`[` / `]`, `1`–`9`, `p`, `Ctrl+G`, `Ctrl+O`):** Opt-in named folder groups (`◀ WORK (4) ▶`, flat `"General"` by default), independent `[1]–[9]` slots per group, red `!` offline badges, a frecency-ranked **`Ctrl+O` Workspace Hub** (`#group` filter + `Alt+A` Archive/Restore), and a cross-folder **Marked Queue** that persists while you switch roots.
 - **Instant Filter (`/`) + Background Content Search (`Ctrl+F`):**
   - `/` filters file and folder names immediately as you type (auto-expanding matching branches).
   - `Ctrl+F` runs a bounded, non-blocking streaming literal search across text/source/S19/HEX, binary ASCII & UTF-16LE strings, and stdlib OOXML (`.docx`/`.xlsx`/`.pptx`) — surfacing match evidence excerpts inline and reporting unsupported/denied files honestly.
@@ -37,7 +37,7 @@ PYTHONPATH=src python -m folio.app /path/to/folder
 | Key | Action |
 |---|---|
 | `↑/↓` or `j/k` · `←/→` · `g/G` | Move cursor · Collapse / Expand · Top / Bottom |
-| `[` / `]` · `1`–`9` · `p` · `G` · `Ctrl+O` · `a` | Switch group · Jump to group pin · Pin/Unpin · Assign group · Workspace Hub · Open folder |
+| `[` / `]` · `1`–`9` · `p` · `Ctrl+G` · `Ctrl+O` · `a` | Switch group · Jump to group pin · Pin/Unpin · Assign group · Workspace Hub · Open folder |
 | `/` · `Ctrl+F` · `Esc` | Instant filename filter · Content search (`Enter` runs) · Clear / Back |
 | `Space` · `X` | Mark/unmark item in cross-folder queue · Clear queue |
 | `y` · `e` · `x` · `!` | Copy path(s) · Open file · Reveal in Explorer/FM · Open shell here |

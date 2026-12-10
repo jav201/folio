@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -67,7 +67,8 @@ def test_pin_enforces_nine_slot_cap_per_group(tmp_path: Path):
 
 
 def test_recents_deduplicate_cap_and_track_last_root(tmp_path: Path):
-    ticks = iter([datetime(2026, 12, 9, 10, i, 0) for i in range(15)])
+    base = datetime(2026, 12, 9, 10, 0, 0)
+    ticks = iter([base + timedelta(minutes=i) for i in range(MAX_RECENTS + 10)])
     store_file = tmp_path / "bookmarks.json"
     store = BookmarkStore(storage_path=store_file, clock=lambda: next(ticks))
 

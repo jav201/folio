@@ -258,8 +258,8 @@ async def test_pilot_option1_group_switcher_hub_and_recent_dests(tmp_path: Path)
         await app.workers.wait_for_complete()
         await pilot.pause()
 
-        # Assign proj_a to 'Work' via G modal, and pin proj_b into 'Clients'
-        await pilot.press("G")
+        # Assign proj_a to 'Work' via Ctrl+G modal, and pin proj_b into 'Clients'
+        await pilot.press("ctrl+g")
         await pilot.pause()
         app.screen.query_one("#name-input").value = "Work"
         await pilot.press("enter")
