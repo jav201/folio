@@ -6,7 +6,7 @@ Built with [Textual](https://textual.textualize.io/) (8.2.8) and [Rich](https://
 
 ## What It Does
 
-- **Grouped Quick-Access Dock (`[` / `]`, `1`–`9`, `p`, `Ctrl+G`, `Ctrl+O`):** Opt-in named folder groups (`◀ WORK (4) ▶`, flat `"General"` by default), independent `[1]–[9]` slots per group, red `!` offline badges, a frecency-ranked **`Ctrl+O` Workspace Hub** (`#group` filter + `Alt+A` Archive/Restore), and a cross-folder **Marked Queue** that persists while you switch roots.
+- **Grouped Quick-Access Dock (`[` / `]`, `1`–`9`, `p`, `Ctrl+G`, `Ctrl+O`):** Interactive keyboard + mouse Dock with opt-in named folder groups (`◀ WORK (1/2) ▶`, flat `"General"` by default), independent `[1]–[9]` slots per group, red `!` offline badges with **`Alt+L` Relink**, group rename (`Alt+R` / `Ctrl+P`) & safe delete-to-General (`Ctrl+P`), a frecency-ranked **`Ctrl+O` Workspace Hub** (`#group` filter + `Alt+A` Archive/Restore), and a cross-folder **Marked Queue** that persists while you switch roots.
 - **Instant Filter (`/`) + Background Content Search (`Ctrl+F`):**
   - `/` filters file and folder names immediately as you type (auto-expanding matching branches).
   - `Ctrl+F` runs a bounded, non-blocking streaming literal search across text/source/S19/HEX, binary ASCII & UTF-16LE strings, and stdlib OOXML (`.docx`/`.xlsx`/`.pptx`) — surfacing match evidence excerpts inline and reporting unsupported/denied files honestly.
@@ -136,4 +136,14 @@ Example `%LOCALAPPDATA%\folio\tools.json`:
 env -u NO_COLOR pytest -v
 ```
 
-See [docs/BACKLOG.md](docs/BACKLOG.md) for the next evolution track (`BL-01` Folder Grouping, `BL-02` Long-Term Lifecycle & Fuzzy Switcher, `BL-03` Recent Destinations).
+### Windows PowerShell Smoke-Test Checklist (`v1.0.0`)
+
+After cloning on Windows (`git clone https://github.com/jav201/folio.git && cd folio && pip install -e .`):
+
+1. **CLI & Shell `cd` (`ff`):** Add the PowerShell `ff` function above to `$PROFILE`, run `ff`, step up with `Backspace`, enter a subfolder, press `Q` → confirm your shell lands in that folder.
+2. **Win32 Clipboard & OS Handoff:** Select a file → press `y` (paste into Notepad to verify UTF-16 clipboard), `x` (opens Explorer with file selected), `!` (opens Windows Terminal in folder).
+3. **Interactive Dock & Groups:** Press `p` + `Ctrl+G` to create a second group, `Shift+Tab` into Dock (`↑↓`/`Enter`/`←→`), `Ctrl+O` Hub (`Alt+A` Archive, `Alt+L` Relink, `Alt+R` Rename group).
+4. **Safe Ops & Recycle Bin:** Mark 2 files with `Space` → `z` create `.zip` → clear (`X`) → preview `.zip` manifest → `z` extract → press `D` on a scratch file and confirm it lands in the **Windows Recycle Bin**.
+5. **Ad-Hoc PowerShell (`:`):** Press `:` → type `Get-FileHash {path} -Algorithm SHA256` or one of your `$PROFILE` aliases → verify output in `CommandOutputModal` (`Alt+Y` copies output, `Alt+S` saves into `%LOCALAPPDATA%\folio\tools.json`).
+
+See [docs/BACKLOG.md](docs/BACKLOG.md) for delivery history and post-v1 ideas.

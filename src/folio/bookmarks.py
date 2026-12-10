@@ -424,6 +424,173 @@ class BookmarkStore:
         """Assign a folder to a named group (pinning it there if not yet pinned)."""
         return self.pin(path, group=group)
 
+    def rename_group(self, old_name: str, new_name: str) -> int:
+        """Rename a folder group across pins, recents, destinations, and saved preference."""
+        self.load()
+        src = old_name.strip()
+        dst = new_name.strip()
+        if not src or not dst:
+            raise ValueError("Group name cannot be empty")
+        if src.casefold() == ARCHIVE_GROUP.casefold() or dst.casefold() == ARCHIVE_GROUP.casefold():
+            raise ValueError(f"'{ARCHIVE_GROUP}' is reserved and cannot be renamed")
+        if src == dst:
+            return 0
+
+        merging = src.casefold() != dst.casefold()
+        if merging:
+            src_active = [b for b in self._pins if not b.archived and b.group.casefold() == src.casefold()]
+            dst_active = [b for b in self._pins if not b.archived and b.group.casefold() == dst.casefold()]
+            if len(src_active) + len(dst_active) > MAX_PINS_PER_GROUP:
+                raise ValueError(
+                    f"Merging '{src}' into '{dst}' exceeds {MAX_PINS_PER_GROUP} pins; unpin an item first"
+                )
+
+        updated = 0
+        for idx, b in enumerate(self._pins):
+            if b.group.casefold() == src.casefold():
+                self._pins[idx] = Bookmark(b.label, b.path, dst, b.archived, b.visits, b.last_opened)
+                updated += 1
+        for idx, r in enumerate(self._recents):
+            if r.group.casefold() == src.casefold():
+                self._recents[idx] = RecentRoot(r.label, r.path, r.last_opened, dst, r.visits, r.archived)
+                updated += 1
+        for idx, d in enumerate(self._destinations):
+            if d.group.casefold() == src.casefold():
+                self._destinations[idx] = RecentDestination(d.label, d.path, dst, d.uses, d.last_used)
+                updated += 1
+        if self._preferences.get("active_group", "").casefold() == src.casefold():
+            self._preferences["active_group"] = dst
+        if updated:
+            self._save()
+        return updated
+
+    def delete_group(self, name: str) -> int:
+        """Delete a named group, safely migrating all its folders back to General (zero lost roots)."""
+        self.load()
+        src = name.strip()
+        if not src:
+            raise ValueError("Group name cannot be empty")
+        if src.casefold() in {DEFAULT_GROUP.casefold(), ARCHIVE_GROUP.casefold()}:
+            raise ValueError(f"'{src}' is a built-in group and cannot be deleted")
+
+        gen_active_count = sum(1 for b in self._pins if not b.archived and b.group.casefold() == DEFAULT_GROUP.casefold())
+        migrated = 0
+        new_pins: list[Bookmark] = []
+        overflow_recents: list[RecentRoot] = []
+        stamp = self._clock().isoformat(timespec="seconds")
+
+        for b in self._pins:
+            if b.group.casefold() == src.casefold():
+                migrated += 1
+                if b.archived:
+                    new_pins.append(Bookmark(b.label, b.path, DEFAULT_GROUP, True, b.visits, b.last_opened))
+                elif gen_active_count < MAX_PINS_PER_GROUP:
+                    gen_active_count += 1
+                    new_pins.append(Bookmark(b.label, b.path, DEFAULT_GROUP, False, b.visits, b.last_opened))
+                else:
+                    # Preserve overflow pin in recents rather than dropping the folder
+                    overflow_recents.append(
+                        RecentRoot(b.label, b.path, b.last_opened or stamp, DEFAULT_GROUP, max(1, b.visits), False)
+                    )
+            else:
+                new_pins.append(b)
+        self._pins = new_pins
+
+        existing_recent_keys = {norm_key(r.path) for r in self._recents}
+        for idx, r in enumerate(self._recents):
+            if r.group.casefold() == src.casefold():
+                self._recents[idx] = RecentRoot(r.label, r.path, r.last_opened, DEFAULT_GROUP, r.visits, r.archived)
+                migrated += 1
+        for ov in overflow_recents:
+            if norm_key(ov.path) not in existing_recent_keys:
+                self._recents.append(ov)
+                existing_recent_keys.add(norm_key(ov.path))
+        self._recents = self._recents[:MAX_RECENTS]
+
+        for idx, d in enumerate(self._destinations):
+            if d.group.casefold() == src.casefold():
+                self._destinations[idx] = RecentDestination(d.label, d.path, DEFAULT_GROUP, d.uses, d.last_used)
+                migrated += 1
+
+        if self._preferences.get("active_group", "").casefold() == src.casefold():
+            self._preferences["active_group"] = DEFAULT_GROUP
+        if migrated:
+            self._save()
+        return migrated
+
+    def relink_path(self, old_path: str, new_path: str, *, label: str | None = None) -> RootSummary:
+        """Relink an offline or moved pinned/recent root to a new existing directory, preserving metadata."""
+        self.load()
+        cand = Path(new_path.strip().strip('"').strip("'")).expanduser()
+        if not str(cand) or not cand.exists() or not cand.is_dir():
+            raise ValueError(f"Relink target is not an existing folder: {new_path}")
+        abs_new = str(cand.resolve())
+        old_key = norm_key(old_path)
+        new_key = norm_key(abs_new)
+        old_default_lbl = _label_for_path(old_path)
+        new_default_lbl = _label_for_path(abs_new)
+
+        if new_key != old_key and any(norm_key(b.path) == new_key for b in self._pins):
+            raise ValueError(f"'{new_default_lbl}' is already pinned separately")
+
+        found = False
+        result_label = (label or "").strip() or new_default_lbl
+        result_group = DEFAULT_GROUP
+        result_pinned = False
+        result_archived = False
+        result_visits = 0
+        result_opened = ""
+
+        for idx, b in enumerate(self._pins):
+            if norm_key(b.path) == old_key:
+                found = True
+                chosen_lbl = (label or "").strip() or (new_default_lbl if b.label == old_default_lbl else b.label)
+                self._pins[idx] = Bookmark(chosen_lbl, abs_new, b.group, b.archived, b.visits, b.last_opened)
+                result_label, result_group = chosen_lbl, (ARCHIVE_GROUP if b.archived else b.group)
+                result_pinned, result_archived = not b.archived, b.archived
+                result_visits, result_opened = b.visits, b.last_opened
+                break
+
+        updated_recents: list[RecentRoot] = []
+        seen_r: set[str] = set()
+        for r in self._recents:
+            rk = norm_key(r.path)
+            if rk == old_key:
+                found = True
+                chosen_lbl = (label or "").strip() or (new_default_lbl if r.label == old_default_lbl else r.label)
+                if new_key not in seen_r:
+                    seen_r.add(new_key)
+                    updated_recents.append(RecentRoot(chosen_lbl, abs_new, r.last_opened, r.group, r.visits, r.archived))
+                if not result_pinned:
+                    result_label = chosen_lbl
+                    result_group = ARCHIVE_GROUP if r.archived else r.group
+                    result_archived = r.archived
+                result_visits = max(result_visits, r.visits)
+                result_opened = max(result_opened, r.last_opened)
+            else:
+                if rk not in seen_r:
+                    seen_r.add(rk)
+                    updated_recents.append(r)
+        self._recents = updated_recents
+
+        if not found:
+            raise ValueError("Selected folder was not found in pins or recents")
+
+        if self._last_root and norm_key(self._last_root) == old_key:
+            self._last_root = abs_new
+
+        self._save()
+        return RootSummary(
+            label=result_label,
+            path=abs_new,
+            group=result_group,
+            pinned=result_pinned,
+            archived=result_archived,
+            offline=False,
+            visits=result_visits,
+            last_opened=result_opened,
+        )
+
     def toggle_archive(self, path: str) -> bool:
         """Toggle archived status for a pinned/recent root. Returns True if now archived."""
         self.load()

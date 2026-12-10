@@ -217,3 +217,49 @@ def test_recent_commands_persist_deduplicate_and_cap(tmp_path: Path):
     reloaded = BookmarkStore(storage_path=store_file)
     assert reloaded.recent_commands == store.recent_commands
 
+
+def test_rename_delete_group_and_relink_offline_root(tmp_path: Path):
+    store_file = tmp_path / "bookmarks.json"
+    work_a = tmp_path / "work_a"
+    moved_dir = tmp_path / "work_a_relocated"
+    offline_old = tmp_path / "missing_drive_d"
+    dest_dir = tmp_path / "dest"
+    for d in (work_a, moved_dir, dest_dir):
+        d.mkdir()
+
+    store = BookmarkStore(storage_path=store_file)
+    store.pin(str(work_a), group="Work")
+    store.pin(str(offline_old), label="DynoDrive", group="Work")
+    store.record_recent(str(work_a))
+    store.record_destination(str(dest_dir), group="Work")
+    store.set_pref("active_group", "Work")
+
+    # 1. Rename group 'Work' -> 'ECU' updates pins, recents, destinations, and saved pref
+    updated = store.rename_group("Work", "ECU")
+    assert updated >= 3
+    assert "ECU" in store.groups()
+    assert "Work" not in store.groups()
+    assert store.get_pref("active_group") == "ECU"
+    assert store.recent_destinations(group="ECU", limit=1)[0].label == "dest"
+
+    # Rejects renaming reserved Archive group
+    with pytest.raises(ValueError, match="reserved"):
+        store.rename_group("ECU", ARCHIVE_GROUP)
+
+    # 2. Relink offline_old -> moved_dir preserves group ('ECU') and custom label ('DynoDrive')
+    summary = store.relink_path(str(offline_old), str(moved_dir))
+    assert summary.offline is False
+    assert summary.group == "ECU"
+    assert summary.label == "DynoDrive"
+    assert Path(summary.path).resolve() == moved_dir.resolve()
+    assert any(Path(b.path).resolve() == moved_dir.resolve() for b in store.pins_in_group("ECU"))
+
+    # 3. Delete group 'ECU' safely migrates all pins back to 'General' (zero lost folders)
+    with pytest.raises(ValueError, match="built-in"):
+        store.delete_group(DEFAULT_GROUP)
+    migrated = store.delete_group("ECU")
+    assert migrated >= 2
+    assert "ECU" not in store.groups()
+    assert len(store.pins_in_group(DEFAULT_GROUP)) == 2
+    assert store.get_pref("active_group") == DEFAULT_GROUP
+

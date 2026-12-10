@@ -95,14 +95,28 @@ class AddFolderModal(ModalScreen[str | None]):
     AUTO_FOCUS = "#folder-path"
     BINDINGS = [Binding("escape", "close", "Cancel")]
 
+    def __init__(
+        self,
+        *,
+        title: str = "OPEN LOCAL FOLDER",
+        help_text: str = "Enter a local directory path to scan (read-only metadata).",
+        initial: str = "",
+        submit_label: str = "Open folder",
+    ) -> None:
+        super().__init__()
+        self._title = title
+        self._help_text = help_text
+        self._initial = initial
+        self._submit_label = submit_label
+
     def compose(self) -> ComposeResult:
         with Vertical(id="modal-box"):
-            yield Static("OPEN LOCAL FOLDER", id="modal-title")
-            yield Static("Enter a local directory path to scan (read-only metadata).", id="modal-help")
-            yield Input(placeholder="/path/to/folder or D:\\Projects\\...", id="folder-path")
+            yield Static(self._title, id="modal-title")
+            yield Static(self._help_text, id="modal-help")
+            yield Input(value=self._initial, placeholder="/path/to/folder or D:\\Projects\\...", id="folder-path")
             yield Static("", id="modal-error")
             with Horizontal(id="modal-buttons"):
-                yield Button("Open folder", id="open-btn", variant="primary", compact=True)
+                yield Button(self._submit_label, id="open-btn", variant="primary", compact=True)
                 yield Button("esc  Cancel", id="cancel-btn", compact=True)
 
     def _submit(self) -> None:
@@ -140,6 +154,8 @@ class FolioCommands(Provider):
             ("Workspace Hub — all groups & frecency (Ctrl+O)", "Fuzzy search, archive/restore, filter #group", app.action_quick_jump),
             ("Switch active group ([ / ])", f"Current group: {app.active_group}", app.action_next_group),
             ("Assign folder to group (Ctrl+G)", "Organize current or selected folder into a named group", app.action_assign_group),
+            ("Rename folder group", f"Rename group '{app.active_group}' across pins & destinations", app.action_rename_group),
+            ("Delete folder group (migrate to General)", f"Delete '{app.active_group}' and keep all folders in General", app.action_delete_group),
             ("Pin / unpin folder (p)", f"Toggle folder in group '{app.active_group}' [1]-[9]", app.action_pin_toggle),
             ("Instant filename filter (/)", "Focus instant filename/path filter", app.action_focus_filter),
             ("Content search (Ctrl+F)", "Search text, binary ASCII/UTF-16LE, and OOXML files", app.action_content_search),
@@ -237,12 +253,13 @@ class FolioApp(App[None]):
     #op-pins-row Button { margin-right: 1; }
     #op-scroll { height: 1fr; border-top: tall $track; border-bottom: tall $track; margin-bottom: 1; }
     #op-buttons { height: 1; }
-    #op-buttons Button { margin-right: 2; }
+    #op-buttons Button { margin-right: 1; width: auto; min-width: 6; padding: 0 1; }
     #jump-list { height: 8; margin-bottom: 1; background: $ground; border: tall $track; }
     #jump-list:focus { border: tall $accent; }
     #help-body { padding: 0; }
     #modal-buttons { height: 1; }
-    #modal-buttons Button { margin-right: 1; }
+    #modal-buttons Button { margin-right: 1; width: auto; min-width: 6; padding: 0 1; }
+    #modal-buttons Button.-textual-compact, #op-buttons Button.-textual-compact { min-width: 6; padding: 0 1; }
     Button { border: none; background: $elevated; color: $ink; }
     Button.-primary { background: $track; color: $ink; }
     Button:focus, Button.-primary:focus { background: $accent; color: $ground; text-style: bold; }
@@ -801,12 +818,86 @@ class FolioApp(App[None]):
 
     def action_quick_jump(self) -> None:
         def _on_pick(choice: str | None) -> None:
+            if not choice:
+                return
             if choice == "__add__":
                 self.action_add_folder()
-            elif choice:
+            elif choice.startswith("__relink__:"):
+                self.action_relink_root(choice.split(":", 1)[1])
+            elif choice.startswith("__rename_group__:"):
+                self.action_rename_group(choice.split(":", 1)[1])
+            else:
                 self.load_folder(choice)
 
         self.push_screen(FuzzyWorkspaceHubModal(), _on_pick)
+
+    def action_relink_root(self, old_path: str) -> None:
+        def _on_new_path(new_path: str | None) -> None:
+            if not new_path:
+                return
+            try:
+                summary = self.bookmarks.relink_path(old_path, new_path)
+            except (ValueError, Exception) as exc:
+                self.log_event(str(exc), severity="error")
+            else:
+                self.log_event(f"Relinked {Path(old_path).name} -> {summary.path}")
+                self.load_folder(summary.path)
+
+        self.push_screen(
+            AddFolderModal(
+                title="RELINK MOVED / OFFLINE FOLDER",
+                help_text=f"Old path: {old_path}",
+                initial=old_path,
+                submit_label="Relink folder",
+            ),
+            _on_new_path,
+        )
+
+    def action_rename_group(self, group_name: str | None = None) -> None:
+        src_grp = (group_name or self.active_group).strip()
+        if src_grp.casefold() == ARCHIVE_GROUP.casefold():
+            self.log_event(f"'{ARCHIVE_GROUP}' is reserved and cannot be renamed", severity="warning")
+            return
+
+        def _on_new_name(new_name: str | None) -> None:
+            if not new_name:
+                return
+            try:
+                count = self.bookmarks.rename_group(src_grp, new_name)
+            except (ValueError, Exception) as exc:
+                self.log_event(str(exc), severity="error")
+            else:
+                if self.active_group.casefold() == src_grp.casefold():
+                    self.active_group = new_name
+                    self._save_pref("active_group", self.active_group)
+                self.log_event(f"Renamed group '{src_grp}' -> '{new_name}' ({count} item(s))")
+                self.refresh_surfaces()
+
+        self.push_screen(
+            NamePromptModal(
+                "RENAME FOLDER GROUP",
+                f"Current group: {src_grp} (merges if target group exists)",
+                initial=src_grp,
+                submit_label="Rename",
+            ),
+            _on_new_name,
+        )
+
+    def action_delete_group(self, group_name: str | None = None) -> None:
+        src_grp = (group_name or self.active_group).strip()
+        if src_grp.casefold() in {DEFAULT_GROUP.casefold(), ARCHIVE_GROUP.casefold()}:
+            self.log_event(f"'{src_grp}' is a built-in group and cannot be deleted", severity="warning")
+            return
+        try:
+            migrated = self.bookmarks.delete_group(src_grp)
+        except (ValueError, Exception) as exc:
+            self.log_event(str(exc), severity="error")
+        else:
+            if self.active_group.casefold() == src_grp.casefold():
+                self.active_group = DEFAULT_GROUP
+                self._save_pref("active_group", self.active_group)
+            self.log_event(f"Deleted group '{src_grp}' · migrated {migrated} item(s) to '{DEFAULT_GROUP}'")
+            self.refresh_surfaces()
 
     def _save_pref(self, key: str, value: str) -> None:
         try:
