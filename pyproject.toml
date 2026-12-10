@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "folio"
-version = "1.0.0"
+version = "1.1.0"
 description = "Keyboard-first terminal file and folder workbench for quick access, inspection, and safe actions."
 requires-python = ">=3.12"
 dependencies = [
