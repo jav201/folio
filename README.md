@@ -2,23 +2,64 @@
 
 Keyboard-first terminal file & folder workbench for quick access, inspection, and safe actions.
 
-**Status:** Private repo · baseline imported from `archive-survey` · `/tui-design` layout & economy redesign in progress.
+Built with [Textual](https://textual.textualize.io/) (8.2.8) and [Rich](https://rich.readthedocs.io/) (15.0.0) using the **Folio Rail** layout + **Corgi** default palette (`Darkside` and `Ledger` switchable live via `t`). Designed **Windows-first** (Win32 `CF_UNICODETEXT` clipboard, `\\?\` extended paths, `explorer.exe /select`, `wt.exe -d`, Windows Terminal 1-cell glyph discipline) with full **Linux / POSIX** secondary support (`wl-copy`/`xclip`/`xsel`, `xdg-open`, `$TERMINAL`/`cosmic-term`).
 
-## Target Scope
+## What It Does
 
-- **Platform:** Windows-first (Win32 clipboard, `\\?\` paths, Windows Terminal glyph discipline), with full Linux/POSIX secondary support.
-- **Core workflows:**
-  - Persisted quick-access bookmarks & multi-project roots
-  - Instant `/` filename/path filtering + optional content search
-  - Live file & folder inspection (metadata, format profile, streaming head/tail text & hex preview)
-  - Fast actions: 1-key copy path(s) (selected or marked), open in OS / editor / terminal, and pre-reviewed safe copy / move / rename / new folder with collision handling.
+- **Quick-Access Dock (`1`–`9`, `p`, `Ctrl+O`):** Persisted pinned folders (`[1]–[9]`), recent roots, and a cross-folder **Marked Queue** that stays intact while you switch between project roots.
+- **Instant Filter (`/`) + Background Content Search (`Ctrl+F`):**
+  - `/` filters file and folder names immediately as you type (auto-expanding matching branches).
+  - `Ctrl+F` runs a bounded, non-blocking streaming literal search across text/source/S19/HEX, binary ASCII & UTF-16LE strings, and stdlib OOXML (`.docx`/`.xlsx`/`.pptx`) — surfacing match evidence excerpts inline and reporting unsupported/denied files honestly.
+- **Live Dossier Inspector:** Balanced 2×3 quick-action chips, per-folder format profile bars (`block` / `braille` / `line` via `b`), and bounded streaming previews (16 KiB head + 8 KiB tail for text, hex + printable strings for binaries, honest encrypted PDF / symlink detection).
+- **1-Key Quick Actions & Safe Reviewed File Ops:**
+  - `y` copy selected or all marked paths to clipboard · `e` open file with OS handler · `x` reveal in Explorer / file manager · `!` open terminal in folder.
+  - `c` Copy / `m` Move open a pre-flight review modal with live destination input, pinned quick-dest picks, disk free-space check, self-containment guard, and explicit collision policy (**`KEEP BOTH`** default — zero silent overwrites).
+  - `R` Rename and `N` New Folder validate names and refuse sibling overwrites.
+- **Tight Screen Economy:** `11.8%` overhead at `120×34` (`30` workspace rows) and `16.7%` at `80×24` (`20` workspace rows), enforced by `pytest` + `/tui-design` static/runtime gates.
 
-## Quick Run (Baseline Prototype)
+## Install & Run
+
+Requires Python 3.12+.
 
 ```bash
-python prototype.py --project /path/to/folder
+pip install -e .
+folio [optional/path/to/folder]
 ```
 
-## Prototype UI Redesign Round
+Or run directly from source:
 
-See `prototypes/ui-redesign/` for the competing `/tui-design` layout variants, real VTE terminal captures, and the interactive HTML decision board.
+```bash
+PYTHONPATH=src python -m folio.app /path/to/folder
+```
+
+## Keymap
+
+| Key | Action |
+|---|---|
+| `↑/↓` or `j/k` · `←/→` · `g/G` | Move cursor · Collapse / Expand · Top / Bottom |
+| `1`–`9` · `p` · `a` · `Ctrl+O` | Jump to pinned folder · Pin/Unpin · Open folder · Switch roots |
+| `/` · `Ctrl+F` · `Esc` | Instant filename filter · Content search (`Enter` runs) · Clear / Back |
+| `Space` · `X` | Mark/unmark item in cross-folder queue · Clear queue |
+| `y` · `e` · `x` · `!` | Copy path(s) · Open file · Reveal in Explorer/FM · Open shell here |
+| `c` · `m` · `R` · `N` | Pre-flight Copy · Pre-flight Move · Rename · New folder |
+| `o` · `b` · `t` · `r` · `l` | Sort order · Bar style · Palette (`Corgi`/`Darkside`/`Ledger`) · Rescan · Event log |
+| `Ctrl+P` · `?` · `q` | Command palette · Full keymap · Quit |
+
+## Architecture (`src/folio/`)
+
+- `models.py` — `Entry` tree model, instant filter, sibling sort, suffix rollups, `MarkedQueue`
+- `bookmarks.py` — Atomic JSON store for pinned folders & recent roots (`%LOCALAPPDATA%\folio\bookmarks.json` / `~/.config/folio/bookmarks.json`, `FOLIO_HOME` override)
+- `scanner.py` — Symlink/reparse-safe threaded `MetadataScanner` with branch priority
+- `actions.py` — Cross-platform clipboard & argv-list-only OS handoff seams
+- `preview.py` — Streaming bounded text head/tail & binary hex/strings previewer
+- `fileops.py` & `op_modals.py` — Pre-flight Copy/Move/Rename/Mkdir planner, executor, and modals
+- `search.py` — Background streaming literal search (text, binary ASCII/UTF-16LE, stdlib OOXML)
+- `themes.py`, `widgets.py`, `app.py` — Corgi/Darkside/Ledger palettes, Folio Rail widgets, and `FolioApp`
+
+## Testing & Verification
+
+```bash
+env -u NO_COLOR pytest -v
+```
+
+See [docs/BACKLOG.md](docs/BACKLOG.md) for the next evolution track (`BL-01` Folder Grouping, `BL-02` Long-Term Lifecycle & Fuzzy Switcher, `BL-03` Recent Destinations).

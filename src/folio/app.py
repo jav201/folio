@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import threading
 from datetime import datetime
 from pathlib import Path
 
@@ -39,6 +40,7 @@ from folio.scanner import (
     apply_directory_update,
     finalize_scan_tree,
 )
+from folio.search import FileMatch, SearchResult, apply_match_counts, search_files
 from folio.themes import BAR_FORMS, PALETTE_ORDER, PALETTES
 from folio.widgets import DossierInspector, EventLog, FolioTree, QuickDock
 
@@ -47,6 +49,12 @@ class ScanMessage(Message):
     def __init__(self, update: ScanUpdate) -> None:
         super().__init__()
         self.update = update
+
+
+class SearchDoneMessage(Message):
+    def __init__(self, result: SearchResult) -> None:
+        super().__init__()
+        self.result = result
 
 
 class AddFolderModal(ModalScreen[str | None]):
@@ -143,7 +151,7 @@ class HelpModal(ModalScreen[None]):
         keys = "\n".join([
             "Navigation     ↑/↓ j/k Move · ←/→ Collapse/Expand · g/G Top/Bottom · Tab Panes",
             "Quick Access   1-9 Pinned bookmarks · p Pin/Unpin folder · a Open folder · Ctrl+O Switch",
-            "Filter & Sort  / Instant filename filter · Esc Clear/Back · o Cycle sort order",
+            "Filter & Sort  / Instant filename filter · Ctrl+F Content search · Esc Clear · o Sort",
             "Quick Actions  y Copy path(s) · e Open file · x Explorer/FM · ! Shell here",
             "Queue & Ops    Space Mark · X Clear · c Copy · m Move · R Rename · N New folder",
             "Appearance     t Palette (Corgi/Darkside/Ledger) · b Bar form · l Toggle log · r Rescan",
@@ -169,6 +177,7 @@ class FolioCommands(Provider):
             ("Switch pinned / recent folder (Ctrl+O)", "Jump to any pinned or recent root", app.action_quick_jump),
             ("Pin / unpin folder (p)", "Toggle selected or current folder in [1]-[9] dock", app.action_pin_toggle),
             ("Instant filename filter (/)", "Focus instant filename/path filter", app.action_focus_filter),
+            ("Content search (Ctrl+F)", "Search text, binary ASCII/UTF-16LE, and OOXML files", app.action_content_search),
             ("Copy selected or marked path(s) (y)", "Write full paths to OS clipboard", app.action_copy_path),
             ("Open file with OS default app (e)", "Launch selected item via OS handler", app.action_open_os),
             ("Reveal in Explorer / file manager (x)", "Open folder or select file in OS FM", app.action_reveal_fm),
@@ -265,6 +274,7 @@ class FolioApp(App[None]):
 
     BINDINGS = [
         Binding("slash", "focus_filter", "Filter"),
+        Binding("ctrl+f", "content_search", "Search", show=False),
         Binding("y", "copy_path", "Path"),
         Binding("p", "pin_toggle", "Pin"),
         Binding("e", "open_os", "Open", show=False),
@@ -322,6 +332,13 @@ class FolioApp(App[None]):
         self.expanded: set[str] = set()
         self.sort_mode = "name_asc"
         self.filter_query = ""
+        self.search_input_mode = "name"  # "name" | "content"
+        self.content_search_active = False
+        self.content_search_running = False
+        self.content_query = ""
+        self.content_matches: dict[str, FileMatch] = {}
+        self.search_generation = 0
+        self._search_cancel: threading.Event | None = None
         self.narrow_show_inspector = False
         self.log_open = False
         self.scan_generation = 0
@@ -415,6 +432,8 @@ class FolioApp(App[None]):
     def on_unmount(self) -> None:
         if self.active_scanner is not None:
             self.active_scanner.cancel()
+        if self._search_cancel is not None:
+            self._search_cancel.set()
 
     def on_resize(self, _event: Resize) -> None:
         self.call_after_refresh(self.refresh_surfaces)
@@ -455,8 +474,11 @@ class FolioApp(App[None]):
         self.nodes_by_key = {key: self.root}
         self.parents_by_key = {key: None}
         self.expanded = {key}
+        self._clear_content_search(reset_sort=True)
         self.filter_query = ""
+        self.search_input_mode = "name"
         self.query_one("#filter-input", Input).value = ""
+        self.query_one("#filter-input", Input).placeholder = "/ filter files & folders · Esc clears"
         self.narrow_show_inspector = False
         self.scan_running = True
         self.scan_dirs = 0
@@ -577,12 +599,19 @@ class FolioApp(App[None]):
             top.append(right, style=str(pal["source"]))
         self.query_one("#top-bar", Static).update(top)
 
-        # Filter badge
+        # Filter / Search badge
         badge = Text()
-        if self.filter_query.strip():
+        if self.content_search_running:
+            badge.append("CONTENT: searching…", style=f"bold {pal['warn']}")
+        elif self.content_search_active and self.content_query:
+            total_hits = sum(m.count for m in self.content_matches.values())
+            badge.append(f"CONTENT: {total_hits} hits ({len(self.content_matches)} files)", style=f"bold {pal['accent']}")
+        elif self.search_input_mode == "content":
+            badge.append("CONTENT MODE · Enter runs", style=f"bold {pal['source']}")
+        elif self.filter_query.strip():
             badge.append(f"FILTER: {len(tree.rows)} hits", style=f"bold {pal['accent']}")
         else:
-            badge.append("NAME FILTER · ^P Palette", style=str(pal["dim"]))
+            badge.append("NAME FILTER · ^F Content", style=str(pal["dim"]))
         self.query_one("#filter-badge", Static).update(badge)
 
         dock.refresh()
@@ -592,17 +621,110 @@ class FolioApp(App[None]):
     # --- Input & Actions ---
 
     def on_input_changed(self, event: Input.Changed) -> None:
-        if event.input.id == "filter-input":
+        if event.input.id == "filter-input" and self.search_input_mode == "name":
             self.filter_query = event.value
             self.query_one("#tree", FolioTree).rebuild(preserve=True)
             self.refresh_surfaces()
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
-        if event.input.id == "filter-input":
-            self.query_one("#tree", FolioTree).focus()
+        if event.input.id != "filter-input":
+            return
+        if self.search_input_mode == "content":
+            self._start_content_search(event.value)
+        self.query_one("#tree", FolioTree).focus()
 
     def action_focus_filter(self) -> None:
-        self.query_one("#filter-input", Input).focus()
+        self.search_input_mode = "name"
+        inp = self.query_one("#filter-input", Input)
+        inp.placeholder = "/ filter files & folders · Esc clears"
+        inp.value = self.filter_query
+        inp.focus()
+        self.refresh_surfaces()
+
+    def action_content_search(self) -> None:
+        if self.root is None:
+            self.log_event("Open a folder before running content search", severity="warning")
+            return
+        self.search_input_mode = "content"
+        inp = self.query_one("#filter-input", Input)
+        inp.placeholder = "Ctrl+F content search (text/binary/OOXML) · Enter runs · Esc clears"
+        inp.value = self.content_query
+        inp.focus()
+        self.refresh_surfaces()
+
+    def _clear_content_search(self, *, reset_sort: bool = True) -> None:
+        if self._search_cancel is not None:
+            self._search_cancel.set()
+            self._search_cancel = None
+        self.search_generation += 1
+        self.content_search_active = False
+        self.content_search_running = False
+        self.content_query = ""
+        self.content_matches.clear()
+        apply_match_counts(self.root, {})
+        if reset_sort and self.sort_mode == "matches_desc":
+            self.sort_mode = "name_asc"
+
+    def _start_content_search(self, query: str) -> None:
+        needle = query.strip()
+        if not needle:
+            self._clear_content_search(reset_sort=True)
+            self.query_one("#tree", FolioTree).rebuild(preserve=True)
+            self.refresh_surfaces()
+            return
+        if self.root is None:
+            return
+        if self._search_cancel is not None:
+            self._search_cancel.set()
+        self.search_generation += 1
+        gen = self.search_generation
+        cancel_ev = threading.Event()
+        self._search_cancel = cancel_ev
+        self.content_query = needle
+        self.content_search_active = True
+        self.content_search_running = True
+        file_paths = [n.path for n in self.nodes_by_key.values() if n.kind == "file"]
+        self.refresh_surfaces()
+        self.log_event(f"Searching {len(file_paths):,} files for '{needle}'…")
+        self.run_worker(
+            lambda: search_files(
+                file_paths,
+                needle,
+                gen,
+                cancel_event=cancel_ev,
+                on_complete=lambda res: self.post_message(SearchDoneMessage(res)),
+            ),
+            name=f"search-{gen}",
+            group="folio-search",
+            thread=True,
+            exclusive=False,
+        )
+
+    def on_search_done_message(self, message: SearchDoneMessage) -> None:
+        res = message.result
+        if res.generation != self.search_generation:
+            return
+        self.content_search_running = False
+        if res.cancelled:
+            self.refresh_surfaces()
+            return
+        self.content_matches = dict(res.matches)
+        total_hits = apply_match_counts(self.root, self.content_matches)
+        self.sort_mode = "matches_desc"
+        self.query_one("#tree", FolioTree).rebuild(preserve=True)
+        self.refresh_surfaces()
+        parts = [
+            f"Content '{res.query}' · {total_hits} hit(s) in {len(res.matches)} file(s)",
+            f"{res.searched_files}/{res.total_files} searched",
+        ]
+        if res.unsupported:
+            parts.append(f"{res.unsupported} unsupported")
+        if res.denied:
+            parts.append(f"{res.denied} denied")
+        if res.partial:
+            parts.append(f"{res.partial} partial")
+        sev = "warning" if (res.denied or res.partial) else "information"
+        self.log_event(" · ".join(parts), severity=sev)
 
     def action_open_inspector(self) -> None:
         if self.size.width < 100:
@@ -624,9 +746,13 @@ class FolioApp(App[None]):
             self.narrow_show_inspector = False
             self.refresh_surfaces()
             self.query_one("#tree", FolioTree).focus()
-        elif self.filter_query:
+        elif self.filter_query or self.content_search_active or self.search_input_mode == "content":
+            self._clear_content_search(reset_sort=True)
             self.filter_query = ""
-            self.query_one("#filter-input", Input).value = ""
+            self.search_input_mode = "name"
+            inp = self.query_one("#filter-input", Input)
+            inp.value = ""
+            inp.placeholder = "/ filter files & folders · Esc clears"
             self.query_one("#tree", FolioTree).rebuild(preserve=True)
             self.refresh_surfaces()
         else:

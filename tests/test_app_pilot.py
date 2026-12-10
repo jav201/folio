@@ -209,3 +209,40 @@ async def test_pilot_copy_move_rename_and_new_folder_real_disk(tmp_path: Path):
         await pilot.pause()
         assert (proj_a / "calibration" / "dyno_pack").is_dir() or (proj_a / "dyno_pack").is_dir()
 
+
+@pytest.mark.asyncio
+async def test_pilot_ctrl_f_content_search_and_clear(tmp_path: Path):
+    proj_a, _ = _build_workspace(tmp_path)
+    bm_file = tmp_path / "bookmarks.json"
+
+    app = FolioApp(initial_path=proj_a, bookmarks_path=bm_file)
+    async with app.run_test(size=(120, 34), notifications=False) as pilot:
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        # Enter Ctrl+F content search for a literal inside both text (.a2l) and binary (.bin)
+        await pilot.press("ctrl+f")
+        await pilot.pause()
+        assert app.search_input_mode == "content"
+        app.query_one("#filter-input").value = "TORQUE"
+        await pilot.press("enter")
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        await pilot.pause()
+
+        assert app.content_search_active is True
+        assert app.sort_mode == "matches_desc"
+        assert len(app.content_matches) >= 2  # torque_map.a2l + ecu.bin + baseline.csv
+        tree = app.query_one("#tree", FolioTree)
+        assert any(e.name == "ecu.bin" and e.matches >= 1 for e, _, _ in tree.rows)
+
+        # Esc clears content search and restores default sort
+        await pilot.press("escape")
+        await pilot.pause()
+        assert app.content_search_active is False
+        assert app.sort_mode == "name_asc"
+        assert app.content_matches == {}
+
+

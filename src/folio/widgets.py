@@ -104,7 +104,8 @@ class FolioTree(Static):
     def rebuild(self, preserve: bool = True) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
         selected_uid = self.current_entry().uid if preserve and self.current_entry() is not None else None
-        self.rows = flatten_tree(app.root, app.expanded, app.sort_mode, app.filter_query)
+        active_query = app.content_query if app.content_search_active else app.filter_query
+        self.rows = flatten_tree(app.root, app.expanded, app.sort_mode, active_query)
         if not self.rows:
             self.cursor = 0
             self._offset = 0
@@ -192,9 +193,13 @@ class FolioTree(Static):
             out.append("  Press Ctrl+O to switch pinned/recent folders.", style=str(pal["dim"]))
             return out
 
+        show_hits = app.content_search_active and bool(app.content_query)
         if w < 44:
             col_mode = "tiny"
-            hdr_right = f"{'SIZE':>9}"
+            hdr_right = f"{'HITS' if show_hits else 'SIZE':>9}"
+        elif show_hits:
+            col_mode = "hits"
+            hdr_right = f"{'SCALE':<8}  {'SIZE':>9}  {'HITS':>5}"
         elif w >= 72:
             col_mode = "full"
             hdr_right = f"{'SCALE':<8}  {'TYPE':<6}  {'SIZE':>9}  {'MODIFIED':<11}"
@@ -225,7 +230,7 @@ class FolioTree(Static):
             self._offset = self.cursor - visible + 1
         self._offset = min(self._offset, max(0, len(self.rows) - visible))
 
-        q_active = bool(app.filter_query.strip())
+        q_active = bool(app.filter_query.strip()) or show_hits
         for idx in range(self._offset, min(len(self.rows), self._offset + visible)):
             entry, depth, sib_max = self.rows[idx]
             selected = idx == self.cursor
@@ -253,7 +258,12 @@ class FolioTree(Static):
             type_str = clip(entry.filetype.split(" ")[0], 6)
 
             if col_mode == "tiny":
-                row.append(f"{size_str:>9}", style=str(pal["source"]))
+                val = str(entry.matches) if show_hits else size_str
+                row.append(f"{val:>9}", style=str(pal["accent"] if show_hits and entry.matches else pal["source"]))
+            elif col_mode == "hits":
+                row.append_text(render_bar(entry.size or 0, sib_max, app.bar_form, 8, bar_fg, bar_bg))
+                row.append(f"  {size_str:>9}")
+                row.append(f"  {entry.matches:>5}", style=f"bold {pal['accent']}" if entry.matches else str(pal["dim"]))
             elif col_mode == "full":
                 row.append_text(render_bar(entry.size or 0, sib_max, app.bar_form, 8, bar_fg, bar_bg))
                 row.append(f"  {type_str}  {size_str:>9}  {clip(fmt_time(entry.modified), 11)}")
@@ -351,6 +361,15 @@ class DossierInspector(VerticalScroll):
                 out.append("  No direct children\n", style=str(pal["dim"]))
             out.append(f"\nSurvey: {entry.state.upper()} · {entry.scanned_at}\n", style=str(pal["dim"]))
             return out
+
+        # File match evidence section (when Ctrl+F content search found hits here)
+        fmatch = app.content_matches.get(norm_key(entry.path))
+        if fmatch is not None and fmatch.excerpts:
+            out.append(f"MATCH EVIDENCE · {fmatch.count} hit(s)\n", style=f"bold {pal['accent']}")
+            for ex in fmatch.excerpts:
+                out.append(f" ↳ {ex.location}\n", style=str(pal["source"]))
+                out.append(f"   {clip(ex.text, max(10, w - 4)).rstrip()}\n", style=str(pal["ink"]))
+            out.append("\n")
 
         # File preview section
         if preview is None:
