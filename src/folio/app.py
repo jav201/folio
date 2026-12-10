@@ -138,7 +138,7 @@ class HelpModal(ModalScreen[None]):
             "Navigation     ↑/↓ j/k Move · ←/→ Collapse/Expand · g/G Top/Bottom · Tab Panes",
             "Groups & Roots [ / ] Switch group · 1-9 Group pins · p Pin · Ctrl+G Assign group · Ctrl+O Hub · a Open",
             "Filter & Sort  / Instant filename filter · Ctrl+F Content search · Esc Clear · o Sort",
-            "Quick Actions  y Copy path(s) · e Open file · x Explorer/FM · ! Shell · s Tools/Scripts",
+            "Quick Actions  y Copy path(s) · e Open · x Explorer/FM · ! Shell · s Tools · : PS command",
             "Queue & Ops    Space Mark · X Clear · c Copy · m Move · z Zip/Extract · D Trash · R Rename · N New",
             "Appearance     t Palette (Corgi/Darkside/Ledger) · b Bar form · l Toggle log · r Rescan",
             "System         Ctrl+P Command palette · ? Keys · Q Quit & cd · q Quit",
@@ -171,6 +171,7 @@ class FolioCommands(Provider):
             ("Reveal in Explorer / file manager (x)", "Open folder or select file in OS FM", app.action_reveal_fm),
             ("Open terminal here (!)", "Spawn a terminal in the selected folder", app.action_open_shell),
             ("Send to / Run tool or PowerShell script (s)", "Run tools.json entries or '> alias' on selection", app.action_send_to_tool),
+            ("Run ad-hoc PowerShell command (:)", "Type any $PROFILE alias or inline {path}/{marked} command", app.action_adhoc_pwsh),
             ("Copy marked / selected (c)", "Open pre-flight Copy review dialog", app.action_copy_op),
             ("Move marked / selected (m)", "Open pre-flight Move review dialog", app.action_move_op),
             ("Zip marked / Extract .zip (z)", "Bundle items into .zip or safely extract selected .zip", app.action_zip_op),
@@ -277,6 +278,7 @@ class FolioApp(App[None]):
         Binding("x", "reveal_fm", "Folder", show=False),
         Binding("exclamation_mark", "open_shell", "Shell", show=False),
         Binding("s", "send_to_tool", "Tools", show=False),
+        Binding("colon", "adhoc_pwsh", "PS Cmd", show=False),
         Binding("c", "copy_op", "Copy", show=False),
         Binding("m", "move_op", "Move", show=False),
         Binding("z", "zip_op", "Zip", show=False),
@@ -927,7 +929,10 @@ class FolioApp(App[None]):
         else:
             self.log_event(res.message)
 
-    def action_send_to_tool(self) -> None:
+    def action_adhoc_pwsh(self) -> None:
+        self.action_send_to_tool(initial_query="> ")
+
+    def action_send_to_tool(self, *, initial_query: str = "") -> None:
         cur = self.selected_entry()
         marked = tuple(self.marked.sorted_paths())
         if cur is not None:
@@ -972,6 +977,12 @@ class FolioApp(App[None]):
                 self.log_event(str(exc), severity="error")
                 return
 
+            if choice.id.startswith("__adhoc_pwsh__"):
+                try:
+                    self.bookmarks.record_command(choice.command)
+                except Exception:
+                    pass
+
             if choice.mode == "detached":
                 try:
                     run_tool_detached(argv, cwd)
@@ -1003,7 +1014,10 @@ class FolioApp(App[None]):
 
             self.run_worker(_worker, name="folio-tool", group="folio-tool", thread=True, exclusive=False)
 
-        self.push_screen(ToolLauncherModal(target, tools_path=self._tools_path), _on_pick)
+        self.push_screen(
+            ToolLauncherModal(target, tools_path=self._tools_path, initial_query=initial_query),
+            _on_pick,
+        )
 
     def on_command_done_message(self, message: CommandDoneMessage) -> None:
         res = message.result

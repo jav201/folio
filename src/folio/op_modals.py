@@ -36,10 +36,12 @@ from folio.fileops import (
 from folio.models import clip, fmt_bytes
 from folio.tools import (
     CommandRunResult,
+    ToolError,
     ToolSpec,
     ToolTarget,
     build_adhoc_pwsh_spec,
     resolve_tools_for_target,
+    save_user_tool,
 )
 
 if TYPE_CHECKING:
@@ -881,23 +883,26 @@ class TrashConfirmModal(ModalScreen[TrashOutcome | None]):
 
 
 class ToolLauncherModal(ModalScreen[ToolSpec | str | None]):
-    """`s` Send-To / Run Tool modal: saved tools.json, auto-detected tools, and `> alias` ad-hoc PowerShell."""
+    """`s` / `:` Send-To & PowerShell modal: saved tools, `> alias` ad-hoc runner, MRU history & Alt+S save."""
 
     AUTO_FOCUS = "#hub-query"
     BINDINGS = [
         Binding("escape", "close", "Close"),
         Binding("alt+m", "toggle_adhoc_mode", "Mode"),
+        Binding("alt+s", "save_adhoc", "Save"),
         Binding("alt+e", "edit_tools", "Edit tools.json"),
     ]
 
-    def __init__(self, target: ToolTarget, tools_path: Path | None = None) -> None:
+    def __init__(self, target: ToolTarget, tools_path: Path | None = None, *, initial_query: str = "") -> None:
         super().__init__()
         self.target = target
         self.tools_path = tools_path
+        self._initial_query = initial_query
         self.adhoc_mode = "capture"  # "capture" | "interactive"
         self._all_tools: list[ToolSpec] = []
         self._visible_tools: list[ToolSpec] = []
         self._tools_err = ""
+        self._status_flash = ""
 
     def compose(self) -> ComposeResult:
         tgt_lbl = (
@@ -905,18 +910,21 @@ class ToolLauncherModal(ModalScreen[ToolSpec | str | None]):
             if self.target.marked
             else f"{self.target.kind}: {clip(self.target.name, 36).rstrip()}"
         )
+        heading = "POWERSHELL COMMAND" if self._initial_query.startswith(">") else "SEND TO / RUN TOOL"
         with Vertical(id="hub-dialog"):
-            yield Static(f"SEND TO / RUN TOOL · {tgt_lbl}", id="modal-title")
+            yield Static(f"{heading} · {tgt_lbl}", id="modal-title")
             yield Input(
-                placeholder="Filter tools, or type '> my-alias' to run a PowerShell $PROFILE command…",
+                value=self._initial_query,
+                placeholder="Filter tools, or '> alias' / '> Get-Content {path} -Tail 40'…",
                 id="hub-query",
             )
             yield Static("", id="hub-chips")
             yield OptionList(id="hub-list")
             with Horizontal(id="modal-buttons"):
                 yield Button("Enter  Run", id="run-btn", variant="primary", compact=True)
-                yield Button("Alt+M  > Mode", id="mode-btn", compact=True)
-                yield Button("Alt+E  Edit tools.json", id="edit-btn", compact=True)
+                yield Button("Alt+M  Mode", id="mode-btn", compact=True)
+                yield Button("Alt+S  Save", id="save-btn", compact=True)
+                yield Button("Alt+E  Edit", id="edit-btn", compact=True)
                 yield Button("esc  Close", id="close-btn", compact=True)
 
     def on_mount(self) -> None:
@@ -924,6 +932,8 @@ class ToolLauncherModal(ModalScreen[ToolSpec | str | None]):
             self.target,
             tools_path=self.tools_path,
         )
+        inp = self.query_one("#hub-query", Input)
+        inp.cursor_position = len(inp.value)
         self._rebuild()
 
     def _rebuild(self) -> None:
@@ -934,11 +944,13 @@ class ToolLauncherModal(ModalScreen[ToolSpec | str | None]):
 
         chips = Text()
         if self._tools_err:
-            chips.append(f"! {clip(self._tools_err, 50).rstrip()}  ", style=f"bold {pal['alert']}")
-        chips.append(f" {len(self._all_tools)} tool(s) ", style=f"bold {pal['ground']} on {pal['source']}")
-        chips.append(f"  ·  ad-hoc '>' mode: ", style=str(pal["dim"]))
+            chips.append(f"! {clip(self._tools_err, 36).rstrip()}  ", style=f"bold {pal['alert']}")
+        elif self._status_flash:
+            chips.append(f"✓ {clip(self._status_flash, 36).rstrip()}  ", style=f"bold {pal['ready']}")
+        chips.append(f" {len(self._all_tools)} tools ", style=f"bold {pal['ground']} on {pal['source']}")
+        chips.append(" · '>' mode: ", style=str(pal["dim"]))
         chips.append(f" {self.adhoc_mode.upper()} ", style=f"bold {pal['ground']} on {pal['accent']}")
-        chips.append(" (Alt+M)", style=str(pal["dim"]))
+        chips.append(" · {path} {dir} {marked}", style=str(pal["dim"]))
         self.query_one("#hub-chips", Static).update(chips)
 
         ol = self.query_one("#hub-list", OptionList)
@@ -947,17 +959,41 @@ class ToolLauncherModal(ModalScreen[ToolSpec | str | None]):
 
         if raw_q.startswith(">"):
             cmd_part = raw_q[1:].strip()
+            history = app.bookmarks.recent_commands
+            m_tag = self.adhoc_mode[:4].upper()
             if cmd_part:
                 spec = build_adhoc_pwsh_spec(
                     cmd_part,
                     mode=self.adhoc_mode,
                     use_marked=bool(self.target.marked),
                 )
-                self._visible_tools = [spec]
-                tgt_arg = "{marked}" if self.target.marked else self.target.name
-                ol.add_option(Option(f"[PS {self.adhoc_mode[:4].upper()}]  {clip(cmd_part, 34)}  ({clip(tgt_arg, 22)})", id="0"))
+                self._visible_tools.append(spec)
+                arg_hint = "inline tokens" if not spec.args else ("{marked}" if self.target.marked else self.target.name)
+                ol.add_option(Option(f"[PS {m_tag}]   {clip(cmd_part, 36)}  ({clip(arg_hint, 22)})", id="0"))
+                for h_cmd in history:
+                    if cmd_part.casefold() in h_cmd.casefold() and h_cmd.casefold() != cmd_part.casefold():
+                        h_spec = build_adhoc_pwsh_spec(
+                            h_cmd,
+                            mode=self.adhoc_mode,
+                            use_marked=bool(self.target.marked),
+                        )
+                        idx = len(self._visible_tools)
+                        self._visible_tools.append(h_spec)
+                        ol.add_option(Option(f"[HIST {m_tag}] {clip(h_cmd, 52)}", id=str(idx)))
+            elif history:
+                for h_cmd in history:
+                    h_spec = build_adhoc_pwsh_spec(
+                        h_cmd,
+                        mode=self.adhoc_mode,
+                        use_marked=bool(self.target.marked),
+                    )
+                    idx = len(self._visible_tools)
+                    self._visible_tools.append(h_spec)
+                    ol.add_option(Option(f"[HIST {m_tag}] {clip(h_cmd, 52)}", id=str(idx)))
             else:
-                ol.add_option(Option("Type a PowerShell alias or function after '>' (e.g. > my-script)", id="__hint__"))
+                ol.add_option(
+                    Option("Type PowerShell alias or pipeline (e.g. > my-alias  or  > Get-Content {path} -Tail 40)", id="__hint__")
+                )
             return
 
         for spec in self._all_tools:
@@ -992,6 +1028,7 @@ class ToolLauncherModal(ModalScreen[ToolSpec | str | None]):
 
     def on_input_changed(self, event: Input.Changed) -> None:
         if event.input.id == "hub-query":
+            self._status_flash = ""
             self._rebuild()
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
@@ -1014,6 +1051,25 @@ class ToolLauncherModal(ModalScreen[ToolSpec | str | None]):
         self.adhoc_mode = "interactive" if self.adhoc_mode == "capture" else "capture"
         self._rebuild()
 
+    def action_save_adhoc(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        chosen = self._selected_result()
+        if not isinstance(chosen, ToolSpec) or not chosen.id.startswith("__adhoc_pwsh__"):
+            self._status_flash = "Type '> cmd' first to save"
+            self._rebuild()
+            return
+        try:
+            saved_path = save_user_tool(chosen, tools_path=self.tools_path)
+        except ToolError as exc:
+            self._tools_err = str(exc)
+            app.log_event(str(exc), severity="error")
+        else:
+            self._tools_err = ""
+            self._status_flash = f"Saved to {saved_path.name}"
+            self._all_tools, self._tools_err = resolve_tools_for_target(self.target, tools_path=self.tools_path)
+            app.log_event(f"Saved '{chosen.command}' to {saved_path}")
+        self._rebuild()
+
     def action_edit_tools(self) -> None:
         self.dismiss("__edit_tools__")
 
@@ -1028,6 +1084,8 @@ class ToolLauncherModal(ModalScreen[ToolSpec | str | None]):
                 self.dismiss(chosen)
         elif bid == "mode-btn":
             self.action_toggle_adhoc_mode()
+        elif bid == "save-btn":
+            self.action_save_adhoc()
         elif bid == "edit-btn":
             self.action_edit_tools()
         else:

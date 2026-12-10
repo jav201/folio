@@ -14,6 +14,7 @@ from folio.models import norm_key
 MAX_PINS_PER_GROUP = 9
 MAX_RECENTS = 24
 MAX_DESTS_PER_GROUP = 6
+MAX_COMMAND_HISTORY = 12
 DEFAULT_GROUP = "General"
 ARCHIVE_GROUP = "Archive"
 
@@ -110,6 +111,7 @@ class BookmarkStore:
         self._recents: list[RecentRoot] = []
         self._destinations: list[RecentDestination] = []
         self._preferences: dict[str, str] = {}
+        self._recent_commands: list[str] = []
         self._last_root: str = ""
         self._storage_error: str = ""
         self._loaded = False
@@ -160,6 +162,22 @@ class BookmarkStore:
         if self._preferences.get(cleaned_key) == cleaned_val:
             return
         self._preferences[cleaned_key] = cleaned_val
+        self._save()
+
+    @property
+    def recent_commands(self) -> tuple[str, ...]:
+        self.load()
+        return tuple(self._recent_commands)
+
+    def record_command(self, command: str) -> None:
+        """Record an ad-hoc PowerShell command in MRU history (deduplicated, capped)."""
+        self.load()
+        cleaned = command.strip().lstrip(">").strip()
+        if not cleaned:
+            return
+        self._recent_commands = [c for c in self._recent_commands if c.casefold() != cleaned.casefold()]
+        self._recent_commands.insert(0, cleaned)
+        del self._recent_commands[MAX_COMMAND_HISTORY:]
         self._save()
 
     def load(self) -> None:
@@ -221,11 +239,24 @@ class BookmarkStore:
                 if isinstance(k, str) and isinstance(v, str) and k.strip() and v.strip():
                     prefs[k.strip()] = v.strip()
 
+        cmds: list[str] = []
+        seen_cmds: set[str] = set()
+        raw_cmds = raw.get("recent_commands", [])
+        if isinstance(raw_cmds, list):
+            for item in raw_cmds:
+                if isinstance(item, str) and item.strip():
+                    c = item.strip()
+                    ck = c.casefold()
+                    if ck not in seen_cmds and len(cmds) < MAX_COMMAND_HISTORY:
+                        seen_cmds.add(ck)
+                        cmds.append(c)
+
         last = raw.get("last_root", "")
         self._pins = pins
         self._recents = recents
         self._destinations = dests
         self._preferences = prefs
+        self._recent_commands = cmds
         self._last_root = last if isinstance(last, str) else ""
         self._storage_error = ""
 
@@ -266,6 +297,7 @@ class BookmarkStore:
                 for d in self._destinations
             ],
             "preferences": dict(self._preferences),
+            "recent_commands": list(self._recent_commands),
         }
         tmp_path: str | None = None
         try:

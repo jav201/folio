@@ -22,6 +22,7 @@ from folio.tools import (
     resolve_tools_for_target,
     run_tool_capture,
     run_tool_detached,
+    save_user_tool,
 )
 
 
@@ -165,3 +166,41 @@ def test_run_tool_capture_and_detached_seams(tmp_path: Path):
     assert seen[0][0] == ["code", str(tmp_path)]
     assert seen[0][1]["start_new_session"] is True
     assert "shell" not in seen[0][1]
+
+
+def test_adhoc_inline_placeholders_and_save_user_tool(tmp_path: Path):
+    f1 = tmp_path / "O'Brien map.s19"
+    f2 = tmp_path / "cal $v2.s19"
+    f1.write_text("S0", encoding="utf-8")
+    f2.write_text("S0", encoding="utf-8")
+    target = ToolTarget(path=str(f1), kind="file", directory=str(tmp_path), marked=(str(f1), str(f2)))
+    win_which = lambda name: r"C:\Program Files\PowerShell\7\pwsh.exe" if name == "pwsh.exe" else None
+
+    # 1. Inline {path} expands in place WITHOUT appending a duplicate trailing path
+    inline_spec = build_adhoc_pwsh_spec("Get-Content {path} -Tail 40", mode="capture")
+    assert inline_spec.args == ()
+    argv, _ = build_tool_argv(inline_spec, target, platform_name="win32", which=win_which)
+    assert "-NoProfile" not in argv
+    expected_expr = f"Get-Content {ps_single_quote(str(f1))} -Tail 40"
+    assert argv[-1] == expected_expr
+
+    # 2. Inline {dir} + {marked} expands all paths safely with single quotes
+    marked_spec = build_adhoc_pwsh_spec("my-tool -Out {dir} {marked}", mode="capture", use_marked=True)
+    argv_m, _ = build_tool_argv(marked_spec, target, platform_name="win32", which=win_which)
+    assert argv_m[-1] == f"my-tool -Out {ps_single_quote(str(tmp_path))} {ps_single_quote(str(f1))} {ps_single_quote(str(f2))}"
+
+    # 3. save_user_tool persists atomically and updates idempotently on repeat save
+    tfile = tmp_path / "tools.json"
+    save_user_tool(inline_spec, tools_path=tfile)
+    save_user_tool(inline_spec, tools_path=tfile)
+    loaded, err = load_user_tools(tfile)
+    assert err == ""
+    assert len(loaded) == 1
+    assert loaded[0].command == "Get-Content {path} -Tail 40"
+    assert loaded[0].args == ()
+
+    # 4. Corrupt tools.json raises ToolError instead of clobbering
+    bad = tmp_path / "bad.json"
+    bad.write_text("{corrupt", encoding="utf-8")
+    with pytest.raises(ToolError, match="unreadable"):
+        save_user_tool(inline_spec, tools_path=bad)

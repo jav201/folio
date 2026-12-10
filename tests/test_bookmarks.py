@@ -10,6 +10,7 @@ import pytest
 from folio.bookmarks import (
     ARCHIVE_GROUP,
     DEFAULT_GROUP,
+    MAX_COMMAND_HISTORY,
     MAX_PINS_PER_GROUP,
     MAX_RECENTS,
     BookmarkStore,
@@ -197,4 +198,22 @@ def test_preferences_persist_and_survive_reload(tmp_path: Path):
         "sort_mode": "size_desc",
         "active_group": "Work",
     }
+
+
+def test_recent_commands_persist_deduplicate_and_cap(tmp_path: Path):
+    store_file = tmp_path / "bookmarks.json"
+    store = BookmarkStore(storage_path=store_file)
+    for i in range(MAX_COMMAND_HISTORY + 3):
+        store.record_command(f"> my-cmd-{i}")
+
+    assert len(store.recent_commands) == MAX_COMMAND_HISTORY
+    assert store.recent_commands[0] == f"my-cmd-{MAX_COMMAND_HISTORY + 2}"
+
+    # Re-running an older command moves it to MRU front without duplicating
+    store.record_command("my-cmd-5")
+    assert store.recent_commands[0] == "my-cmd-5"
+    assert len(store.recent_commands) == MAX_COMMAND_HISTORY
+
+    reloaded = BookmarkStore(storage_path=store_file)
+    assert reloaded.recent_commands == store.recent_commands
 

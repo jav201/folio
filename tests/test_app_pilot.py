@@ -520,4 +520,44 @@ async def test_pilot_send_to_tool_capture_output_and_adhoc_mode(tmp_path: Path):
         assert not isinstance(app.screen, CommandOutputModal)
 
 
+@pytest.mark.asyncio
+async def test_pilot_colon_adhoc_pwsh_history_and_alt_s_promote(tmp_path: Path):
+    proj_a, _ = _build_workspace(tmp_path)
+    bm_file = tmp_path / "bookmarks.json"
+    tools_file = tmp_path / "tools.json"
+
+    app = FolioApp(initial_path=proj_a, bookmarks_path=bm_file, tools_path=tools_file)
+    app.bookmarks.record_command("Get-Content {path} -Tail 20")
+
+    async with app.run_test(size=(120, 34), notifications=False) as pilot:
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        # Pressing `:` opens ToolLauncherModal pre-filled with `> ` and showing MRU command history
+        await pilot.press("colon")
+        await pilot.pause()
+        assert isinstance(app.screen, ToolLauncherModal)
+        inp = app.screen.query_one("#hub-query")
+        assert inp.value == "> "
+        assert any(s.command == "Get-Content {path} -Tail 20" for s in app.screen._visible_tools)
+
+        # Type a new ad-hoc command with inline {path} and promote it to tools.json via Alt+S
+        inp.value = "> my-s19-check {path}"
+        await pilot.pause()
+        await pilot.press("alt+s")
+        await pilot.pause()
+        assert tools_file.exists()
+        saved_json = json.loads(tools_file.read_text(encoding="utf-8"))
+        assert any(t["command"] == "my-s19-check {path}" for t in saved_json["tools"])
+
+        # Close and re-open via `s` -> promoted command now shows up in saved tools!
+        await pilot.press("escape")
+        await pilot.pause()
+        await pilot.press("s")
+        await pilot.pause()
+        assert isinstance(app.screen, ToolLauncherModal)
+        assert any(s.command == "my-s19-check {path}" for s in app.screen._all_tools)
+
+
 

@@ -69,9 +69,12 @@ ff() {
 }
 ```
 
-### Custom Tools & Windows PowerShell Aliases (`s` / `tools.json`)
+### Custom Tools & Ad-Hoc Windows PowerShell Commands (`s` / `:` / `tools.json`)
 
-Press **`s`** on any file, folder, or marked queue to run auto-detected tools (`VS Code`, `s19_app`, `agy`, `claude`, `PowerShell`), your own entries from `FOLIO_HOME/tools.json` (`Alt+E` creates and opens a starter file), or type **`> my-alias`** directly in the modal to run any PowerShell `$PROFILE` alias/function on the selected/marked paths (toggle `CAPTURE` vs `INTERACTIVE` via `Alt+M`).
+- Press **`:`** to open the **Ad-Hoc PowerShell Command Bar** (`> `) with your `$PROFILE` loaded, MRU command history (last 12 commands), inline `{path}` / `{dir}` / `{name}` / `{stem}` / `{marked}` single-quoted placeholders, `Alt+M` (`CAPTURE` vs `INTERACTIVE`), and **`Alt+S`** to promote any ad-hoc command straight into `tools.json`:
+  - Bare alias: `: my-s19-tool` → automatically appends single-quoted selected/marked path(s).
+  - Inline pipeline: `: Get-Content {path} -Tail 40` or `: my-script -Out {dir} {marked}`.
+- Press **`s`** on any file, folder, or marked queue to pick from auto-detected tools (`VS Code`, `s19_app`, `agy`, `claude`, `PowerShell`) and your saved `FOLIO_HOME/tools.json` entries (`Alt+E` creates and opens a starter file).
 
 Example `%LOCALAPPDATA%\folio\tools.json`:
 ```json
@@ -110,7 +113,7 @@ Example `%LOCALAPPDATA%\folio\tools.json`:
 | `[` / `]` · `1`–`9` · `p` · `Ctrl+G` · `Ctrl+O` · `a` | Switch group · Jump to group pin · Pin/Unpin · Assign group · Workspace Hub · Open folder |
 | `/` · `Ctrl+F` · `Esc` | Instant filename filter · Content search (`Enter` runs) · Clear / Back |
 | `Space` · `X` | Mark/unmark item in cross-folder queue · Clear queue |
-| `y` · `e` · `x` · `!` · `s` | Copy path(s) · Open file · Explorer/FM · Shell here · Send to Tool / PowerShell alias |
+| `y` · `e` · `x` · `!` · `s` · `:` | Copy path(s) · Open · Explorer/FM · Shell · Tools · Ad-hoc PowerShell cmd |
 | `c` · `m` · `z` · `D` · `R` · `N` | Copy · Move · Zip / Extract `.zip` · OS Trash · Rename · New folder |
 | `o` · `b` · `t` · `r` · `l` | Sort order · Bar style · Palette (`Corgi`/`Darkside`/`Ledger`) · Rescan · Event log |
 | `Ctrl+P` · `?` · `Q` · `q` | Command palette · Full keymap · Quit & `cd` here · Quit |

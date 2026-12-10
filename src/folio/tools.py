@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Sequence
@@ -16,6 +18,7 @@ TOOL_KINDS = ("argv", "pwsh_alias", "ps1")
 TOOL_MODES = ("detached", "capture", "interactive")
 TOOL_SCOPES = ("any", "file", "folder", "marked")
 MAX_CAPTURE_CHARS = 64 * 1024
+_PLACEHOLDER_TOKENS = ("{path}", "{dir}", "{name}", "{stem}", "{marked}", "{marked[")
 
 
 class ToolError(RuntimeError):
@@ -161,6 +164,37 @@ def matches_target(spec: ToolSpec, target: ToolTarget) -> bool:
     return True
 
 
+def _has_placeholders(text: str) -> bool:
+    return any(tok in text for tok in _PLACEHOLDER_TOKENS)
+
+
+def _expand_pwsh_command_inline(command: str, target: ToolTarget) -> str:
+    """Substitute `{path}`, `{dir}`, `{name}`, `{stem}`, `{marked}` inline using single-quoted PS literals."""
+    if "\0" in command:
+        raise ToolError("PowerShell command cannot contain a NUL character")
+    out = command
+    if "{marked}" in out:
+        items = target.effective_items
+        if not items:
+            raise ToolError("No files or folders selected or marked")
+        out = out.replace("{marked}", " ".join(ps_single_quote(p) for p in items))
+    if "{marked[" in out:
+        items = target.effective_items
+        for idx in range(len(items)):
+            out = out.replace(f"{{marked[{idx}]}}", ps_single_quote(items[idx]))
+        if "{marked[" in out:
+            raise ToolError("Not enough marked items for this command")
+    if "{path}" in out:
+        out = out.replace("{path}", ps_single_quote(target.path))
+    if "{dir}" in out:
+        out = out.replace("{dir}", ps_single_quote(target.directory))
+    if "{name}" in out:
+        out = out.replace("{name}", ps_single_quote(target.name))
+    if "{stem}" in out:
+        out = out.replace("{stem}", ps_single_quote(target.stem))
+    return out
+
+
 def build_tool_argv(
     spec: ToolSpec,
     target: ToolTarget,
@@ -196,13 +230,14 @@ def build_tool_argv(
         argv.extend(["-ExecutionPolicy", "Bypass", "-File", script_path, *expanded_args])
         return (argv, cwd)
 
-    # kind == "pwsh_alias": runs a PowerShell $PROFILE alias, function, or cmdlet safely
+    # kind == "pwsh_alias": runs a PowerShell $PROFILE alias, function, or pipeline safely
     raw_cmd = spec.command.strip()
     if not raw_cmd or "\0" in raw_cmd:
         raise ToolError(f"Tool '{spec.label}' has an empty PowerShell command")
-    expanded_args = _expand_tokens(spec.args, target)
+    cmd_part = _expand_pwsh_command_inline(raw_cmd, target) if _has_placeholders(raw_cmd) else raw_cmd
+    expanded_args = _expand_tokens(spec.args, target) if spec.args else []
     quoted_args = " ".join(ps_single_quote(a) for a in expanded_args)
-    ps_expr = f"{raw_cmd} {quoted_args}".strip()
+    ps_expr = f"{cmd_part} {quoted_args}".strip()
     if spec.mode == "interactive" and spec.pause_on_exit:
         ps_expr += "; Write-Host ''; Read-Host 'Press Enter to return to folio'"
     argv = [pwsh, "-NoLogo"]
@@ -213,10 +248,11 @@ def build_tool_argv(
 
 
 def build_adhoc_pwsh_spec(command_text: str, *, mode: str = "capture", use_marked: bool = False) -> ToolSpec:
-    """Create an on-the-fly ToolSpec for running any `$PROFILE` PowerShell alias/function."""
+    """Create an on-the-fly ToolSpec for running any `$PROFILE` PowerShell alias, function, or pipeline."""
     cleaned = command_text.strip()
     if not cleaned:
         raise ToolError("Enter a PowerShell alias or command")
+    inline = _has_placeholders(cleaned)
     return ToolSpec(
         id="__adhoc_pwsh__",
         label=f"PowerShell: {cleaned}",
@@ -224,10 +260,10 @@ def build_adhoc_pwsh_spec(command_text: str, *, mode: str = "capture", use_marke
         mode=mode if mode in {"capture", "interactive"} else "capture",
         scope="any",
         command=cleaned,
-        args=("{marked}",) if use_marked else ("{path}",),
+        args=() if inline else (("{marked}",) if use_marked else ("{path}",)),
         load_profile=True,
         pause_on_exit=(mode == "interactive"),
-        description="Ad-hoc PowerShell command with $PROFILE loaded",
+        description="Inline placeholders expanded" if inline else "Ad-hoc PowerShell command with $PROFILE loaded",
     )
 
 
@@ -400,6 +436,77 @@ def ensure_tools_file(tools_path: str | Path | None = None) -> Path:
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(STARTER_TOOLS_PAYLOAD, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return path
+
+
+def save_user_tool(spec: ToolSpec, tools_path: str | Path | None = None) -> Path:
+    """Atomically save or update a user ToolSpec inside `tools.json` (used by Alt+S promote)."""
+    path = Path(tools_path) if tools_path else default_tools_path()
+    if path.exists():
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ToolError(f"Cannot update unreadable tools.json ({exc})") from exc
+        if not isinstance(payload, dict) or not isinstance(payload.get("tools"), list):
+            raise ToolError("Cannot update tools.json: missing 'tools' list")
+    else:
+        payload = {"version": 1, "notes": STARTER_TOOLS_PAYLOAD["notes"], "tools": []}
+
+    raw_slug = re.sub(r"[^a-z0-9]+", "-", (spec.command or spec.label).casefold()).strip("-")[:32]
+    tool_id = f"saved-{raw_slug or 'cmd'}"
+    entry: dict[str, object] = {
+        "id": tool_id,
+        "label": spec.label,
+        "kind": spec.kind,
+        "mode": spec.mode,
+        "scope": spec.scope,
+        "command": spec.command,
+        "args": list(spec.args),
+        "load_profile": spec.load_profile,
+        "pause_on_exit": spec.pause_on_exit,
+        "description": spec.description or "Saved from ad-hoc PowerShell runner",
+    }
+    if spec.kind == "argv":
+        entry["argv"] = list(spec.argv)
+    if spec.extensions:
+        entry["extensions"] = list(spec.extensions)
+
+    tools_list: list[dict[str, object]] = payload["tools"]
+    replaced = False
+    for idx, existing in enumerate(tools_list):
+        if isinstance(existing, dict) and existing.get("id") == tool_id:
+            tools_list[idx] = entry
+            replaced = True
+            break
+    if not replaced:
+        tools_list.insert(0, entry)
+
+    tmp_path: str | None = None
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=str(path.parent),
+            prefix="tools-",
+            suffix=".tmp",
+            delete=False,
+        ) as fh:
+            tmp_path = fh.name
+            json.dump(payload, fh, indent=2, ensure_ascii=False)
+            fh.write("\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_path, path)
+        tmp_path = None
+    except OSError as exc:
+        raise ToolError(f"Could not save tools.json ({exc})") from exc
+    finally:
+        if tmp_path is not None:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
     return path
 
 
