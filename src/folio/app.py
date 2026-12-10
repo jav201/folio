@@ -35,6 +35,10 @@ from folio.explorer import (
     DEFAULT_MAX_DEPTH,
     DEFAULT_MAX_DIRS,
     DEFAULT_MAX_SECONDS,
+    EXPLORER_FILE_SORTS,
+    EXPLORER_FIND_SORTS,
+    EXPLORER_FOLDER_SORTS,
+    EXPLORER_SORT_LONG_LABELS,
     AnchorRoot,
     DirListing,
     FindEvent,
@@ -46,6 +50,7 @@ from folio.explorer import (
     list_directory_split,
     list_system_anchors,
     parent_directory,
+    sort_find_hits,
 )
 from folio.explorer_widgets import ExplorerFilesFinderPane, MillerCurrentPane, MillerParentPane
 from folio.fileops import (
@@ -181,6 +186,8 @@ class FolioCommands(Provider):
             ("Toggle Explorer Finder Fast / Deep cap (Alt+D)", f"Current budget: {'DEEP' if app.explorer_find_deep else 'FAST'}", app.action_explorer_toggle_deep),
             ("Toggle hidden & ignored dirs (Alt+H)", f"Hidden visible: {'ON' if app.explorer_show_hidden else 'OFF'}", app.action_explorer_toggle_hidden),
             ("Reveal Finder hit in Miller crawler (g)", "Jump Miller columns to highlighted Finder result", app.action_explorer_reveal_hit),
+            ("Sort Explorer folders (o on Folders)", f"Current folder sort: {EXPLORER_SORT_LONG_LABELS.get(app.explorer_folder_sort, 'NAME A-Z')}", app.explorer_cycle_folder_sort),
+            ("Sort Explorer files (o on Files / Shift+O)", f"Current file sort: {EXPLORER_SORT_LONG_LABELS.get(app.explorer_file_sort, 'NAME A-Z')}", app.explorer_cycle_file_sort),
             ("Open local folder (a)", "Scan a folder into the workbench", app.action_add_folder),
             ("Go up to parent folder (Backspace / u)", "Navigate up one directory level (..)", app.action_parent_folder),
             ("Workspace Hub — all groups & frecency (Ctrl+O)", "Fuzzy search, archive/restore, filter #group", app.action_quick_jump),
@@ -334,6 +341,7 @@ class FolioApp(App[None]):
         Binding("ctrl+g", "assign_group", "Group", show=False),
         Binding("r", "rescan", "Rescan", show=False),
         Binding("o", "cycle_sort", "Order", show=False),
+        Binding("O", "cycle_other_explorer_sort", "Sort other pane", show=False),
         Binding("b", "cycle_bars", "Bars", show=False),
         Binding("t", "cycle_palette", "Theme", show=False),
         Binding("l", "toggle_log", "Log", show=False),
@@ -378,6 +386,8 @@ class FolioApp(App[None]):
         saved_pal = self.bookmarks.get_pref("palette", "corgi")
         saved_bar = self.bookmarks.get_pref("bar_form", "block")
         saved_sort = self.bookmarks.get_pref("sort_mode", "name_asc")
+        saved_exp_fsort = self.bookmarks.get_pref("explorer_folder_sort", "name_asc")
+        saved_exp_filesort = self.bookmarks.get_pref("explorer_file_sort", "name_asc")
 
         self.palette_name = palette_name if palette_name is not None else (saved_pal if saved_pal in PALETTES else "corgi")
         self.bar_form = bar_form if bar_form is not None else (saved_bar if saved_bar in BAR_FORMS else "block")
@@ -437,6 +447,9 @@ class FolioApp(App[None]):
         self.explorer_find_skipped_mounts: int = 0
         self.explorer_find_last_seq: int = 0
         self.explorer_find_generation: int = 0
+        self.explorer_folder_sort: str = saved_exp_fsort if saved_exp_fsort in EXPLORER_FOLDER_SORTS else "name_asc"
+        self.explorer_file_sort: str = saved_exp_filesort if saved_exp_filesort in EXPLORER_FILE_SORTS else "name_asc"
+        self.explorer_find_sort: str = "rank"
         self._explorer_find_cancel: threading.Event | None = None
         self._pending_workbench_select_path: str = ""
 
@@ -751,26 +764,40 @@ class FolioApp(App[None]):
         else:
             self._explorer_load_dir(resolved, select_child="", refresh=False)
 
-    def _explorer_sync_right_listing(self) -> None:
+    def _explorer_pinned_keys(self) -> frozenset[str]:
+        return frozenset(norm_key(b.path) for b in self.bookmarks.pins)
+
+    def _explorer_sync_right_listing(self, *, preserve_file: str = "") -> None:
         sub = self._explorer_highlighted_folder()
         target = sub.path if sub is not None else self.explorer_dir
         if target:
             self.explorer_right_listing = list_directory_split(
                 target,
                 show_hidden=self.explorer_show_hidden,
-                sort_mode=self.sort_mode,
+                folder_sort=self.explorer_folder_sort,
+                file_sort=self.explorer_file_sort,
+                pinned_keys=self._explorer_pinned_keys(),
             )
         else:
             self.explorer_right_listing = DirListing(path="", folders=(), files=())
         self.explorer_right_cursor = 0
+        if preserve_file and self.explorer_right_listing.files:
+            want = norm_key(preserve_file)
+            for idx, fl in enumerate(self.explorer_right_listing.files):
+                if norm_key(fl.path) == want:
+                    self.explorer_right_cursor = idx
+                    break
 
     def _explorer_load_dir(self, path: str, *, select_child: str = "", refresh: bool = True) -> None:
         resolved = os.path.abspath(str(Path(path).expanduser()))
         self.explorer_dir = resolved
+        pkeys = self._explorer_pinned_keys()
         self.explorer_center_listing = list_directory_split(
             resolved,
             show_hidden=self.explorer_show_hidden,
-            sort_mode=self.sort_mode,
+            folder_sort=self.explorer_folder_sort,
+            file_sort=self.explorer_file_sort,
+            pinned_keys=pkeys,
         )
         pdir = parent_directory(resolved)
         self.explorer_parent_dir = pdir
@@ -778,7 +805,8 @@ class FolioApp(App[None]):
             self.explorer_parent_folders = list_directory_split(
                 pdir,
                 show_hidden=self.explorer_show_hidden,
-                sort_mode="name_asc",
+                folder_sort=self.explorer_folder_sort,
+                pinned_keys=pkeys,
             ).folders
         else:
             self.explorer_parent_folders = ()
@@ -795,6 +823,52 @@ class FolioApp(App[None]):
         self._explorer_sync_right_listing()
         if refresh:
             self.refresh_surfaces()
+
+    def explorer_cycle_folder_sort(self) -> None:
+        idx = EXPLORER_FOLDER_SORTS.index(self.explorer_folder_sort) if self.explorer_folder_sort in EXPLORER_FOLDER_SORTS else -1
+        self.explorer_folder_sort = EXPLORER_FOLDER_SORTS[(idx + 1) % len(EXPLORER_FOLDER_SORTS)]
+        self._save_pref("explorer_folder_sort", self.explorer_folder_sort)
+        if self.explorer_dir:
+            sub = self._explorer_highlighted_folder()
+            self._explorer_load_dir(self.explorer_dir, select_child=sub.path if sub else "")
+        else:
+            self.refresh_surfaces()
+        self.log_event(f"Folder sort: {EXPLORER_SORT_LONG_LABELS[self.explorer_folder_sort]}")
+
+    def explorer_cycle_file_sort(self) -> None:
+        idx = EXPLORER_FILE_SORTS.index(self.explorer_file_sort) if self.explorer_file_sort in EXPLORER_FILE_SORTS else -1
+        self.explorer_set_file_sort(EXPLORER_FILE_SORTS[(idx + 1) % len(EXPLORER_FILE_SORTS)])
+
+    def explorer_set_file_sort(self, mode: str) -> None:
+        if mode == "name_toggle":
+            target = "name_desc" if self.explorer_file_sort == "name_asc" else "name_asc"
+        elif mode in EXPLORER_FILE_SORTS:
+            target = mode
+        else:
+            return
+        self.explorer_file_sort = target
+        self._save_pref("explorer_file_sort", self.explorer_file_sort)
+        cur_fl = self._explorer_highlighted_file()
+        keep = cur_fl.path if cur_fl is not None else ""  # type: ignore[attr-defined]
+        self._explorer_sync_right_listing(preserve_file=keep)
+        self.refresh_surfaces()
+        self.log_event(f"File sort: {EXPLORER_SORT_LONG_LABELS[self.explorer_file_sort]}")
+
+    def explorer_cycle_find_sort(self) -> None:
+        idx = EXPLORER_FIND_SORTS.index(self.explorer_find_sort) if self.explorer_find_sort in EXPLORER_FIND_SORTS else -1
+        self.explorer_find_sort = EXPLORER_FIND_SORTS[(idx + 1) % len(EXPLORER_FIND_SORTS)]
+        cur_hit = self._explorer_highlighted_hit()
+        keep_path = cur_hit.path if cur_hit is not None else ""
+        if self.explorer_find_hits:
+            self.explorer_find_hits = sort_find_hits(self.explorer_find_hits, self.explorer_find_sort)
+            if keep_path:
+                want = norm_key(keep_path)
+                for idx_h, h in enumerate(self.explorer_find_hits):
+                    if norm_key(h.path) == want:
+                        self.explorer_right_cursor = idx_h
+                        break
+        self.refresh_surfaces()
+        self.log_event(f"Finder sort: {EXPLORER_SORT_LONG_LABELS[self.explorer_find_sort]}")
 
     def explorer_active_anchor_path(self) -> str:
         if not self.explorer_dir or not self.explorer_anchors:
@@ -1045,7 +1119,7 @@ class FolioApp(App[None]):
             return
         self.explorer_find_last_seq = ev.seq
         if isinstance(ev, FindUpdate):
-            self.explorer_find_hits = ev.hits
+            self.explorer_find_hits = sort_find_hits(ev.hits, self.explorer_find_sort) if self.explorer_find_sort != "rank" else ev.hits
             self.explorer_find_dirs = ev.dirs_scanned
             self.explorer_find_truncated = ev.truncated
             self.explorer_find_skipped_mounts = ev.skipped_mounts
@@ -1058,7 +1132,7 @@ class FolioApp(App[None]):
             if ev.cancelled:
                 self.refresh_surfaces()
                 return
-            self.explorer_find_hits = ev.hits
+            self.explorer_find_hits = sort_find_hits(ev.hits, self.explorer_find_sort) if self.explorer_find_sort != "rank" else ev.hits
             self.explorer_find_dirs = ev.dirs_scanned
             self.explorer_find_truncated = ev.truncated
             self.explorer_find_stop_reason = ev.stop_reason
@@ -1697,7 +1771,10 @@ class FolioApp(App[None]):
                 self.active_group = bm.group
                 self._save_pref("active_group", self.active_group)
                 self.log_event(f"Assigned {bm.label} -> group '{bm.group}'")
-                self.refresh_surfaces()
+                if self.view_mode == "explorer" and self.explorer_folder_sort == "pinned_first" and self.explorer_dir:
+                    self._explorer_load_dir(self.explorer_dir, select_child=target)
+                else:
+                    self.refresh_surfaces()
 
         self.push_screen(
             NamePromptModal(
@@ -1740,7 +1817,10 @@ class FolioApp(App[None]):
                 self.log_event(f"Pinned [{slot}] {bm.label} in '{bm.group}'")
         except (ValueError, Exception) as exc:
             self.log_event(str(exc), severity="error")
-        self.refresh_surfaces()
+        if self.view_mode == "explorer" and self.explorer_folder_sort == "pinned_first" and self.explorer_dir:
+            self._explorer_load_dir(self.explorer_dir, select_child=target)
+        else:
+            self.refresh_surfaces()
 
     def action_copy_path(self) -> None:
         paths = self.marked.sorted_paths()
@@ -2145,16 +2225,40 @@ class FolioApp(App[None]):
         self._start_scanner(self.root.path)
 
     def action_cycle_sort(self) -> None:
+        if self.view_mode == "explorer":
+            if self.explorer_finder_active:
+                self.explorer_cycle_find_sort()
+                return
+            try:
+                right_focused = self.query_one("#explorer-right", ExplorerFilesFinderPane).has_focus
+            except Exception:
+                right_focused = False
+            if right_focused:
+                self.explorer_cycle_file_sort()
+            else:
+                self.explorer_cycle_folder_sort()
+            return
         idx = SORT_MODES.index(self.sort_mode) if self.sort_mode in SORT_MODES else -1
         self.sort_mode = SORT_MODES[(idx + 1) % len(SORT_MODES)]
         self._save_pref("sort_mode", self.sort_mode)
-        if self.view_mode == "explorer" and self.explorer_dir:
-            sub = self._explorer_highlighted_folder()
-            self._explorer_load_dir(self.explorer_dir, select_child=sub.path if sub else "")
-        else:
-            self.query_one("#tree", FolioTree).rebuild(preserve=True)
-            self.refresh_surfaces()
+        self.query_one("#tree", FolioTree).rebuild(preserve=True)
+        self.refresh_surfaces()
         self.log_event(f"Order: {SORT_LABELS[self.sort_mode]}")
+
+    def action_cycle_other_explorer_sort(self) -> None:
+        if self.view_mode != "explorer":
+            return
+        if self.explorer_finder_active:
+            self.explorer_cycle_find_sort()
+            return
+        try:
+            right_focused = self.query_one("#explorer-right", ExplorerFilesFinderPane).has_focus
+        except Exception:
+            right_focused = False
+        if right_focused:
+            self.explorer_cycle_folder_sort()
+        else:
+            self.explorer_cycle_file_sort()
 
     def action_cycle_bars(self) -> None:
         idx = BAR_FORMS.index(self.bar_form)

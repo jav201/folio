@@ -64,6 +64,30 @@ _WIN_SYSTEM_HIDDEN_CF: frozenset[str] = frozenset({
 _FILE_ATTRIBUTE_HIDDEN = 0x2
 _FILE_ATTRIBUTE_SYSTEM = 0x4
 
+EXPLORER_FOLDER_SORTS: tuple[str, ...] = ("name_asc", "name_desc", "modified_desc", "pinned_first")
+EXPLORER_FILE_SORTS: tuple[str, ...] = ("name_asc", "name_desc", "modified_desc", "size_desc", "type_asc")
+EXPLORER_FIND_SORTS: tuple[str, ...] = ("rank", "name_asc", "size_desc")
+
+EXPLORER_SORT_LABELS: dict[str, str] = {
+    "name_asc": "A-Z",
+    "name_desc": "Z-A",
+    "modified_desc": "REC↓",
+    "pinned_first": "★PIN",
+    "size_desc": "SIZE↓",
+    "type_asc": "TYPE",
+    "rank": "RANK",
+}
+
+EXPLORER_SORT_LONG_LABELS: dict[str, str] = {
+    "name_asc": "NAME A-Z",
+    "name_desc": "NAME Z-A",
+    "modified_desc": "RECENT ↓",
+    "pinned_first": "PINNED ★ FIRST",
+    "size_desc": "SIZE ↓",
+    "type_asc": "TYPE A-Z",
+    "rank": "RELEVANCE",
+}
+
 
 @dataclass(frozen=True, slots=True)
 class AnchorRoot:
@@ -80,6 +104,7 @@ class FolderItem:
 
     name: str
     path: str
+    modified: float | None = None
     is_link: bool = False
     is_hidden: bool = False
 
@@ -232,15 +257,47 @@ def _is_hidden_entry(name: str, st: os.stat_result | None) -> bool:
     return False
 
 
+def _sort_folders(
+    folders: list[FolderItem],
+    sort_mode: str,
+    pinned_keys: frozenset[str] = frozenset(),
+) -> list[FolderItem]:
+    mode = sort_mode if sort_mode in EXPLORER_FOLDER_SORTS else "name_asc"
+    if mode == "name_desc":
+        return sorted(folders, key=lambda d: d.name.casefold(), reverse=True)
+    if mode == "modified_desc":
+        return sorted(folders, key=lambda d: (-(d.modified if d.modified is not None else -1.0), d.name.casefold()))
+    if mode == "pinned_first":
+        return sorted(folders, key=lambda d: (0 if norm_key(d.path) in pinned_keys else 1, d.name.casefold()))
+    return sorted(folders, key=lambda d: d.name.casefold())
+
+
 def _sort_files(files: list[FileItem], sort_mode: str) -> list[FileItem]:
-    mode = sort_mode if sort_mode in SORT_MODES else "name_asc"
+    mode = sort_mode if sort_mode in EXPLORER_FILE_SORTS else "name_asc"
     if mode == "name_desc":
         return sorted(files, key=lambda f: f.name.casefold(), reverse=True)
     if mode == "size_desc":
         return sorted(files, key=lambda f: (-(f.size if f.size is not None else -1), f.name.casefold()))
     if mode == "modified_desc":
         return sorted(files, key=lambda f: (-(f.modified if f.modified is not None else -1.0), f.name.casefold()))
+    if mode == "type_asc":
+        return sorted(files, key=lambda f: (f.ext.casefold(), f.name.casefold()))
     return sorted(files, key=lambda f: f.name.casefold())
+
+
+def sort_find_hits(hits: Sequence[FindHit], sort_mode: str = "rank") -> tuple[FindHit, ...]:
+    """Re-order Root Finder hits by relevance (`rank`), `name_asc`, or `size_desc`."""
+    mode = sort_mode if sort_mode in EXPLORER_FIND_SORTS else "rank"
+    if mode == "name_asc":
+        return tuple(sorted(hits, key=lambda h: (0 if h.is_dir else 1, h.name.casefold(), h.rel_path.casefold())))
+    if mode == "size_desc":
+        return tuple(
+            sorted(
+                hits,
+                key=lambda h: (1 if h.is_dir else 0, -(h.size if h.size is not None else -1), h.rel_path.casefold()),
+            )
+        )
+    return _rank_hits(list(hits))
 
 
 def list_directory_split(
@@ -248,6 +305,9 @@ def list_directory_split(
     *,
     show_hidden: bool = False,
     sort_mode: str = "name_asc",
+    folder_sort: str | None = None,
+    file_sort: str | None = None,
+    pinned_keys: frozenset[str] = frozenset(),
 ) -> DirListing:
     """Lazily read 1 directory level via os.scandir and split into folders vs files.
 
@@ -280,6 +340,7 @@ def list_directory_split(
                         FolderItem(
                             name=entry.name,
                             path=entry.path,
+                            modified=float(st.st_mtime) if st is not None else None,
                             is_link=False,
                             is_hidden=is_hidden,
                         )
@@ -300,11 +361,13 @@ def list_directory_split(
     except OSError as exc:
         return DirListing(path=target, folders=(), files=(), error=str(exc))
 
-    folders.sort(key=lambda d: d.name.casefold(), reverse=(sort_mode == "name_desc"))
-    sorted_files = _sort_files(files, sort_mode)
+    eff_folder_sort = folder_sort if folder_sort is not None else (sort_mode if sort_mode in EXPLORER_FOLDER_SORTS else "name_asc")
+    eff_file_sort = file_sort if file_sort is not None else sort_mode
+    sorted_folders = _sort_folders(folders, eff_folder_sort, pinned_keys)
+    sorted_files = _sort_files(files, eff_file_sort)
     return DirListing(
         path=target,
-        folders=tuple(folders),
+        folders=tuple(sorted_folders),
         files=tuple(sorted_files),
         error="",
     )

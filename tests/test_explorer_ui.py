@@ -283,3 +283,70 @@ async def test_pilot_explorer_alt_d_deep_mode_and_stop_reason_display(tmp_path: 
         await _wait_for_find(app, pilot)
         await pilot.pause()
         assert app.explorer_find_deep is False
+
+
+@pytest.mark.asyncio
+async def test_pilot_explorer_independent_folder_file_finder_sort_and_persistence(tmp_path: Path):
+    projects = _build_explorer_fixture(tmp_path)
+    bm_file = tmp_path / "bookmarks.json"
+    # Pin Releases_2026 (alphabetically last) to prove ★PIN floats it to index 0
+    app = FolioApp(initial_path=projects, bookmarks_path=bm_file, explore=True)
+    app.bookmarks.pin(str(projects / "Releases_2026"), group="Work")
+
+    async with app.run_test(size=(120, 34), notifications=False) as pilot:
+        await pilot.pause()
+        # Explorer legend surfaces `o Sort`
+        legend_txt = " ".join(app.query_one("#key-legend", KeyLegendBar).render().plain.split())
+        assert "o Sort" in legend_txt
+
+        # Focused on Center Folders: `o` cycles A-Z -> Z-A -> REC↓ -> ★PIN without touching File sort!
+        assert app.explorer_folder_sort == "name_asc"
+        assert app.explorer_file_sort == "name_asc"
+        await pilot.press("o")  # name_desc
+        await pilot.press("o")  # modified_desc
+        await pilot.press("o")  # pinned_first
+        await pilot.pause()
+        assert app.explorer_folder_sort == "pinned_first"
+        assert app.explorer_file_sort == "name_asc"
+        assert app.explorer_center_listing.folders[0].name == "Releases_2026"
+        center_txt = app.query_one("#explorer-center", MillerCurrentPane).render().plain
+        assert "o ★PIN" in center_txt
+
+        # Shift+O (`O`) from Folders pane cycles File sort directly without leaving Folders!
+        await pilot.press("O")  # file: name_desc
+        await pilot.press("O")  # file: modified_desc
+        await pilot.press("O")  # file: size_desc
+        await pilot.pause()
+        assert app.explorer_file_sort == "size_desc"
+        assert app.explorer_folder_sort == "pinned_first"
+        right_txt = app.query_one("#explorer-right", ExplorerFilesFinderPane).render().plain
+        assert "o SIZE↓" in right_txt and "SIZE ▼" in right_txt
+
+        # Drill into EV_MOTOR_2026 (calibration has ecu_v4.s19 = 4096 B, torque_map.a2l = 2048 B)
+        # In size_desc, ecu_v4.s19 is first; pressing `O` once more switches Files to type_asc -> torque_map.a2l (A2L) first!
+        app._explorer_load_dir(str(projects / "EV_MOTOR_2026"))
+        await pilot.pause()
+        assert app.explorer_right_listing.files[0].name == "ecu_v4.s19"
+        await pilot.press("O")  # file: type_asc
+        await pilot.pause()
+        assert app.explorer_file_sort == "type_asc"
+        assert app.explorer_right_listing.files[0].name == "torque_map.a2l"
+
+        # Finder sort: `/` search `torque`, then press `o` -> cycles rank -> name_asc -> size_desc
+        await pilot.press("slash")
+        await pilot.pause()
+        await pilot.press(*list("torque"), "enter")
+        await _wait_for_find(app, pilot)
+        await pilot.pause()
+        assert app.explorer_find_sort == "rank"
+        await pilot.press("o")  # name_asc
+        await pilot.press("o")  # size_desc
+        await pilot.pause()
+        assert app.explorer_find_sort == "size_desc"
+        assert app.explorer_find_hits[0].name == "torque_map.a2l"  # largest file (2048 B) first
+        assert "o SIZE↓" in app.query_one("#explorer-right", ExplorerFilesFinderPane).render().plain
+
+    # Verify both independent Explorer sort prefs persisted cleanly across restarts!
+    reloaded = FolioApp(initial_path=projects, bookmarks_path=bm_file, explore=True)
+    assert reloaded.explorer_folder_sort == "pinned_first"
+    assert reloaded.explorer_file_sort == "type_asc"

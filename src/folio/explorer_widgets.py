@@ -9,7 +9,7 @@ from textual import events
 from textual.binding import Binding
 from textual.widgets import Static
 
-from folio.explorer import FileItem, FindHit, FolderItem
+from folio.explorer import EXPLORER_SORT_LABELS, FileItem, FindHit, FolderItem
 from folio.models import clip, fmt_bytes, fmt_time, norm_key
 from folio.widgets import tail_clip
 
@@ -213,6 +213,7 @@ class MillerCurrentPane(Static):
     def __init__(self, **kwargs) -> None:
         super().__init__(**kwargs)
         self._chip_spans: list[tuple[int, int, str]] = []  # (x0, x1, anchor_path)
+        self._sort_span: tuple[int, int] | None = None  # (x0, x1) on line 1
         self._row_indices: list[tuple[int, int]] = []  # (visual_y, folder_idx)
 
     def _move(self, delta: int) -> None:
@@ -253,6 +254,12 @@ class MillerCurrentPane(Static):
                 if x0 <= event.x < x1:
                     app.explorer_jump_to_dir(path)
                     return
+            return
+        if event.y == 1 and self._sort_span is not None:
+            sx0, sx1 = self._sort_span
+            if sx0 <= event.x < sx1:
+                app.explorer_cycle_folder_sort()
+                return
             return
         for line_y, idx in self._row_indices:
             if line_y == event.y:
@@ -299,14 +306,26 @@ class MillerCurrentPane(Static):
             out.append("d cycle", style=str(pal["dim"]))
         out.append("\n")
 
-        # Line 1: Current folder heading (+ narrow-mode files cue)
+        # Line 1: Current folder heading + visible clickable sort pill (+ narrow-mode files cue)
         dir_name = Path(app.explorer_dir).name or app.explorer_dir
         folders = app.explorer_center_listing.folders
-        narrow_cue = f"  [Tab -> {len(app.explorer_right_listing.files)} files]" if app.size.width < 96 else f" ({len(folders)})"
+        sort_lbl = EXPLORER_SORT_LABELS.get(app.explorer_folder_sort, "A-Z")
+        sort_pill_txt = f"o {sort_lbl}"
+        narrow_cue = f" [Tab->{len(app.explorer_right_listing.files)}f]" if app.size.width < 96 else f" ({len(folders)})"
         out.append("FOLDERS IN: ", style=f"bold {pal['dim']}")
-        name_budget = max(8, w - 12 - len(narrow_cue))
-        out.append(clip(dir_name, name_budget).rstrip(), style=f"bold {pal['source']}")
+        name_budget = max(6, w - 12 - len(narrow_cue) - len(sort_pill_txt) - 2)
+        name_clipped = clip(dir_name, name_budget).rstrip()
+        out.append(name_clipped, style=f"bold {pal['source']}")
         out.append(narrow_cue, style=str(pal["dim"]))
+        used_l1 = 12 + len(name_clipped) + len(narrow_cue)
+        self._sort_span = None
+        if w - used_l1 >= len(sort_pill_txt) + 1:
+            pad_l1 = w - used_l1 - len(sort_pill_txt)
+            out.append(" " * pad_l1)
+            sx0 = used_l1 + pad_l1
+            out.append("o ", style=f"bold {pal['accent']}")
+            out.append(sort_lbl, style=str(pal["source"]))
+            self._sort_span = (sx0, sx0 + len(sort_pill_txt))
         out.append("\n")
 
         # Line 2: Full-width rule
@@ -395,6 +414,8 @@ class ExplorerFilesFinderPane(Static):
     def __init__(self, **kwargs) -> None:
         super().__init__(**kwargs)
         self._row_indices: list[tuple[int, int]] = []  # (visual_y, row_idx)
+        self._sort_span: tuple[int, int] | None = None  # (x0, x1) on line 0
+        self._col_spans: list[tuple[int, int, str]] = []  # (x0, x1, target_sort_mode) on line 1
 
     def _move(self, delta: int) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
@@ -439,6 +460,19 @@ class ExplorerFilesFinderPane(Static):
 
     def on_click(self, event: events.Click) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
+        if event.y == 0 and self._sort_span is not None:
+            sx0, sx1 = self._sort_span
+            if sx0 <= event.x < sx1:
+                if app.explorer_finder_active:
+                    app.explorer_cycle_find_sort()
+                else:
+                    app.explorer_cycle_file_sort()
+                return
+        if event.y == 1 and not app.explorer_finder_active:
+            for x0, x1, col_mode in self._col_spans:
+                if x0 <= event.x < x1:
+                    app.explorer_set_file_sort(col_mode)
+                    return
         for line_y, idx in self._row_indices:
             if line_y == event.y:
                 app.explorer_set_right_cursor(idx)
@@ -456,10 +490,14 @@ class ExplorerFilesFinderPane(Static):
         pal = app.pal
         out = Text(no_wrap=True, overflow="crop")
         self._row_indices = []
+        self._sort_span = None
+        self._col_spans = []
 
-        root_lbl = tail_clip(app.explorer_find_root or app.explorer_dir, max(12, w - 42))
+        root_lbl = tail_clip(app.explorer_find_root or app.explorer_dir, max(12, w - 48))
         hits: tuple[FindHit, ...] = app.explorer_find_hits
         mode_tag = " [DEEP]" if app.explorer_find_deep else ""
+        sort_lbl = EXPLORER_SORT_LABELS.get(app.explorer_find_sort, "RANK")
+        sort_pill = f"o {sort_lbl}"
         if app.explorer_find_running:
             status_tail = " · searching…"
         else:
@@ -478,16 +516,33 @@ class ExplorerFilesFinderPane(Static):
             if app.explorer_find_stop_reason in {"dir_cap", "time_cap", "depth_cap"} and not app.explorer_find_deep:
                 parts.append("Alt+D deep")
             status_tail = f" · {' · '.join(parts)}" if parts else ""
+        hdr_color = pal["warn"] if (app.explorer_find_running or app.explorer_find_stop_reason) else pal["source"]
         if w >= 54:
-            out.append(f"FIND RESULTS{mode_tag} ", style=f"bold {pal['accent']}")
-            meta = f"under {root_lbl} · {len(hits)} hits · {app.explorer_find_dirs} dirs{status_tail}"
-            hdr_color = pal["warn"] if (app.explorer_find_running or app.explorer_find_stop_reason) else pal["source"]
-            out.append(clip(meta, max(10, w - 13 - len(mode_tag))).rstrip() + "\n", style=str(hdr_color))
+            prefix_txt = f"FIND RESULTS{mode_tag} "
+            out.append(prefix_txt, style=f"bold {pal['accent']}")
+            meta = clip(
+                f"under {root_lbl} · {len(hits)} hits · {app.explorer_find_dirs} dirs{status_tail}",
+                max(10, w - len(prefix_txt) - len(sort_pill) - 2),
+            ).rstrip()
+            out.append(meta, style=str(hdr_color))
+            used_l0 = len(prefix_txt) + len(meta)
         else:
-            out.append("FIND ", style=f"bold {pal['accent']}")
-            meta = f"{len(hits)} hits ({app.explorer_find_dirs} dirs){status_tail}"
-            hdr_color = pal["warn"] if (app.explorer_find_running or app.explorer_find_stop_reason) else pal["source"]
-            out.append(clip(meta, max(10, w - 5)).rstrip() + "\n", style=str(hdr_color))
+            prefix_txt = "FIND "
+            out.append(prefix_txt, style=f"bold {pal['accent']}")
+            meta = clip(
+                f"{len(hits)} hits ({app.explorer_find_dirs} dirs){status_tail}",
+                max(10, w - len(prefix_txt) - len(sort_pill) - 2),
+            ).rstrip()
+            out.append(meta, style=str(hdr_color))
+            used_l0 = len(prefix_txt) + len(meta)
+        if w - used_l0 >= len(sort_pill) + 1:
+            pad_l0 = w - used_l0 - len(sort_pill)
+            out.append(" " * pad_l0)
+            sx0 = used_l0 + pad_l0
+            out.append("o ", style=f"bold {pal['accent']}")
+            out.append(sort_lbl, style=str(pal["source"]))
+            self._sort_span = (sx0, sx0 + len(sort_pill))
+        out.append("\n")
 
         out.append("─" * w + "\n", style=str(pal["track"]))
 
@@ -560,19 +615,35 @@ class ExplorerFilesFinderPane(Static):
         pal = app.pal
         out = Text(no_wrap=True, overflow="crop")
         self._row_indices = []
+        self._sort_span = None
+        self._col_spans = []
         focused = self.has_focus
 
         target_path = app.explorer_right_listing.path or app.explorer_dir
         target_name = Path(target_path).name or target_path
         files: tuple[FileItem, ...] = app.explorer_right_listing.files
         grp = _pinned_group_for(app, target_path)
+        fsort = app.explorer_file_sort
+        sort_lbl = EXPLORER_SORT_LABELS.get(fsort, "A-Z")
+        sort_pill = f"o {sort_lbl}"
 
         out.append("FILES IN: ", style=f"bold {pal['dim']}")
-        name_budget = max(8, w - 24 - (len(grp) + 4 if grp else 0))
-        out.append(clip(target_name, name_budget).rstrip(), style=f"bold {pal['ink']}")
-        out.append(f"  ({len(files)} files)", style=str(pal["source"]))
-        if grp:
-            out.append(f"  ★ {clip(grp, 10).rstrip()}", style=f"bold {pal['accent']}" if grp == app.active_group else str(pal["source"]))
+        cnt_txt = f" ({len(files)})"
+        grp_txt = f" ★ {clip(grp, 9).rstrip()}" if grp else ""
+        name_budget = max(8, w - 10 - len(cnt_txt) - len(grp_txt) - len(sort_pill) - 2)
+        name_clip = clip(target_name, name_budget).rstrip()
+        out.append(name_clip, style=f"bold {pal['ink']}")
+        out.append(cnt_txt, style=str(pal["source"]))
+        if grp_txt:
+            out.append(grp_txt, style=f"bold {pal['accent']}" if grp == app.active_group else str(pal["source"]))
+        used_l0 = 10 + len(name_clip) + len(cnt_txt) + len(grp_txt)
+        if w - used_l0 >= len(sort_pill) + 1:
+            pad_l0 = w - used_l0 - len(sort_pill)
+            out.append(" " * pad_l0)
+            sx0 = used_l0 + pad_l0
+            out.append("o ", style=f"bold {pal['accent']}")
+            out.append(sort_lbl, style=str(pal["source"]))
+            self._sort_span = (sx0, sx0 + len(sort_pill))
         out.append("\n")
 
         show_mtime = w >= 56
@@ -582,13 +653,33 @@ class ExplorerFilesFinderPane(Static):
         type_w = 6 if show_type else 0
         name_w = max(10, w - size_w - mtime_w - type_w - 6)
 
-        hdr = f"  {'NAME':<{name_w}}"
+        # Clickable column headers with active sort arrow highlighted in accent
+        out.append("  ", style=str(pal["dim"]))
+        cx = 2
+        name_hdr = "NAME ▲" if fsort == "name_asc" else ("NAME ▼" if fsort == "name_desc" else "NAME")
+        out.append(f"{name_hdr:<{name_w}}", style=f"bold {pal['accent']}" if fsort in {"name_asc", "name_desc"} else f"bold {pal['dim']}")
+        self._col_spans.append((cx, cx + name_w, "name_toggle"))
+        cx += name_w
         if show_type:
-            hdr += f" {'TYPE':<{type_w}}"
-        hdr += f" {'SIZE':>{size_w}}"
+            type_hdr = "TYPE ▲" if fsort == "type_asc" else "TYPE"
+            out.append(" ")
+            cx += 1
+            out.append(f"{type_hdr:<{type_w}}", style=f"bold {pal['accent']}" if fsort == "type_asc" else f"bold {pal['dim']}")
+            self._col_spans.append((cx, cx + type_w, "type_asc"))
+            cx += type_w
+        size_hdr = "SIZE ▼" if fsort == "size_desc" else "SIZE"
+        out.append(" ")
+        cx += 1
+        out.append(f"{size_hdr:>{size_w}}", style=f"bold {pal['accent']}" if fsort == "size_desc" else f"bold {pal['dim']}")
+        self._col_spans.append((cx, cx + size_w, "size_desc"))
+        cx += size_w
         if show_mtime:
-            hdr += f" {'MODIFIED':>{mtime_w}}"
-        out.append(clip(hdr, w).rstrip() + "\n", style=f"bold {pal['dim']}")
+            mtime_hdr = "MODIFIED ▼" if fsort == "modified_desc" else "MODIFIED"
+            out.append(" ")
+            cx += 1
+            out.append(f"{mtime_hdr:>{mtime_w}}", style=f"bold {pal['accent']}" if fsort == "modified_desc" else f"bold {pal['dim']}")
+            self._col_spans.append((cx, cx + mtime_w, "modified_desc"))
+        out.append("\n")
         out.append("─" * w + "\n", style=str(pal["track"]))
 
         if app.explorer_right_listing.error:

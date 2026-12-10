@@ -7,12 +7,15 @@ from pathlib import Path
 
 from folio.explorer import (
     FindFinished,
+    FindHit,
     FindUpdate,
     find_under_root,
     list_directory_split,
     list_system_anchors,
     parent_directory,
+    sort_find_hits,
 )
+from folio.models import norm_key
 
 
 def _make_sample_tree(root: Path) -> None:
@@ -338,3 +341,40 @@ def test_find_under_root_time_throttled_emits_flush_first_hit_and_cap_update_rat
     assert 1 <= len(updates) <= 4
     seqs = [ev.seq for ev in events]
     assert seqs == sorted(seqs) and len(set(seqs)) == len(seqs)
+
+
+def test_list_directory_split_independent_folder_and_file_sorts_and_find_hit_sorting(tmp_path: Path):
+    d_old = tmp_path / "alpha_old"
+    d_mid = tmp_path / "middle_pin"
+    d_new = tmp_path / "zeta_new"
+    for d in (d_old, d_mid, d_new):
+        d.mkdir()
+    os.utime(d_old, (1_700_000_100, 1_700_000_100))
+    os.utime(d_mid, (1_700_000_200, 1_700_000_200))
+    os.utime(d_new, (1_700_000_500, 1_700_000_500))
+
+    (tmp_path / "z_small.a2l").write_bytes(b"A" * 10)
+    (tmp_path / "a_big.s19").write_bytes(b"S" * 500)
+    (tmp_path / "m_mid.csv").write_bytes(b"C" * 100)
+
+    # Folder RECENT ↓ + File TYPE A-Z simultaneously
+    res_rec = list_directory_split(tmp_path, folder_sort="modified_desc", file_sort="type_asc")
+    assert [f.name for f in res_rec.folders] == ["zeta_new", "middle_pin", "alpha_old"]
+    assert res_rec.folders[0].modified is not None and res_rec.folders[0].modified > (res_rec.folders[2].modified or 0)
+    assert [f.name for f in res_rec.files] == ["z_small.a2l", "m_mid.csv", "a_big.s19"]
+
+    # Folder PINNED ★ FIRST + File SIZE ↓ simultaneously
+    pinned = frozenset({norm_key(str(d_mid))})
+    res_pin = list_directory_split(tmp_path, folder_sort="pinned_first", file_sort="size_desc", pinned_keys=pinned)
+    assert [f.name for f in res_pin.folders] == ["middle_pin", "alpha_old", "zeta_new"]
+    assert [f.name for f in res_pin.files] == ["a_big.s19", "m_mid.csv", "z_small.a2l"]
+
+    # Finder hit sorting: rank vs name_asc vs size_desc
+    hits = (
+        FindHit(path="/p/z.s19", rel_path="sub/z.s19", name="z.s19", is_dir=False, size=5000, folder_path="/p", match_rank=1),
+        FindHit(path="/p/a.csv", rel_path="a.csv", name="a.csv", is_dir=False, size=100, folder_path="/p", match_rank=0),
+        FindHit(path="/p/bench", rel_path="bench", name="bench", is_dir=True, size=None, folder_path="/p/bench", match_rank=0),
+    )
+    assert [h.name for h in sort_find_hits(hits, "rank")] == ["bench", "a.csv", "z.s19"]
+    assert [h.name for h in sort_find_hits(hits, "name_asc")] == ["bench", "a.csv", "z.s19"]
+    assert [h.name for h in sort_find_hits(hits, "size_desc")] == ["z.s19", "a.csv", "bench"]
