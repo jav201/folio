@@ -441,7 +441,10 @@ async def test_pilot_zip_create_preview_extract_and_safe_trash(monkeypatch, tmp_
         await app.workers.wait_for_complete()
         await pilot.pause()
         assert not (proj_a / "bundle.zip").exists()
-        assert (xdg_data / "Trash" / "files" / "bundle.zip").exists()
+        if sys.platform == "win32":
+            assert any("TRASH" in msg and "1 moved" in msg for _, _, msg in app.event_log.entries)
+        else:
+            assert (xdg_data / "Trash" / "files" / "bundle.zip").exists()
 
 
 @pytest.mark.asyncio

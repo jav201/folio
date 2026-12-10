@@ -507,6 +507,7 @@ class FolioApp(App[None]):
         if self.view_mode == "explorer":
             seed = self._resolve_startup_folder() or os.getcwd()
             self._seed_explorer_from_path(seed, prefer_parent=False)
+            self.refresh_surfaces()
         elif not self._start_empty:
             target = self._resolve_startup_folder()
             if target is not None:

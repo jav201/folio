@@ -250,6 +250,26 @@ def test_find_under_root_stays_on_filesystem_and_reports_skipped_mounts(tmp_path
     assert miss.skipped_mounts == 1
 
 
+def test_find_under_root_ignores_zero_st_dev_from_windows_direntry_stat(tmp_path: Path):
+    """On Windows, os.stat(root).st_dev is non-zero while DirEntry.stat().st_dev is 0."""
+    (tmp_path / "EV_MOTOR" / "calibration").mkdir(parents=True)
+    (tmp_path / "EV_MOTOR" / "calibration" / "torque_map.a2l").write_bytes(b"A" * 64)
+    root_str = str(tmp_path)
+
+    def _win_like_dev(p: str) -> int:
+        return 2847192341 if p == root_str else 0
+
+    res = find_under_root(
+        tmp_path,
+        "torque",
+        generation=18,
+        stay_on_filesystem=True,
+        dev_for_path=_win_like_dev,
+    )
+    assert [h.rel_path for h in res.hits] == ["EV_MOTOR/calibration/torque_map.a2l"]
+    assert res.skipped_mounts == 0
+
+
 def test_find_under_root_enforces_depth_dir_and_time_caps_with_honest_stop_reason(tmp_path: Path):
     # Deep 5-level chain: l1/l2/l3/l4/deep_target.txt
     deep = tmp_path / "l1" / "l2" / "l3" / "l4"

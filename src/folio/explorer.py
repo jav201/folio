@@ -553,7 +553,7 @@ def find_under_root(
                     real_dir = False
                     if is_dir:
                         try:
-                            is_link = entry.is_symlink()
+                            is_link = entry.is_symlink() or (entry.is_junction() if hasattr(entry, "is_junction") else False)
                         except OSError:
                             skipped_errors += 1
                             continue
@@ -564,9 +564,11 @@ def find_under_root(
                             # Decide whether to descend into this subdirectory (BFS).
                             if is_posix and entry.path in _POSIX_VIRTUAL_ROOTS:
                                 skipped_mounts += 1
-                            elif stay_on_filesystem and root_dev is not None:
+                            elif stay_on_filesystem and root_dev:
                                 child_dev = _get_dev(entry.path, entry)
-                                if child_dev is not None and child_dev != root_dev:
+                                # On Windows, DirEntry.stat().st_dev is 0 (not populated by WIN32_FIND_DATA);
+                                # only treat non-zero differing device IDs as cross-filesystem mounts.
+                                if child_dev and child_dev != root_dev:
                                     skipped_mounts += 1
                                 elif max_depth <= 0 or (depth + 1) < max_depth:
                                     c_rel = f"{cur_rel}/{name}" if cur_rel else name
