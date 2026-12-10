@@ -6,7 +6,7 @@ import shutil
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Sequence
+from typing import Callable, Sequence
 
 from folio.models import norm_key
 
@@ -20,6 +20,10 @@ POLICY_LABELS: dict[str, str] = {
 
 class FileOpError(RuntimeError):
     """Raised when a single-item file operation (rename/mkdir) is rejected or fails."""
+
+
+class _TransferCancelled(Exception):
+    """Internal cooperative cancellation sentinel for multi-file directory copies."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -229,6 +233,7 @@ def execute_transfer(
     plan: OperationPlan,
     *,
     cancel_event: threading.Event | None = None,
+    on_progress: Callable[[int, int, str], None] | None = None,
 ) -> OperationOutcome:
     """Execute a pre-flight `OperationPlan`, reporting partial outcomes and failures explicitly."""
     if not plan.can_commit:
@@ -239,11 +244,19 @@ def execute_transfer(
     skipped: list[str] = []
     failed: list[tuple[str, str]] = []
     cancelled = False
+    total = len(plan.items)
 
-    for item in plan.items:
+    def _copy_file_checked(src_f: str, dst_f: str) -> str:
+        if cancel_event is not None and cancel_event.is_set():
+            raise _TransferCancelled()
+        return shutil.copy2(src_f, dst_f)
+
+    for idx, item in enumerate(plan.items, start=1):
         if cancel_event is not None and cancel_event.is_set():
             cancelled = True
             break
+        if on_progress is not None:
+            on_progress(idx, total, item.name)
 
         src = Path(item.source)
         dest = Path(item.resolved_destination)
@@ -271,9 +284,9 @@ def execute_transfer(
                 elif src.is_dir():
                     if plan.policy == "overwrite" and dest.exists():
                         shutil.rmtree(dest)
-                    shutil.copytree(src, dest, symlinks=True)
+                    shutil.copytree(src, dest, symlinks=True, copy_function=_copy_file_checked)
                 else:
-                    shutil.copy2(src, dest)
+                    _copy_file_checked(str(src), str(dest))
             else:
                 if plan.policy == "overwrite" and (dest.exists() or dest.is_symlink()):
                     if dest.is_dir() and not dest.is_symlink():
@@ -281,6 +294,9 @@ def execute_transfer(
                     else:
                         dest.unlink()
                 shutil.move(str(src), str(dest))
+        except _TransferCancelled:
+            cancelled = True
+            break
         except (OSError, shutil.Error) as exc:
             failed.append((item.source, str(exc)))
         else:

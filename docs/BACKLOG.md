@@ -12,6 +12,7 @@ Canonical backlog for `folio` (`jav201/folio`). Kept lean, ordered by value, and
 - [x] **Inc 4:** Pre-flight safe file operations: Copy (`c`), Move (`m`), Rename (`R`), New Folder (`N`) with destination picker, `KEEP BOTH` collision policy, self-copy guard, and partial-failure reporting (`c62a2d5`).
 - [x] **Inc 5:** Optional background `Ctrl+F` content search (text/source/S19/HEX, binary ASCII/UTF-16LE strings, stdlib OOXML `.docx`/`.xlsx`/`.pptx`) + match excerpts + updated `README.md`. *(Legacy root `prototype.py` files retained until operator approves deletion.)*
 - [x] **Inc 6:** Round 2 **Option 1** implementation (`BL-01` + `BL-02` + `BL-03`): schema v2 backward-compatible `BookmarkStore` with named groups (`[`/`]`, `Ctrl+G`), 9 pins per group, offline `!` badges, `Archive` group, frecency-ranked `Ctrl+O` `FuzzyWorkspaceHubModal` (`#group` filter + `Alt+A` archive/restore), and remembered recent Copy/Move destinations (`Alt+1..3`).
+- [x] **Inc 7:** Shell `cd` handoff (`Q` / `--cd-file` + PowerShell & bash/zsh `ff` wrappers), persisted UI preferences (`palette`, `bar_form`, `sort_mode`, `active_group`), and non-blocking Copy/Move background worker with live progress & cooperative `Esc` cancel (`BL-03b`).
 
 ---
 
@@ -26,8 +27,12 @@ Canonical backlog for `folio` (`jav201/folio`). Kept lean, ordered by value, and
 ### BL-02b · Usage-Informed File Surfacing (Opt-In)
 - Optionally wire `usage.py` (opt-in local viewer-open history) if per-file open sparklines are ever needed alongside folder frecency.
 
-### BL-03b · Async Progress for Multi-GB Transfers
-- Move `execute_transfer` to a background worker thread with live progress bar + `Esc` cancellation when copying multi-GB trees.
+### BL-03b · Async Progress for Multi-GB Transfers *(Shipped in Inc 7)*
+- Copy/Move runs on a background worker thread with live progress status + cooperative `Esc` cancel (including mid-directory copy).
+
+### BL-05 · Workbench Actions (`Inc 8` Planned)
+- Configurable **"Send To / Run Tool"** launcher (`s`, backed by `FOLIO_HOME/tools.json`) for user scripts, shell aliases/functions, editors, and CLI tools over selected files, folders, or marked queues (detached, captured-output, or `app.suspend()` interactive modes).
+- **Zip Marked / Selected (`z`)** (create `.zip` deliverables with `KEEP BOTH` + recent destinations, plus archive inspect/extract) and **Safe OS Trash (`D`)** (Win32 Recycle Bin / Linux Trash behind confirmation).
 
 ### BL-04 · Engineering & Platform Carry-Overs
 - **Real Windows host smoke test:** Verify Win32 `CF_UNICODETEXT` clipboard, `explorer.exe /select`, `wt.exe -d`, and Windows Terminal glyph rendering on a real Windows box.

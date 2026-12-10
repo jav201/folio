@@ -109,6 +109,7 @@ class BookmarkStore:
         self._pins: list[Bookmark] = []
         self._recents: list[RecentRoot] = []
         self._destinations: list[RecentDestination] = []
+        self._preferences: dict[str, str] = {}
         self._last_root: str = ""
         self._storage_error: str = ""
         self._loaded = False
@@ -140,6 +141,26 @@ class BookmarkStore:
     def last_root(self) -> str:
         self.load()
         return self._last_root
+
+    @property
+    def preferences(self) -> dict[str, str]:
+        self.load()
+        return dict(self._preferences)
+
+    def get_pref(self, key: str, default: str = "") -> str:
+        self.load()
+        return self._preferences.get(key, default)
+
+    def set_pref(self, key: str, value: str) -> None:
+        self.load()
+        cleaned_key = key.strip()
+        cleaned_val = value.strip()
+        if not cleaned_key:
+            return
+        if self._preferences.get(cleaned_key) == cleaned_val:
+            return
+        self._preferences[cleaned_key] = cleaned_val
+        self._save()
 
     def load(self) -> None:
         if self._loaded:
@@ -193,10 +214,18 @@ class BookmarkStore:
                 last_used = item.get("last_used") if isinstance(item.get("last_used"), str) else ""
                 dests.append(RecentDestination(label=label, path=item["path"], group=grp, uses=uses, last_used=last_used))
 
+        prefs: dict[str, str] = {}
+        raw_prefs = raw.get("preferences", {})
+        if isinstance(raw_prefs, dict):
+            for k, v in raw_prefs.items():
+                if isinstance(k, str) and isinstance(v, str) and k.strip() and v.strip():
+                    prefs[k.strip()] = v.strip()
+
         last = raw.get("last_root", "")
         self._pins = pins
         self._recents = recents
         self._destinations = dests
+        self._preferences = prefs
         self._last_root = last if isinstance(last, str) else ""
         self._storage_error = ""
 
@@ -236,6 +265,7 @@ class BookmarkStore:
                 }
                 for d in self._destinations
             ],
+            "preferences": dict(self._preferences),
         }
         tmp_path: str | None = None
         try:

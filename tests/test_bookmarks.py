@@ -175,3 +175,26 @@ def test_archive_frecency_offline_and_recent_destinations(tmp_path: Path):
     assert store.recent_destinations(group="Clients", limit=2)[0].label == "dest_client"
     assert store.recent_destinations(group="Work", limit=2)[0].label == "dest_work"
 
+
+def test_preferences_persist_and_survive_reload(tmp_path: Path):
+    store_file = tmp_path / "bookmarks.json"
+    store = BookmarkStore(storage_path=store_file)
+    assert store.get_pref("palette", "corgi") == "corgi"
+
+    store.set_pref("palette", "darkside")
+    store.set_pref("bar_form", "braille")
+    store.set_pref("sort_mode", "size_desc")
+    store.set_pref("active_group", "Work")
+
+    reloaded = BookmarkStore(storage_path=store_file)
+    assert reloaded.get_pref("palette") == "darkside"
+    assert reloaded.get_pref("bar_form") == "braille"
+    assert reloaded.get_pref("sort_mode") == "size_desc"
+    assert reloaded.get_pref("active_group") == "Work"
+    assert reloaded.preferences == {
+        "palette": "darkside",
+        "bar_form": "braille",
+        "sort_mode": "size_desc",
+        "active_group": "Work",
+    }
+

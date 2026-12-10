@@ -107,7 +107,7 @@ class HelpModal(ModalScreen[None]):
             "Quick Actions  y Copy path(s) · e Open file · x Explorer/FM · ! Shell here",
             "Queue & Ops    Space Mark · X Clear · c Copy · m Move · R Rename · N New folder",
             "Appearance     t Palette (Corgi/Darkside/Ledger) · b Bar form · l Toggle log · r Rescan",
-            "System         Ctrl+P Command palette · ? Keys · q Quit",
+            "System         Ctrl+P Command palette · ? Keys · Q Quit & cd · q Quit",
         ])
         with Vertical(id="modal-box"):
             yield Static("FOLIO · KEYMAP", id="modal-title")
@@ -147,6 +147,7 @@ class FolioCommands(Provider):
             ("Clear marked queue (X)", f"{app.marked.count} item(s) marked", app.action_clear_marks),
             ("Toggle event log (l)", "Expand or collapse bounded event history", app.action_toggle_log),
             ("Keymap help (?)", "Show all keyboard shortcuts", app.action_help),
+            ("Quit & cd to selected folder (Q)", "Exit folio and hand off selected directory to shell wrapper", app.action_quit_cd),
         ]
 
     async def discover(self) -> Hits:
@@ -264,6 +265,7 @@ class FolioApp(App[None]):
         Binding("8", "jump_pin(8)", "Pin 8", show=False),
         Binding("9", "jump_pin(9)", "Pin 9", show=False),
         Binding("escape", "escape_back", "Back", show=False),
+        Binding("Q", "quit_cd", "Quit & cd", show=False),
         Binding("q", "quit", "Quit"),
     ]
 
@@ -272,27 +274,34 @@ class FolioApp(App[None]):
         initial_path: str | Path | None = None,
         *,
         empty: bool = False,
-        palette_name: str = "corgi",
-        bar_form: str = "block",
+        palette_name: str | None = None,
+        bar_form: str | None = None,
         bookmarks_path: str | Path | None = None,
         ready_file: str = "",
+        cd_file: str | Path | None = None,
     ) -> None:
         super().__init__()
-        if palette_name not in PALETTES:
+        if palette_name is not None and palette_name not in PALETTES:
             raise ValueError(f"Unknown palette: {palette_name}")
-        if bar_form not in BAR_FORMS:
+        if bar_form is not None and bar_form not in BAR_FORMS:
             raise ValueError(f"Unknown bar form: {bar_form}")
 
-        self.palette_name = palette_name
-        self.bar_form = bar_form
         self.bookmarks = BookmarkStore(storage_path=bookmarks_path)
+        self.bookmarks.load()
+
+        saved_pal = self.bookmarks.get_pref("palette", "corgi")
+        saved_bar = self.bookmarks.get_pref("bar_form", "block")
+        saved_sort = self.bookmarks.get_pref("sort_mode", "name_asc")
+
+        self.palette_name = palette_name if palette_name is not None else (saved_pal if saved_pal in PALETTES else "corgi")
+        self.bar_form = bar_form if bar_form is not None else (saved_bar if saved_bar in BAR_FORMS else "block")
         self.active_group = DEFAULT_GROUP
         self.marked = MarkedQueue()
         self.root: Entry | None = None
         self.nodes_by_key: dict[str, Entry] = {}
         self.parents_by_key: dict[str, str | None] = {}
         self.expanded: set[str] = set()
-        self.sort_mode = "name_asc"
+        self.sort_mode = saved_sort if saved_sort in SORT_MODES else "name_asc"
         self.filter_query = ""
         self.search_input_mode = "name"  # "name" | "content"
         self.content_search_active = False
@@ -313,6 +322,7 @@ class FolioApp(App[None]):
         self._initial_path = str(initial_path) if initial_path else ""
         self._start_empty = empty
         self._ready_file = Path(ready_file) if ready_file else None
+        self._cd_file = Path(cd_file) if cd_file else None
 
         for p in PALETTES.values():
             t = p.tokens
@@ -357,7 +367,8 @@ class FolioApp(App[None]):
     def on_mount(self) -> None:
         self.bookmarks.load()
         groups = self.bookmarks.groups()
-        self.active_group = groups[0]
+        saved_grp = self.bookmarks.get_pref("active_group", "")
+        self.active_group = saved_grp if saved_grp in groups else groups[0]
         if self.bookmarks.storage_error:
             self.log_event(self.bookmarks.storage_error, severity="warning")
 
@@ -737,13 +748,20 @@ class FolioApp(App[None]):
 
         self.push_screen(FuzzyWorkspaceHubModal(), _on_pick)
 
+    def _save_pref(self, key: str, value: str) -> None:
+        try:
+            self.bookmarks.set_pref(key, value)
+        except Exception:
+            pass
+
     def _switch_group(self, delta: int) -> None:
         groups = self.bookmarks.groups()
         if len(groups) <= 1:
-            self.log_event("Only one group so far · press G to assign a folder to a new group")
+            self.log_event("Only one group so far · press Ctrl+G to assign a folder to a new group")
             return
         idx = groups.index(self.active_group) if self.active_group in groups else 0
         self.active_group = groups[(idx + delta) % len(groups)]
+        self._save_pref("active_group", self.active_group)
         self.log_event(f"Group: {self.active_group} ({len(self.bookmarks.pins_in_group(self.active_group))} pinned)")
         self.refresh_surfaces()
 
@@ -771,6 +789,7 @@ class FolioApp(App[None]):
                 self.log_event(str(exc), severity="error")
             else:
                 self.active_group = bm.group
+                self._save_pref("active_group", self.active_group)
                 self.log_event(f"Assigned {bm.label} -> group '{bm.group}'")
                 self.refresh_surfaces()
 
@@ -1003,6 +1022,7 @@ class FolioApp(App[None]):
     def action_cycle_sort(self) -> None:
         idx = SORT_MODES.index(self.sort_mode) if self.sort_mode in SORT_MODES else -1
         self.sort_mode = SORT_MODES[(idx + 1) % len(SORT_MODES)]
+        self._save_pref("sort_mode", self.sort_mode)
         self.query_one("#tree", FolioTree).rebuild(preserve=True)
         self.refresh_surfaces()
         self.log_event(f"Order: {SORT_LABELS[self.sort_mode]}")
@@ -1010,12 +1030,14 @@ class FolioApp(App[None]):
     def action_cycle_bars(self) -> None:
         idx = BAR_FORMS.index(self.bar_form)
         self.bar_form = BAR_FORMS[(idx + 1) % len(BAR_FORMS)]
+        self._save_pref("bar_form", self.bar_form)
         self.refresh_surfaces()
         self.log_event(f"Bar style: {self.bar_form.upper()}")
 
     def action_cycle_palette(self) -> None:
         idx = PALETTE_ORDER.index(self.palette_name)
         self.palette_name = PALETTE_ORDER[(idx + 1) % len(PALETTE_ORDER)]
+        self._save_pref("palette", self.palette_name)
         self.theme = self.palette_name
         self.event_log.retheme()
         self.refresh_surfaces()
@@ -1033,22 +1055,43 @@ class FolioApp(App[None]):
     def action_help(self) -> None:
         self.push_screen(HelpModal())
 
+    def target_directory_for_cd(self) -> str | None:
+        """Resolve the folder path to hand off on Q (selected folder, file's parent, or root)."""
+        cur = self.selected_entry()
+        if cur is not None:
+            return cur.path if cur.kind == "folder" else str(Path(cur.path).parent)
+        return self.root.path if self.root is not None else None
+
+    def action_quit_cd(self) -> None:
+        target = self.target_directory_for_cd()
+        if target and self._cd_file is not None:
+            try:
+                self._cd_file.parent.mkdir(parents=True, exist_ok=True)
+                self._cd_file.write_text(target, encoding="utf-8")
+            except OSError as exc:
+                self.log_event(f"Could not write cd-file ({exc})", severity="error")
+        self.exit(result=target)
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="folio", description="Keyboard-first terminal file & folder workbench.")
     parser.add_argument("path", nargs="?", default="", help="Initial folder to open")
     parser.add_argument("--empty", action="store_true", help="Launch with no folder open")
-    parser.add_argument("--palette", default="corgi", choices=PALETTE_ORDER)
-    parser.add_argument("--bars", default="block", choices=BAR_FORMS)
+    parser.add_argument("--palette", default=None, choices=PALETTE_ORDER, help="Override saved palette")
+    parser.add_argument("--bars", default=None, choices=BAR_FORMS, help="Override saved bar style")
+    parser.add_argument("--cd-file", default="", help="Write target directory on Q (Quit & cd) for shell wrappers")
     parser.add_argument("--ready-file", default="", help=argparse.SUPPRESS)
     args = parser.parse_args()
-    FolioApp(
+    result = FolioApp(
         initial_path=args.path or None,
         empty=args.empty,
         palette_name=args.palette,
         bar_form=args.bars,
         ready_file=args.ready_file,
+        cd_file=args.cd_file or None,
     ).run()
+    if isinstance(result, str) and result and not args.cd_file:
+        print(result)
 
 
 if __name__ == "__main__":

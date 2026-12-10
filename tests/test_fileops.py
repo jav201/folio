@@ -124,6 +124,41 @@ def test_cancel_event_stops_transfer_before_remaining_items(tmp_path: Path):
     assert not (dst / "one.txt").exists()
 
 
+def test_execute_transfer_reports_progress_and_cancels_mid_directory_copy(tmp_path: Path):
+    src = tmp_path / "src"
+    dst = tmp_path / "dst"
+    big_dir = src / "pack"
+    big_dir.mkdir(parents=True)
+    dst.mkdir()
+    for i in range(4):
+        (big_dir / f"f{i}.bin").write_bytes(b"DATA")
+    extra = src / "tail.txt"
+    extra.write_text("tail", encoding="utf-8")
+
+    # 1. Verify on_progress fires sequentially for every planned item
+    plan_ok = plan_transfer("COPY", [str(big_dir), str(extra)], str(dst))
+    seen: list[tuple[int, int, str]] = []
+    outcome_ok = execute_transfer(plan_ok, on_progress=lambda i, t, n: seen.append((i, t, n)))
+    assert outcome_ok.cancelled is False
+    assert len(outcome_ok.succeeded) == 2
+    assert seen == [(1, 2, "pack"), (2, 2, "tail.txt")]
+
+    # 2. Verify cooperative cancel mid-transfer halts before remaining items without recording failure
+    dst2 = tmp_path / "dst2"
+    dst2.mkdir()
+    ev = threading.Event()
+    plan_cancel = plan_transfer("COPY", [str(big_dir), str(extra)], str(dst2))
+
+    def _cancel_on_first(idx: int, _total: int, _name: str) -> None:
+        if idx == 1:
+            ev.set()
+
+    outcome_cancel = execute_transfer(plan_cancel, cancel_event=ev, on_progress=_cancel_on_first)
+    assert outcome_cancel.cancelled is True
+    assert outcome_cancel.failed == ()
+    assert not (dst2 / "tail.txt").exists()
+
+
 def test_safe_rename_and_safe_create_folder_enforce_safety(tmp_path: Path):
     f1 = tmp_path / "old.txt"
     f2 = tmp_path / "taken.txt"

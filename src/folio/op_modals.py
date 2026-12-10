@@ -1,6 +1,7 @@
 """Modals for Copy/Move pre-flight (with Recent Destinations), Workspace Hub, and Name prompts."""
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -48,6 +49,8 @@ class OperationReviewModal(ModalScreen[OperationOutcome | None]):
         self.policy = "keep_both"
         self.current_plan: OperationPlan | None = None
         self._quick_dests: list[tuple[str, str]] = []  # (label, path)
+        self._transfer_running = False
+        self._cancel_event: threading.Event | None = None
 
     def compose(self) -> ComposeResult:
         app: FolioApp = self.app  # type: ignore[assignment]
@@ -138,29 +141,81 @@ class OperationReviewModal(ModalScreen[OperationOutcome | None]):
         self.query_one("#op-commit", Button).disabled = not plan.can_commit
 
     def on_input_changed(self, event: Input.Changed) -> None:
-        if event.input.id == "op-dest":
+        if not self._transfer_running and event.input.id == "op-dest":
             self._refresh_plan()
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
-        if event.input.id == "op-dest":
+        if not self._transfer_running and event.input.id == "op-dest":
             self.action_commit()
 
     def action_pick_quick(self, slot: int) -> None:
+        if self._transfer_running:
+            return
         if 1 <= slot <= len(self._quick_dests):
             self.query_one("#op-dest", Input).value = self._quick_dests[slot - 1][1]
             self._refresh_plan()
 
     def action_cycle_policy(self) -> None:
+        if self._transfer_running:
+            return
         idx = POLICIES.index(self.policy)
         self.policy = POLICIES[(idx + 1) % len(POLICIES)]
         self._refresh_plan()
 
-    def action_commit(self) -> None:
-        if self.current_plan is None or not self.current_plan.can_commit:
+    def _update_progress(self, idx: int, total: int, name: str) -> None:
+        if not self.is_mounted:
             return
-        self.dismiss(execute_transfer(self.current_plan))
+        self.query_one("#op-summary", Static).update(
+            f"{self.verb} running · {idx}/{total} · {clip(name, 28).rstrip()} · Esc cancels"
+        )
+
+    def _finish_transfer(self, outcome: OperationOutcome) -> None:
+        self._transfer_running = False
+        self._cancel_event = None
+        if self.is_mounted:
+            self.dismiss(outcome)
+
+    def action_commit(self) -> None:
+        if self._transfer_running or self.current_plan is None or not self.current_plan.can_commit:
+            return
+        plan = self.current_plan
+        self._transfer_running = True
+        cancel_event = threading.Event()
+        self._cancel_event = cancel_event
+
+        self.query_one("#op-dest", Input).disabled = True
+        self.query_one("#op-commit", Button).disabled = True
+        self.query_one("#op-policy", Button).disabled = True
+        for idx in range(1, len(self._quick_dests) + 1):
+            for btn in self.query(f"#qdest-{idx}"):
+                btn.disabled = True
+        self.query_one("#op-cancel", Button).label = "esc  Abort"
+        self.query_one("#op-summary", Static).update(
+            f"{self.verb} running · 0/{len(plan.items)} · Esc cancels"
+        )
+
+        def _worker() -> None:
+            def _on_prog(idx: int, total: int, name: str) -> None:
+                try:
+                    self.app.call_from_thread(self._update_progress, idx, total, name)
+                except RuntimeError:
+                    pass
+
+            outcome = execute_transfer(plan, cancel_event=cancel_event, on_progress=_on_prog)
+            try:
+                self.app.call_from_thread(self._finish_transfer, outcome)
+            except RuntimeError:
+                pass
+
+        self.run_worker(_worker, name="folio-transfer", group="folio-transfer", thread=True, exclusive=True)
 
     def action_cancel(self) -> None:
+        if self._transfer_running:
+            if self._cancel_event is not None:
+                self._cancel_event.set()
+            self.query_one("#op-cancel", Button).disabled = True
+            self.query_one("#op-summary", Static).update(f"Cancelling {self.verb.lower()} after current item…")
+            return
         self.dismiss(None)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:

@@ -12,10 +12,10 @@ Built with [Textual](https://textual.textualize.io/) (8.2.8) and [Rich](https://
   - `Ctrl+F` runs a bounded, non-blocking streaming literal search across text/source/S19/HEX, binary ASCII & UTF-16LE strings, and stdlib OOXML (`.docx`/`.xlsx`/`.pptx`) — surfacing match evidence excerpts inline and reporting unsupported/denied files honestly.
 - **Live Dossier Inspector:** Balanced 2×3 quick-action chips, per-folder format profile bars (`block` / `braille` / `line` via `b`), and bounded streaming previews (16 KiB head + 8 KiB tail for text, hex + printable strings for binaries, honest encrypted PDF / symlink detection).
 - **1-Key Quick Actions & Safe Reviewed File Ops:**
-  - `y` copy selected or all marked paths to clipboard · `e` open file with OS handler · `x` reveal in Explorer / file manager · `!` open terminal in folder.
-  - `c` Copy / `m` Move open a pre-flight review modal with live destination input, **remembered recent destinations per group (`Alt+1..3`)**, disk free-space check, self-containment guard, and explicit collision policy (**`KEEP BOTH`** default — zero silent overwrites).
+  - `y` copy selected or all marked paths to clipboard · `e` open file with OS handler · `x` reveal in Explorer / file manager · `!` open terminal in folder · `Q` quit & `cd` current shell into selected folder.
+  - `c` Copy / `m` Move open a non-blocking pre-flight review modal with live destination input, **remembered recent destinations per group (`Alt+1..3`)**, disk free-space check, self-containment guard, live progress + `Esc` cancel, and explicit collision policy (**`KEEP BOTH`** default — zero silent overwrites).
   - `R` Rename and `N` New Folder validate names and refuse sibling overwrites.
-- **Tight Screen Economy:** `11.8%` overhead at `120×34` (`30` workspace rows) and `16.7%` at `80×24` (`20` workspace rows), enforced by `pytest` + `/tui-design` static/runtime gates.
+- **Persistent Preferences & Tight Screen Economy:** Remembers your palette, bar style, sort order, and active group automatically across launches while keeping `11.8%` overhead at `120×34` (`30` workspace rows) and `16.7%` at `80×24` (`20` workspace rows), enforced by `pytest` + `/tui-design` static/runtime gates.
 
 ## Install & Run
 
@@ -32,6 +32,41 @@ Or run directly from source:
 PYTHONPATH=src python -m folio.app /path/to/folder
 ```
 
+### Shell `cd` Integration (`ff` wrapper)
+
+Press **`Q`** inside `folio` to quit and `cd` your current shell directly into the selected folder (or parent folder of the selected file).
+
+**PowerShell (`$PROFILE`):**
+```powershell
+function ff {
+    $tmp = [System.IO.Path]::GetTempFileName()
+    try {
+        folio @args --cd-file $tmp
+        $target = (Get-Content -Raw $tmp -ErrorAction SilentlyContinue)
+        if ($target) { $target = $target.Trim() }
+        if ($target -and (Test-Path -LiteralPath $target -PathType Container)) {
+            Set-Location -LiteralPath $target
+        }
+    } finally {
+        Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue
+    }
+}
+```
+
+**Bash / Zsh (`~/.bashrc` or `~/.zshrc`):**
+```bash
+ff() {
+    local tmp target
+    tmp="$(mktemp -t folio-cd.XXXXXX)"
+    folio "$@" --cd-file "$tmp"
+    target="$(cat "$tmp" 2>/dev/null || true)"
+    rm -f "$tmp"
+    if [ -n "$target" ] && [ -d "$target" ]; then
+        cd "$target" || return
+    fi
+}
+```
+
 ## Keymap
 
 | Key | Action |
@@ -43,7 +78,7 @@ PYTHONPATH=src python -m folio.app /path/to/folder
 | `y` · `e` · `x` · `!` | Copy path(s) · Open file · Reveal in Explorer/FM · Open shell here |
 | `c` · `m` · `R` · `N` | Pre-flight Copy · Pre-flight Move · Rename · New folder |
 | `o` · `b` · `t` · `r` · `l` | Sort order · Bar style · Palette (`Corgi`/`Darkside`/`Ledger`) · Rescan · Event log |
-| `Ctrl+P` · `?` · `q` | Command palette · Full keymap · Quit |
+| `Ctrl+P` · `?` · `Q` · `q` | Command palette · Full keymap · Quit & `cd` here · Quit |
 
 ## Architecture (`src/folio/`)
 

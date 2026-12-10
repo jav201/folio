@@ -309,4 +309,60 @@ async def test_pilot_option1_group_switcher_hub_and_recent_dests(tmp_path: Path)
         assert rec_dests[0].label == "EV_MOTOR_2026"
 
 
+@pytest.mark.asyncio
+async def test_pilot_persists_ui_preferences_and_shell_cd_handoff(tmp_path: Path):
+    proj_a, _ = _build_workspace(tmp_path)
+    bm_file = tmp_path / "bookmarks.json"
+    cd_out = tmp_path / "folio_cd.txt"
+
+    # Session 1: change palette (t), bar style (b), sort order (o), then press Q on a file inside calibration/
+    app1 = FolioApp(initial_path=proj_a, bookmarks_path=bm_file, cd_file=cd_out)
+    async with app1.run_test(size=(120, 34), notifications=False) as pilot:
+        await pilot.pause()
+        await app1.workers.wait_for_complete()
+        await pilot.pause()
+
+        await pilot.press("t")  # corgi -> darkside
+        await pilot.press("b")  # block -> braille
+        await pilot.press("o")  # name_asc -> name_desc
+        await pilot.pause()
+        assert app1.palette_name == "darkside"
+        assert app1.bar_form == "braille"
+        assert app1.sort_mode == "name_desc"
+
+        # Expand calibration/ and select baseline.csv -> Q should write calibration/ (file's parent) to cd_file
+        tree = app1.query_one("#tree", FolioTree)
+        cal_idx = next(i for i, (e, _, _) in enumerate(tree.rows) if e.name == "calibration")
+        tree.cursor = cal_idx
+        await pilot.press("right")
+        await pilot.pause()
+        file_idx = next(i for i, (e, _, _) in enumerate(tree.rows) if e.name == "baseline.csv")
+        tree.cursor = file_idx
+        app1.refresh_surfaces()
+
+        await pilot.press("Q")
+        await pilot.pause()
+
+    assert cd_out.exists()
+    assert Path(cd_out.read_text(encoding="utf-8")).resolve() == (proj_a / "calibration").resolve()
+
+    # Session 2: fresh app restores saved preferences automatically; normal `q` leaves cd_file untouched
+    cd_out2 = tmp_path / "folio_cd_none.txt"
+    app2 = FolioApp(initial_path=proj_a, bookmarks_path=bm_file, cd_file=cd_out2)
+    async with app2.run_test(size=(120, 34), notifications=False) as pilot:
+        await pilot.pause()
+        await app2.workers.wait_for_complete()
+        assert app2.palette_name == "darkside"
+        assert app2.bar_form == "braille"
+        assert app2.sort_mode == "name_desc"
+        await pilot.press("q")
+        await pilot.pause()
+    assert not cd_out2.exists()
+
+    # Explicit CLI override beats persisted preference
+    app3 = FolioApp(initial_path=proj_a, bookmarks_path=bm_file, palette_name="ledger", bar_form="line")
+    assert app3.palette_name == "ledger"
+    assert app3.bar_form == "line"
+
+
 
