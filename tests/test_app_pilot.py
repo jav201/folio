@@ -712,4 +712,55 @@ async def test_pilot_help_hub_and_tools_visual_and_keyboard_integrity(tmp_path: 
         assert "[HIST CAPT]" in hist_prompt.plain
 
 
+@pytest.mark.asyncio
+async def test_pilot_hub_relink_offline_and_group_rename_delete(tmp_path: Path):
+    proj_a, proj_b = _build_workspace(tmp_path)
+    relocated = tmp_path / "MOVED_PROJECT"
+    relocated.mkdir()
+    (relocated / "spec.txt").write_text("relocated ok\n", encoding="utf-8")
+    offline_old = tmp_path / "GONE_DRIVE_D"
+    bm_file = tmp_path / "bookmarks.json"
+
+    app = FolioApp(initial_path=proj_a, bookmarks_path=bm_file)
+    app.bookmarks.pin(str(offline_old), group="Field")
+    app.bookmarks.pin(str(proj_b), group="Field")
+
+    async with app.run_test(size=(120, 34), notifications=False) as pilot:
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        # 1. Open Ctrl+O Hub, filter to offline root, press Alt+L -> relink to `relocated`
+        await pilot.press("ctrl+o")
+        await pilot.pause()
+        assert isinstance(app.screen, FuzzyWorkspaceHubModal)
+        assert app.screen.query_one("#close-btn").region.right <= 120
+        app.screen.query_one("#hub-query").value = "offline"
+        await pilot.pause()
+        await pilot.press("alt+l")
+        await pilot.pause()
+        app.screen.query_one("#folder-path").value = str(relocated)
+        await pilot.press("enter")
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        assert app.root is not None and app.root.name == "MOVED_PROJECT"
+        assert all(not r.offline for r in app.bookmarks.all_roots_by_frecency())
+
+        # 2. Rename group 'Field' -> 'Lab' via action_rename_group modal, then delete 'Lab' -> migrates to General
+        app.action_rename_group("Field")
+        await pilot.pause()
+        app.screen.query_one("#name-input").value = "Lab"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert "Lab" in app.bookmarks.groups()
+        assert "Field" not in app.bookmarks.groups()
+
+        app.action_delete_group("Lab")
+        await pilot.pause()
+        assert "Lab" not in app.bookmarks.groups()
+        assert len(app.bookmarks.pins_in_group("General")) == 2
+
+
 

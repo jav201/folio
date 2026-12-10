@@ -452,7 +452,9 @@ class FuzzyWorkspaceHubModal(ModalScreen[str | None]):
         Binding("down", "list_down", "Next", show=False),
         Binding("up", "list_up", "Prev", show=False),
         Binding("alt+a", "archive_selected", "Archive"),
+        Binding("alt+l", "relink_selected", "Relink"),
         Binding("alt+g", "cycle_group_filter", "Group"),
+        Binding("alt+r", "rename_group", "Rename group"),
         Binding("alt+n", "add_new", "Add folder"),
     ]
 
@@ -470,10 +472,10 @@ class FuzzyWorkspaceHubModal(ModalScreen[str | None]):
             yield Static("", id="hub-chips")
             yield OptionList(id="hub-list")
             with Horizontal(id="modal-buttons"):
-                yield Button("Enter Open", id="open-btn", variant="primary", compact=True)
-                yield Button("Alt+A Archive", id="arch-btn", compact=True)
-                yield Button("Alt+G #Group", id="grp-btn", compact=True)
-                yield Button("Alt+N Add", id="add-btn", compact=True)
+                yield Button("↵ Open", id="open-btn", variant="primary", compact=True)
+                yield Button("Alt+A Arch", id="arch-btn", compact=True)
+                yield Button("Alt+L Link", id="relink-btn", compact=True)
+                yield Button("Alt+G Grp", id="grp-btn", compact=True)
                 yield Button("esc Close", id="close-btn", compact=True)
 
     def on_mount(self) -> None:
@@ -493,7 +495,7 @@ class FuzzyWorkspaceHubModal(ModalScreen[str | None]):
                 chips.append(f" #{g} ", style=f"bold {pal['ground']} on {pal['accent']}")
             else:
                 chips.append(f" #{g} ", style=str(pal["dim"]))
-        chips.append(f"  ·  {len(all_roots)} roots", style=str(pal["dim"]))
+        chips.append(f"  · {len(all_roots)} roots · Alt+N add · Alt+R rename", style=str(pal["dim"]))
         self.query_one("#hub-chips", Static).update(chips)
 
         ol = self.query_one("#hub-list", OptionList)
@@ -504,6 +506,12 @@ class FuzzyWorkspaceHubModal(ModalScreen[str | None]):
             if q.startswith("#"):
                 tok = q[1:]
                 if tok and tok != "all" and tok not in r.group.casefold():
+                    continue
+            elif q == "offline":
+                if not r.offline:
+                    continue
+            elif q == "archived":
+                if not r.archived:
                     continue
             elif q:
                 hay = f"{r.label} {r.path} {r.group} {'offline' if r.offline else ''} {'archived' if r.archived else ''}".casefold()
@@ -585,6 +593,29 @@ class FuzzyWorkspaceHubModal(ModalScreen[str | None]):
         inp.value = nxt
         self._rebuild()
 
+    def action_relink_selected(self) -> None:
+        path = self._highlighted_path()
+        if not path or path == "__add__":
+            return
+        self.dismiss(f"__relink__:{path}")
+
+    def action_rename_group(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        q = self.query_one("#hub-query", Input).value.strip()
+        target_grp = app.active_group
+        if q.startswith("#") and len(q) > 1:
+            tok = q[1:].casefold()
+            for g in app.bookmarks.groups():
+                if g.casefold() == tok or tok in g.casefold():
+                    target_grp = g
+                    break
+        else:
+            ol = self.query_one("#hub-list", OptionList)
+            idx = ol.highlighted if ol.highlighted is not None and ol.highlighted >= 0 else 0
+            if idx < len(self._visible_roots):
+                target_grp = self._visible_roots[idx].group
+        self.dismiss(f"__rename_group__:{target_grp}")
+
     def action_add_new(self) -> None:
         self.dismiss("__add__")
 
@@ -597,6 +628,8 @@ class FuzzyWorkspaceHubModal(ModalScreen[str | None]):
             self.dismiss(self._highlighted_path())
         elif bid == "arch-btn":
             self.action_archive_selected()
+        elif bid == "relink-btn":
+            self.action_relink_selected()
         elif bid == "grp-btn":
             self.action_cycle_group_filter()
         elif bid == "add-btn":
