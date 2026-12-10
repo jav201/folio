@@ -365,4 +365,80 @@ async def test_pilot_persists_ui_preferences_and_shell_cd_handoff(tmp_path: Path
     assert app3.bar_form == "line"
 
 
+@pytest.mark.asyncio
+async def test_pilot_zip_create_preview_extract_and_safe_trash(monkeypatch, tmp_path: Path):
+    proj_a, _ = _build_workspace(tmp_path)
+    bm_file = tmp_path / "bookmarks.json"
+    # Isolate XDG Trash so Pilot test NEVER touches the real desktop Trash
+    xdg_data = tmp_path / "isolated_xdg"
+    monkeypatch.setenv("XDG_DATA_HOME", str(xdg_data))
+    monkeypatch.setattr("folio.fileops.shutil.which", lambda _name: None)
+
+    app = FolioApp(initial_path=proj_a, bookmarks_path=bm_file)
+    async with app.run_test(size=(120, 34), notifications=False) as pilot:
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        tree = app.query_one("#tree", FolioTree)
+        cal_idx = next(i for i, (e, _, _) in enumerate(tree.rows) if e.name == "calibration")
+        tree.cursor = cal_idx
+        await pilot.press("right")
+        await pilot.pause()
+
+        # 1. Mark baseline.csv + torque_map.a2l and press `z` -> ZipCreateModal -> Alt+C creates bundle.zip
+        for target_name in ("baseline.csv", "torque_map.a2l"):
+            tree.cursor = next(i for i, (e, _, _) in enumerate(tree.rows) if e.name == target_name)
+            await pilot.press("space")
+            await pilot.pause()
+        assert app.marked.count == 2
+
+        await pilot.press("z")
+        await pilot.pause()
+        app.screen.query_one("#op-name").value = "bundle.zip"
+        app.screen.query_one("#op-dest").value = str(proj_a)
+        await pilot.pause()
+        await pilot.press("alt+c")
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert (proj_a / "bundle.zip").exists()
+
+        # 2. Clear marks (`X`), select bundle.zip -> verify ZIP manifest preview + press `z` -> ZipExtractModal -> Alt+C
+        await pilot.press("X")
+        await pilot.pause()
+        tree.cursor = next(i for i, (e, _, _) in enumerate(tree.rows) if e.name == "bundle.zip")
+        app.refresh_surfaces()
+        await pilot.pause()
+        pv = app._preview_for(app.selected_entry())
+        assert pv is not None and pv.encoding == "ZIP"
+
+        await pilot.press("z")
+        await pilot.pause()
+        await pilot.press("alt+c")
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert (proj_a / "bundle" / "baseline.csv").exists()
+        assert (proj_a / "bundle" / "torque_map.a2l").exists()
+
+        # 3. Select bundle.zip and press `D` -> TrashConfirmModal -> Alt+D moves it to isolated Trash
+        tree.cursor = next(i for i, (e, _, _) in enumerate(tree.rows) if e.name == "bundle.zip")
+        app.refresh_surfaces()
+        await pilot.press("D")
+        await pilot.pause()
+        await pilot.press("alt+d")
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert not (proj_a / "bundle.zip").exists()
+        assert (xdg_data / "Trash" / "files" / "bundle.zip").exists()
+
+
 

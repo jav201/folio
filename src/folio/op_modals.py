@@ -17,10 +17,20 @@ from folio.bookmarks import ARCHIVE_GROUP, RootSummary
 from folio.fileops import (
     POLICIES,
     POLICY_LABELS,
+    ExtractOutcome,
+    ExtractPlan,
     OperationOutcome,
     OperationPlan,
+    TrashOutcome,
+    ZipOutcome,
+    ZipPlan,
+    execute_extract,
     execute_transfer,
+    execute_zip,
+    plan_extract,
     plan_transfer,
+    plan_zip,
+    send_to_trash,
 )
 from folio.models import clip, fmt_bytes
 
@@ -409,3 +419,454 @@ class NamePromptModal(ModalScreen[str | None]):
 
     def action_cancel(self) -> None:
         self.dismiss(None)
+
+
+class ZipCreateModal(ModalScreen[ZipOutcome | None]):
+    """Pre-flight modal for bundling selected or marked items into a .zip archive."""
+
+    AUTO_FOCUS = "#op-name"
+    BINDINGS = [
+        Binding("escape", "cancel", "Cancel"),
+        Binding("alt+c", "commit", "Create zip"),
+        Binding("alt+p", "cycle_policy", "Policy"),
+        Binding("alt+1", "pick_quick(1)", "Dest 1", show=False),
+        Binding("alt+2", "pick_quick(2)", "Dest 2", show=False),
+        Binding("alt+3", "pick_quick(3)", "Dest 3", show=False),
+    ]
+
+    def __init__(self, source_paths: list[str], initial_name: str, initial_dest: str) -> None:
+        super().__init__()
+        self.source_paths = source_paths
+        self.initial_name = initial_name
+        self.initial_dest = initial_dest
+        self.policy = "keep_both"
+        self.current_plan: ZipPlan | None = None
+        self._quick_dests: list[tuple[str, str]] = []
+        self._transfer_running = False
+        self._cancel_event: threading.Event | None = None
+
+    def compose(self) -> ComposeResult:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        rec_dests = app.bookmarks.recent_destinations(group=app.active_group, limit=3)
+        if rec_dests:
+            self._quick_dests = [(d.label, d.path) for d in rec_dests]
+            row_lbl = "Recent dest: "
+        else:
+            self._quick_dests = [(bm.label, bm.path) for bm in app.bookmarks.pins[:3]]
+            row_lbl = "Quick dest:  "
+
+        with Vertical(id="op-dialog"):
+            yield Static("ZIP · CREATE ARCHIVE", id="op-title")
+            yield Static("", id="op-summary")
+            with Horizontal(id="op-name-row"):
+                yield Static("Archive:     ", id="op-name-lbl")
+                yield Input(value=self.initial_name, placeholder="archive_name.zip", id="op-name")
+            with Horizontal(id="op-dest-row"):
+                yield Static("Destination: ", id="op-dest-lbl")
+                yield Input(value=self.initial_dest, placeholder="Destination directory path", id="op-dest")
+            if self._quick_dests:
+                with Horizontal(id="op-pins-row"):
+                    yield Static(row_lbl, id="op-pins-lbl")
+                    for idx, (lbl, _path) in enumerate(self._quick_dests, start=1):
+                        yield Button(f"Alt+{idx} {clip(lbl, 14).rstrip()}", id=f"qdest-{idx}", compact=True)
+            with VerticalScroll(id="op-scroll"):
+                yield Static("", id="op-body")
+            with Horizontal(id="op-buttons"):
+                yield Button("Alt+C  Create .zip", id="op-commit", variant="primary", compact=True)
+                yield Button("Alt+P  Policy", id="op-policy", compact=True)
+                yield Button("esc  Cancel", id="op-cancel", compact=True)
+
+    def on_mount(self) -> None:
+        self._refresh_plan()
+
+    def _refresh_plan(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        pal = app.pal
+        name = self.query_one("#op-name", Input).value
+        dest = self.query_one("#op-dest", Input).value
+        plan = plan_zip(self.source_paths, dest, name, policy=self.policy)
+        self.current_plan = plan
+
+        summary = f"{len(plan.sources)} source(s) · {fmt_bytes(plan.total_bytes)} · {POLICY_LABELS[plan.policy]}"
+        if plan.collision:
+            summary += " · collision"
+        self.query_one("#op-summary", Static).update(summary)
+
+        body = Text()
+        body.append("01 · SOURCES TO ARCHIVE\n", style=f"bold {pal['source']}")
+        for item in plan.sources:
+            body.append("  ✓ ", style=f"bold {pal['ready']}")
+            body.append(f"{clip(item.name, 30):<30} {fmt_bytes(item.size):>9}\n", style=str(pal["ink"]))
+
+        body.append("\n02 · OUTPUT ARCHIVE\n", style=f"bold {pal['source']}")
+        if plan.name_error:
+            body.append(f"  ✗ {plan.name_error}\n", style=f"bold {pal['alert']}")
+        elif plan.destination_error:
+            body.append(f"  ✗ {plan.destination_error}\n", style=f"bold {pal['alert']}")
+        elif plan.blocked_reason:
+            body.append(f"  ✗ {plan.blocked_reason}\n", style=f"bold {pal['alert']}")
+        else:
+            body.append(f"  {plan.resolved_archive}\n", style=str(pal["ink"]))
+            if plan.collision and plan.policy == "keep_both":
+                body.append(f"  ! Exists -> writes {plan.archive_name} (kept both)\n", style=str(pal["warn"]))
+            elif plan.collision and plan.policy == "skip":
+                body.append("  ! Exists -> will skip without modifying\n", style=str(pal["dim"]))
+            elif plan.collision and plan.policy == "overwrite":
+                body.append("  ! Exists -> OVERWRITES existing archive\n", style=f"bold {pal['alert']}")
+            if plan.space_warning:
+                body.append(f"  ! {plan.space_warning}\n", style=f"bold {pal['warn']}")
+
+        body.append("\n03 · SAFETY PREFLIGHT\n", style=f"bold {pal['source']}")
+        if plan.can_commit:
+            body.append("  ✓ Atomic temp-file write · symlinks skipped · Esc aborts cleanly\n", style=str(pal["ready"]))
+        else:
+            body.append("  ✗ Fix archive name or destination before committing.\n", style=f"bold {pal['alert']}")
+
+        self.query_one("#op-body", Static).update(body)
+        self.query_one("#op-commit", Button).disabled = not plan.can_commit
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        if not self._transfer_running and event.input.id in {"op-name", "op-dest"}:
+            self._refresh_plan()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if not self._transfer_running and event.input.id in {"op-name", "op-dest"}:
+            self.action_commit()
+
+    def action_pick_quick(self, slot: int) -> None:
+        if self._transfer_running:
+            return
+        if 1 <= slot <= len(self._quick_dests):
+            self.query_one("#op-dest", Input).value = self._quick_dests[slot - 1][1]
+            self._refresh_plan()
+
+    def action_cycle_policy(self) -> None:
+        if self._transfer_running:
+            return
+        idx = POLICIES.index(self.policy)
+        self.policy = POLICIES[(idx + 1) % len(POLICIES)]
+        self._refresh_plan()
+
+    def _update_progress(self, idx: int, total: int, name: str) -> None:
+        if self.is_mounted:
+            self.query_one("#op-summary", Static).update(
+                f"ZIP running · {idx}/{total} · {clip(name, 28).rstrip()} · Esc cancels"
+            )
+
+    def _finish(self, outcome: ZipOutcome) -> None:
+        self._transfer_running = False
+        self._cancel_event = None
+        if self.is_mounted:
+            self.dismiss(outcome)
+
+    def action_commit(self) -> None:
+        if self._transfer_running or self.current_plan is None or not self.current_plan.can_commit:
+            return
+        plan = self.current_plan
+        self._transfer_running = True
+        cancel_event = threading.Event()
+        self._cancel_event = cancel_event
+
+        self.query_one("#op-name", Input).disabled = True
+        self.query_one("#op-dest", Input).disabled = True
+        self.query_one("#op-commit", Button).disabled = True
+        self.query_one("#op-policy", Button).disabled = True
+        for idx in range(1, len(self._quick_dests) + 1):
+            for btn in self.query(f"#qdest-{idx}"):
+                btn.disabled = True
+        self.query_one("#op-cancel", Button).label = "esc  Abort"
+        self.query_one("#op-summary", Static).update("ZIP running · scanning entries · Esc cancels")
+
+        def _worker() -> None:
+            def _on_prog(idx: int, total: int, name: str) -> None:
+                try:
+                    self.app.call_from_thread(self._update_progress, idx, total, name)
+                except RuntimeError:
+                    pass
+
+            outcome = execute_zip(plan, cancel_event=cancel_event, on_progress=_on_prog)
+            try:
+                self.app.call_from_thread(self._finish, outcome)
+            except RuntimeError:
+                pass
+
+        self.run_worker(_worker, name="folio-zip", group="folio-transfer", thread=True, exclusive=True)
+
+    def action_cancel(self) -> None:
+        if self._transfer_running:
+            if self._cancel_event is not None:
+                self._cancel_event.set()
+            self.query_one("#op-cancel", Button).disabled = True
+            self.query_one("#op-summary", Static).update("Cancelling zip · discarding temp archive…")
+            return
+        self.dismiss(None)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        bid = str(event.button.id or "")
+        if bid == "op-commit":
+            self.action_commit()
+        elif bid == "op-policy":
+            self.action_cycle_policy()
+        elif bid == "op-cancel":
+            self.action_cancel()
+        elif bid.startswith("qdest-"):
+            self.action_pick_quick(int(bid.split("-", 1)[1]))
+
+
+class ZipExtractModal(ModalScreen[ExtractOutcome | None]):
+    """Pre-flight modal for safely extracting a .zip archive (Zip Slip guarded)."""
+
+    AUTO_FOCUS = "#op-dest"
+    BINDINGS = [
+        Binding("escape", "cancel", "Cancel"),
+        Binding("alt+c", "commit", "Extract"),
+        Binding("alt+p", "cycle_policy", "Policy"),
+        Binding("alt+1", "pick_quick(1)", "Dest 1", show=False),
+        Binding("alt+2", "pick_quick(2)", "Dest 2", show=False),
+        Binding("alt+3", "pick_quick(3)", "Dest 3", show=False),
+    ]
+
+    def __init__(self, archive_path: str, initial_dest: str) -> None:
+        super().__init__()
+        self.archive_path = archive_path
+        self.initial_dest = initial_dest
+        self.policy = "keep_both"
+        self.current_plan: ExtractPlan | None = None
+        self._quick_dests: list[tuple[str, str]] = []
+        self._transfer_running = False
+        self._cancel_event: threading.Event | None = None
+
+    def compose(self) -> ComposeResult:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        rec_dests = app.bookmarks.recent_destinations(group=app.active_group, limit=3)
+        if rec_dests:
+            self._quick_dests = [(d.label, d.path) for d in rec_dests]
+            row_lbl = "Recent dest: "
+        else:
+            self._quick_dests = [(bm.label, bm.path) for bm in app.bookmarks.pins[:3]]
+            row_lbl = "Quick dest:  "
+
+        with Vertical(id="op-dialog"):
+            yield Static(f"EXTRACT ZIP · {clip(Path(self.archive_path).name, 46).rstrip()}", id="op-title")
+            yield Static("", id="op-summary")
+            with Horizontal(id="op-dest-row"):
+                yield Static("Extract to:  ", id="op-dest-lbl")
+                yield Input(value=self.initial_dest, placeholder="Target directory path", id="op-dest")
+            if self._quick_dests:
+                with Horizontal(id="op-pins-row"):
+                    yield Static(row_lbl, id="op-pins-lbl")
+                    for idx, (lbl, _path) in enumerate(self._quick_dests, start=1):
+                        yield Button(f"Alt+{idx} {clip(lbl, 14).rstrip()}", id=f"qdest-{idx}", compact=True)
+            with VerticalScroll(id="op-scroll"):
+                yield Static("", id="op-body")
+            with Horizontal(id="op-buttons"):
+                yield Button("Alt+C  Extract here", id="op-commit", variant="primary", compact=True)
+                yield Button("Alt+P  Policy", id="op-policy", compact=True)
+                yield Button("esc  Cancel", id="op-cancel", compact=True)
+
+    def on_mount(self) -> None:
+        self._refresh_plan()
+
+    def _refresh_plan(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        pal = app.pal
+        dest = self.query_one("#op-dest", Input).value
+        plan = plan_extract(self.archive_path, dest, policy=self.policy)
+        self.current_plan = plan
+
+        summary = f"{plan.entry_count} file(s) · {fmt_bytes(plan.total_uncompressed)} uncompressed · {POLICY_LABELS[plan.policy]}"
+        self.query_one("#op-summary", Static).update(summary)
+
+        body = Text()
+        body.append("01 · ARCHIVE INSPECTION\n", style=f"bold {pal['source']}")
+        if plan.archive_error:
+            body.append(f"  ✗ {plan.archive_error}\n", style=f"bold {pal['alert']}")
+        else:
+            body.append(f"  Archive:      {plan.archive_path}\n", style=str(pal["ink"]))
+            body.append(f"  Entries:      {plan.entry_count:,} file(s) · {fmt_bytes(plan.total_uncompressed)}\n", style=str(pal["ink"]))
+            if plan.encrypted_count:
+                body.append(f"  ! Encrypted:  {plan.encrypted_count:,} member(s) require password (will skip)\n", style=f"bold {pal['warn']}")
+            if plan.unsafe_entries:
+                body.append(f"  ✗ BLOCKED:    {len(plan.unsafe_entries)} unsafe path traversal member(s) (Zip Slip)\n", style=f"bold {pal['alert']}")
+
+        body.append("\n02 · TARGET DIRECTORY\n", style=f"bold {pal['source']}")
+        if plan.destination_error:
+            body.append(f"  ✗ {plan.destination_error}\n", style=f"bold {pal['alert']}")
+        else:
+            tag = " (will create folder)" if plan.will_create_dir else ""
+            body.append(f"  {plan.destination_dir}{tag}\n", style=str(pal["ink"]))
+            free_lbl = fmt_bytes(plan.free_bytes) if plan.free_bytes is not None else "unknown"
+            body.append(f"  Free space: {free_lbl}\n", style=str(pal["dim"]))
+            if plan.space_warning:
+                body.append(f"  ! {plan.space_warning}\n", style=f"bold {pal['warn']}")
+
+        body.append("\n03 · SAFETY PREFLIGHT\n", style=f"bold {pal['source']}")
+        if plan.can_commit:
+            body.append("  ✓ Zip Slip guard verified · Esc aborts cleanly\n", style=str(pal["ready"]))
+        else:
+            body.append("  ✗ Cannot extract this archive to the chosen destination.\n", style=f"bold {pal['alert']}")
+
+        self.query_one("#op-body", Static).update(body)
+        self.query_one("#op-commit", Button).disabled = not plan.can_commit
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        if not self._transfer_running and event.input.id == "op-dest":
+            self._refresh_plan()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if not self._transfer_running and event.input.id == "op-dest":
+            self.action_commit()
+
+    def action_pick_quick(self, slot: int) -> None:
+        if self._transfer_running:
+            return
+        if 1 <= slot <= len(self._quick_dests):
+            base = self._quick_dests[slot - 1][1]
+            self.query_one("#op-dest", Input).value = str(Path(base) / Path(self.archive_path).stem)
+            self._refresh_plan()
+
+    def action_cycle_policy(self) -> None:
+        if self._transfer_running:
+            return
+        idx = POLICIES.index(self.policy)
+        self.policy = POLICIES[(idx + 1) % len(POLICIES)]
+        self._refresh_plan()
+
+    def _update_progress(self, idx: int, total: int, name: str) -> None:
+        if self.is_mounted:
+            self.query_one("#op-summary", Static).update(
+                f"EXTRACT running · {idx}/{total} · {clip(name, 28).rstrip()} · Esc cancels"
+            )
+
+    def _finish(self, outcome: ExtractOutcome) -> None:
+        self._transfer_running = False
+        self._cancel_event = None
+        if self.is_mounted:
+            self.dismiss(outcome)
+
+    def action_commit(self) -> None:
+        if self._transfer_running or self.current_plan is None or not self.current_plan.can_commit:
+            return
+        plan = self.current_plan
+        self._transfer_running = True
+        cancel_event = threading.Event()
+        self._cancel_event = cancel_event
+
+        self.query_one("#op-dest", Input).disabled = True
+        self.query_one("#op-commit", Button).disabled = True
+        self.query_one("#op-policy", Button).disabled = True
+        for idx in range(1, len(self._quick_dests) + 1):
+            for btn in self.query(f"#qdest-{idx}"):
+                btn.disabled = True
+        self.query_one("#op-cancel", Button).label = "esc  Abort"
+        self.query_one("#op-summary", Static).update(f"EXTRACT running · 0/{plan.entry_count} · Esc cancels")
+
+        def _worker() -> None:
+            def _on_prog(idx: int, total: int, name: str) -> None:
+                try:
+                    self.app.call_from_thread(self._update_progress, idx, total, name)
+                except RuntimeError:
+                    pass
+
+            outcome = execute_extract(plan, cancel_event=cancel_event, on_progress=_on_prog)
+            try:
+                self.app.call_from_thread(self._finish, outcome)
+            except RuntimeError:
+                pass
+
+        self.run_worker(_worker, name="folio-extract", group="folio-transfer", thread=True, exclusive=True)
+
+    def action_cancel(self) -> None:
+        if self._transfer_running:
+            if self._cancel_event is not None:
+                self._cancel_event.set()
+            self.query_one("#op-cancel", Button).disabled = True
+            self.query_one("#op-summary", Static).update("Cancelling extract after current entry…")
+            return
+        self.dismiss(None)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        bid = str(event.button.id or "")
+        if bid == "op-commit":
+            self.action_commit()
+        elif bid == "op-policy":
+            self.action_cycle_policy()
+        elif bid == "op-cancel":
+            self.action_cancel()
+        elif bid.startswith("qdest-"):
+            self.action_pick_quick(int(bid.split("-", 1)[1]))
+
+
+class TrashConfirmModal(ModalScreen[TrashOutcome | None]):
+    """Pre-flight confirmation for moving selected/marked items to OS Recycle Bin / Trash."""
+
+    BINDINGS = [
+        Binding("escape", "cancel", "Cancel"),
+        Binding("alt+d", "commit", "Move to Trash"),
+    ]
+
+    def __init__(self, source_paths: list[str]) -> None:
+        super().__init__()
+        self.source_paths = source_paths
+        self._transfer_running = False
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="op-dialog"):
+            yield Static("TRASH · MOVE TO OS RECYCLE BIN / TRASH", id="op-title")
+            yield Static(f"{len(self.source_paths)} item(s) · reversible via OS Trash (never permanent rm)", id="op-summary")
+            with VerticalScroll(id="op-scroll"):
+                yield Static("", id="op-body")
+            with Horizontal(id="op-buttons"):
+                yield Button("Alt+D  Move to Trash", id="op-commit", variant="primary", compact=True)
+                yield Button("esc  Cancel", id="op-cancel", compact=True)
+
+    def on_mount(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        pal = app.pal
+        body = Text()
+        body.append("ITEMS TO MOVE TO OS TRASH\n", style=f"bold {pal['warn']}")
+        for raw in self.source_paths:
+            p = Path(raw)
+            kind = "DIR " if (p.is_dir() and not p.is_symlink()) else "FILE"
+            body.append(f"  ! [{kind}] ", style=f"bold {pal['warn']}")
+            body.append(f"{p.name}\n", style=str(pal["ink"]))
+            body.append(f"    {raw}\n", style=str(pal["dim"]))
+        body.append("\nSAFETY NOTE\n", style=f"bold {pal['source']}")
+        body.append(
+            "  ✓ Uses Windows Recycle Bin (FOF_ALLOWUNDO) / Linux Trash (gio / XDG).\n"
+            "  ✓ Permanent deletion is never performed by folio.\n",
+            style=str(pal["ready"]),
+        )
+        self.query_one("#op-body", Static).update(body)
+
+    def _finish(self, outcome: TrashOutcome) -> None:
+        self._transfer_running = False
+        if self.is_mounted:
+            self.dismiss(outcome)
+
+    def action_commit(self) -> None:
+        if self._transfer_running:
+            return
+        self._transfer_running = True
+        self.query_one("#op-commit", Button).disabled = True
+        self.query_one("#op-cancel", Button).disabled = True
+        self.query_one("#op-summary", Static).update("Moving item(s) to OS Trash…")
+
+        def _worker() -> None:
+            outcome = send_to_trash(self.source_paths)
+            try:
+                self.app.call_from_thread(self._finish, outcome)
+            except RuntimeError:
+                pass
+
+        self.run_worker(_worker, name="folio-trash", group="folio-transfer", thread=True, exclusive=True)
+
+    def action_cancel(self) -> None:
+        if not self._transfer_running:
+            self.dismiss(None)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "op-commit":
+            self.action_commit()
+        else:
+            self.action_cancel()

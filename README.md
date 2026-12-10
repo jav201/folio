@@ -10,10 +10,12 @@ Built with [Textual](https://textual.textualize.io/) (8.2.8) and [Rich](https://
 - **Instant Filter (`/`) + Background Content Search (`Ctrl+F`):**
   - `/` filters file and folder names immediately as you type (auto-expanding matching branches).
   - `Ctrl+F` runs a bounded, non-blocking streaming literal search across text/source/S19/HEX, binary ASCII & UTF-16LE strings, and stdlib OOXML (`.docx`/`.xlsx`/`.pptx`) — surfacing match evidence excerpts inline and reporting unsupported/denied files honestly.
-- **Live Dossier Inspector:** Balanced 2×3 quick-action chips, per-folder format profile bars (`block` / `braille` / `line` via `b`), and bounded streaming previews (16 KiB head + 8 KiB tail for text, hex + printable strings for binaries, honest encrypted PDF / symlink detection).
+- **Live Dossier Inspector:** Balanced 2×3 quick-action chips, per-folder format profile bars (`block` / `braille` / `line` via `b`), and bounded streaming previews (16 KiB head + 8 KiB tail for text, hex + printable strings for binaries, **`.zip` archive manifest inspection**, honest encrypted PDF / symlink detection).
 - **1-Key Quick Actions & Safe Reviewed File Ops:**
   - `y` copy selected or all marked paths to clipboard · `e` open file with OS handler · `x` reveal in Explorer / file manager · `!` open terminal in folder · `Q` quit & `cd` current shell into selected folder.
   - `c` Copy / `m` Move open a non-blocking pre-flight review modal with live destination input, **remembered recent destinations per group (`Alt+1..3`)**, disk free-space check, self-containment guard, live progress + `Esc` cancel, and explicit collision policy (**`KEEP BOTH`** default — zero silent overwrites).
+  - `z` **Zip / Extract** bundles marked or selected items atomically into a `.zip` (with `KEEP BOTH` + remembered targets), or safely extracts a selected `.zip` with **Zip Slip path-traversal protection** and live progress.
+  - `D` **Safe OS Trash** moves selected/marked items to the Windows Recycle Bin (`FOF_ALLOWUNDO`) or Linux Trash (`gio` / XDG) behind confirmation — never permanent `rm`.
   - `R` Rename and `N` New Folder validate names and refuse sibling overwrites.
 - **Persistent Preferences & Tight Screen Economy:** Remembers your palette, bar style, sort order, and active group automatically across launches while keeping `11.8%` overhead at `120×34` (`30` workspace rows) and `16.7%` at `80×24` (`20` workspace rows), enforced by `pytest` + `/tui-design` static/runtime gates.
 
@@ -76,7 +78,7 @@ ff() {
 | `/` · `Ctrl+F` · `Esc` | Instant filename filter · Content search (`Enter` runs) · Clear / Back |
 | `Space` · `X` | Mark/unmark item in cross-folder queue · Clear queue |
 | `y` · `e` · `x` · `!` | Copy path(s) · Open file · Reveal in Explorer/FM · Open shell here |
-| `c` · `m` · `R` · `N` | Pre-flight Copy · Pre-flight Move · Rename · New folder |
+| `c` · `m` · `z` · `D` · `R` · `N` | Copy · Move · Zip / Extract `.zip` · OS Trash · Rename · New folder |
 | `o` · `b` · `t` · `r` · `l` | Sort order · Bar style · Palette (`Corgi`/`Darkside`/`Ledger`) · Rescan · Event log |
 | `Ctrl+P` · `?` · `Q` · `q` | Command palette · Full keymap · Quit & `cd` here · Quit |
 

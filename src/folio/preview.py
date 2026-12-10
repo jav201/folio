@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import os
 import re
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from folio.models import fmt_bytes
 from folio.scanner import native_path
 
 HEAD_BYTES = 16 * 1024
@@ -76,6 +78,53 @@ def _clean_lines(text: str) -> list[str]:
     return cleaned
 
 
+def _read_zip_preview(raw_path: str, archive_size: int) -> FilePreview:
+    """Summarize a .zip archive manifest safely without extracting anything."""
+    try:
+        with zipfile.ZipFile(native_path(raw_path), "r") as zf:
+            infos = [i for i in zf.infolist() if not i.is_dir()]
+    except (OSError, zipfile.BadZipFile) as exc:
+        return FilePreview(kind="error", encoding="ZIP", note=f"Unreadable ZIP archive: {exc}")
+
+    if not infos:
+        return FilePreview(
+            kind="text",
+            encoding="ZIP",
+            head_lines=("(empty ZIP archive · 0 files)",),
+            note=f"ZIP archive · 0 files · {fmt_bytes(archive_size)} · z Extract",
+        )
+
+    total_uncomp = sum(i.file_size for i in infos)
+    enc_count = sum(1 for i in infos if i.flag_bits & 0x1)
+    lines: list[str] = []
+    for info in infos[:MAX_HEAD_LINES]:
+        tag = "[ENC] " if (info.flag_bits & 0x1) else ""
+        sz = fmt_bytes(info.file_size)
+        name = info.filename[: max(12, MAX_LINE_LEN - 16)]
+        lines.append(f"{sz:>9}  {tag}{name}")
+
+    tail: list[str] = []
+    extra = len(infos) - MAX_HEAD_LINES
+    if extra > 0:
+        tail.append(f"  ·  +{extra:,} more file(s) inside archive")
+    if enc_count:
+        tail.append(f"  !  {enc_count:,} encrypted member(s) (password required)")
+
+    ratio = int(round((1.0 - (archive_size / total_uncomp)) * 100)) if total_uncomp > 0 else 0
+    note = (
+        f"ZIP · {len(infos):,} file(s) · {fmt_bytes(archive_size)} -> "
+        f"{fmt_bytes(total_uncomp)} ({ratio}% saved) · z Extract"
+    )
+    return FilePreview(
+        kind="text",
+        encoding="ZIP",
+        head_lines=tuple(lines),
+        tail_lines=tuple(tail),
+        note=note,
+        truncated=extra > 0,
+    )
+
+
 def read_file_preview(path: str | Path, *, is_link: bool = False) -> FilePreview:
     """Read a bounded head/tail or binary hex preview without loading full files into RAM."""
     if is_link:
@@ -117,6 +166,12 @@ def read_file_preview(path: str | Path, *, is_link: bool = False) -> FilePreview
             encoding="PDF",
             note="Encrypted PDF · password required (content not decoded)",
         )
+
+    # ZIP archive manifest preview (before falling back to raw hex dump)
+    if Path(raw_path).suffix.lower() == ".zip" and (
+        head_raw.startswith(b"PK\x03\x04") or head_raw.startswith(b"PK\x05\x06")
+    ):
+        return _read_zip_preview(raw_path, size)
 
     probe = head_raw[:4096]
     if _is_binary_sample(probe):

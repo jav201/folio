@@ -2,16 +2,23 @@
 from __future__ import annotations
 
 import threading
+import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from folio.fileops import (
     FileOpError,
+    execute_extract,
     execute_transfer,
+    execute_zip,
+    plan_extract,
     plan_transfer,
+    plan_zip,
     safe_create_folder,
     safe_rename,
+    send_to_trash,
 )
 
 
@@ -183,3 +190,122 @@ def test_safe_rename_and_safe_create_folder_enforce_safety(tmp_path: Path):
         safe_create_folder(tmp_path, "sub_new")
     with pytest.raises(FileOpError, match="path separators"):
         safe_create_folder(tmp_path, "a/b")
+
+
+def test_zip_create_keep_both_deduplicates_names_and_handles_cancel(tmp_path: Path):
+    dir_a = tmp_path / "dir_a"
+    dir_b = tmp_path / "dir_b"
+    out_dir = tmp_path / "out"
+    for d in (dir_a, dir_b, out_dir):
+        d.mkdir()
+    f_a = dir_a / "notes.txt"
+    f_b = dir_b / "notes.txt"
+    f_a.write_text("from A", encoding="utf-8")
+    f_b.write_text("from B", encoding="utf-8")
+    (dir_b / "sub").mkdir()
+    (dir_b / "sub" / "cal.csv").write_text("rpm,nm\n1000,120\n", encoding="utf-8")
+
+    plan1 = plan_zip([str(f_a), str(f_b), str(dir_b / "sub")], str(out_dir), "release_pack")
+    assert plan1.can_commit is True
+    assert plan1.archive_name == "release_pack.zip"
+    out1 = execute_zip(plan1)
+    assert out1.error == ""
+    assert out1.files_added == 3
+    with zipfile.ZipFile(out1.archive_path, "r") as zf:
+        names = set(zf.namelist())
+        assert "notes.txt" in names
+        assert "notes (2).txt" in names
+        assert "sub/cal.csv" in names
+
+    # Second zip with same name under default KEEP BOTH -> creates "release_pack - copy.zip"
+    plan2 = plan_zip([str(f_a)], str(out_dir), "release_pack.zip", policy="keep_both")
+    assert plan2.collision is True
+    assert plan2.archive_name == "release_pack - copy.zip"
+    out2 = execute_zip(plan2)
+    assert Path(out2.archive_path).name == "release_pack - copy.zip"
+    assert Path(out2.archive_path).exists()
+
+    # Cancelled zip discards temp archive cleanly without leaving partial output
+    ev = threading.Event()
+    ev.set()
+    plan3 = plan_zip([str(f_a)], str(out_dir), "aborted.zip")
+    out3 = execute_zip(plan3, cancel_event=ev)
+    assert out3.cancelled is True
+    assert not (out_dir / "aborted.zip").exists()
+    assert list(out_dir.glob(".folio-zip-*")) == []
+
+
+def test_zip_extract_blocks_zip_slip_and_extracts_clean_archive(tmp_path: Path):
+    evil_zip = tmp_path / "evil.zip"
+    with zipfile.ZipFile(evil_zip, "w") as zf:
+        zf.writestr("../escape.txt", "pwned")
+    evil_dest = tmp_path / "extract_evil"
+    evil_plan = plan_extract(str(evil_zip), str(evil_dest))
+    assert evil_plan.can_commit is False
+    assert "../escape.txt" in evil_plan.unsafe_entries
+    evil_out = execute_extract(evil_plan)
+    assert evil_out.extracted == ()
+    assert not (tmp_path / "escape.txt").exists()
+
+    good_zip = tmp_path / "good.zip"
+    with zipfile.ZipFile(good_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("docs/readme.txt", "hello folio")
+        zf.writestr("cal.csv", "a,b\n1,2\n")
+
+    dest_new = tmp_path / "good_out"
+    plan = plan_extract(str(good_zip), str(dest_new), policy="keep_both")
+    assert plan.can_commit is True
+    assert plan.will_create_dir is True
+    assert plan.entry_count == 2
+
+    out = execute_extract(plan)
+    assert len(out.extracted) == 2
+    assert (dest_new / "docs" / "readme.txt").read_text(encoding="utf-8") == "hello folio"
+    assert (dest_new / "cal.csv").read_text(encoding="utf-8") == "a,b\n1,2\n"
+
+    # Re-extracting under KEEP BOTH preserves existing files without overwrite
+    out_again = execute_extract(plan_extract(str(good_zip), str(dest_new), policy="keep_both"))
+    assert len(out_again.extracted) == 2
+    assert (dest_new / "cal - copy.csv").exists()
+
+
+def test_send_to_trash_dispatches_win32_gio_and_xdg_fallback(monkeypatch, tmp_path: Path):
+    f1 = tmp_path / "old_log.txt"
+    f1.write_text("log", encoding="utf-8")
+
+    # 1. Windows Recycle Bin seam
+    win_calls: list[str] = []
+    res_win = send_to_trash([str(f1)], platform_name="win32", win32_trash_fn=lambda p: win_calls.append(p))
+    assert res_win.backend == "win32-recycle-bin"
+    assert res_win.trashed == (str(f1),)
+    assert win_calls == [str(f1)]
+
+    # 2. Linux gio trash argv-list seam
+    cmds: list[list[str]] = []
+
+    def fake_run(argv, **_kw):
+        cmds.append(list(argv))
+        return SimpleNamespace(returncode=0, stderr="")
+
+    res_gio = send_to_trash(
+        [str(f1)],
+        platform_name="linux",
+        which=lambda name: "/usr/bin/gio" if name == "gio" else None,
+        run_cmd=fake_run,
+    )
+    assert res_gio.backend == "gio-trash"
+    assert cmds == [["/usr/bin/gio", "trash", "--", str(f1)]]
+
+    # 3. Pure XDG Trash fallback (isolated XDG_DATA_HOME, never touches real user Trash)
+    xdg_home = tmp_path / "xdg_data"
+    monkeypatch.setenv("XDG_DATA_HOME", str(xdg_home))
+    res_xdg = send_to_trash(
+        [str(f1)],
+        platform_name="linux",
+        which=lambda _name: None,
+    )
+    assert res_xdg.backend == "xdg-trash"
+    assert res_xdg.trashed == (str(f1),)
+    assert not f1.exists()
+    assert (xdg_home / "Trash" / "files" / "old_log.txt").read_text(encoding="utf-8") == "log"
+    assert (xdg_home / "Trash" / "info" / "old_log.txt.trashinfo").exists()

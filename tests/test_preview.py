@@ -1,6 +1,7 @@
 """Unit tests for folio.preview: bounded head/tail text, binary hex, encrypted PDF, symlink safety."""
 from __future__ import annotations
 
+import zipfile
 from pathlib import Path
 
 from folio.preview import HEAD_BYTES, read_file_preview
@@ -50,3 +51,22 @@ def test_encrypted_pdf_empty_and_symlink_report_honestly(tmp_path: Path):
 
     missing = read_file_preview(tmp_path / "missing.txt")
     assert missing.kind == "error"
+
+
+def test_zip_preview_lists_manifest_and_flags_corrupt_zip(tmp_path: Path):
+    arc = tmp_path / "deliverable.zip"
+    with zipfile.ZipFile(arc, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("calibration/torque_map.a2l", "TORQUE_MAX = 420\n" * 20)
+        zf.writestr("readme.md", "# Release\n")
+
+    pv = read_file_preview(arc)
+    assert pv.kind == "text"
+    assert pv.encoding == "ZIP"
+    assert any("calibration/torque_map.a2l" in ln for ln in pv.head_lines)
+    assert "z Extract" in pv.note
+
+    bad = tmp_path / "corrupt.zip"
+    bad.write_bytes(b"PK\x03\x04corrupt_not_valid_zip_payload")
+    pv_bad = read_file_preview(bad)
+    assert pv_bad.kind == "error"
+    assert "ZIP" in pv_bad.note

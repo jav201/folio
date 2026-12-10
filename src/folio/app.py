@@ -27,9 +27,24 @@ from folio.actions import (
     reveal_in_file_manager,
 )
 from folio.bookmarks import ARCHIVE_GROUP, DEFAULT_GROUP, BookmarkStore
-from folio.fileops import FileOpError, OperationOutcome, safe_create_folder, safe_rename
+from folio.fileops import (
+    ExtractOutcome,
+    FileOpError,
+    OperationOutcome,
+    TrashOutcome,
+    ZipOutcome,
+    safe_create_folder,
+    safe_rename,
+)
 from folio.models import SORT_LABELS, SORT_MODES, Entry, MarkedQueue, clip, fmt_bytes, norm_key
-from folio.op_modals import FuzzyWorkspaceHubModal, NamePromptModal, OperationReviewModal
+from folio.op_modals import (
+    FuzzyWorkspaceHubModal,
+    NamePromptModal,
+    OperationReviewModal,
+    TrashConfirmModal,
+    ZipCreateModal,
+    ZipExtractModal,
+)
 from folio.preview import FilePreview, read_file_preview
 from folio.scanner import (
     DirectoryMetadata,
@@ -105,7 +120,7 @@ class HelpModal(ModalScreen[None]):
             "Groups & Roots [ / ] Switch group · 1-9 Group pins · p Pin · Ctrl+G Assign group · Ctrl+O Hub · a Open",
             "Filter & Sort  / Instant filename filter · Ctrl+F Content search · Esc Clear · o Sort",
             "Quick Actions  y Copy path(s) · e Open file · x Explorer/FM · ! Shell here",
-            "Queue & Ops    Space Mark · X Clear · c Copy · m Move · R Rename · N New folder",
+            "Queue & Ops    Space Mark · X Clear · c Copy · m Move · z Zip/Extract · D Trash · R Rename · N New",
             "Appearance     t Palette (Corgi/Darkside/Ledger) · b Bar form · l Toggle log · r Rescan",
             "System         Ctrl+P Command palette · ? Keys · Q Quit & cd · q Quit",
         ])
@@ -138,6 +153,8 @@ class FolioCommands(Provider):
             ("Open terminal here (!)", "Spawn a terminal in the selected folder", app.action_open_shell),
             ("Copy marked / selected (c)", "Open pre-flight Copy review dialog", app.action_copy_op),
             ("Move marked / selected (m)", "Open pre-flight Move review dialog", app.action_move_op),
+            ("Zip marked / Extract .zip (z)", "Bundle items into .zip or safely extract selected .zip", app.action_zip_op),
+            ("Move to OS Trash / Recycle Bin (D)", "Reversible OS trash with pre-flight confirmation", app.action_trash_op),
             ("Rename selected item (R)", "Safely rename file or folder in place", app.action_rename_item),
             ("New folder (N)", "Create a new subfolder in active location", app.action_new_folder),
             ("Rescan current folder (r)", "Refresh filesystem metadata", app.action_rescan),
@@ -200,9 +217,9 @@ class FolioApp(App[None]):
     #modal-title { text-style: bold; color: $accent; margin-bottom: 1; }
     #modal-help { color: $dim; margin-bottom: 1; }
     #modal-error { color: $alert; height: 1; margin-bottom: 1; }
-    #folder-path, #name-input, #op-dest, #hub-query { height: 1; border: none; padding: 0 1; background: $ground; color: $ink; }
+    #folder-path, #name-input, #op-dest, #op-name, #hub-query { height: 1; border: none; padding: 0 1; background: $ground; color: $ink; }
     #folder-path, #name-input, #hub-query { margin-bottom: 1; }
-    #folder-path:focus, #name-input:focus, #op-dest:focus, #hub-query:focus { background: $selected; border-left: heavy $accent; }
+    #folder-path:focus, #name-input:focus, #op-dest:focus, #op-name:focus, #hub-query:focus { background: $selected; border-left: heavy $accent; }
     #hub-dialog { width: 92; max-width: 94%; height: 24; max-height: 92%; padding: 1 2; background: $panel; border: heavy $accent; }
     #hub-chips { height: 1; margin-bottom: 1; }
     #hub-list { height: 1fr; margin-bottom: 1; background: $ground; border: tall $track; }
@@ -210,9 +227,9 @@ class FolioApp(App[None]):
     #op-dialog { width: 90; max-width: 94%; height: 26; max-height: 92%; padding: 1 2; background: $panel; border: heavy $accent; }
     #op-title { text-style: bold; color: $accent; height: 1; }
     #op-summary { color: $source; text-style: bold; height: 1; margin-bottom: 1; }
-    #op-dest-row { height: 1; margin-bottom: 1; }
-    #op-dest-lbl { width: 13; color: $dim; }
-    #op-dest { width: 1fr; }
+    #op-name-row, #op-dest-row { height: 1; margin-bottom: 1; }
+    #op-name-lbl, #op-dest-lbl { width: 13; color: $dim; }
+    #op-name, #op-dest { width: 1fr; }
     #op-pins-row { height: 1; margin-bottom: 1; }
     #op-pins-lbl { width: 13; color: $dim; }
     #op-pins-row Button { margin-right: 1; }
@@ -241,6 +258,8 @@ class FolioApp(App[None]):
         Binding("exclamation_mark", "open_shell", "Shell", show=False),
         Binding("c", "copy_op", "Copy", show=False),
         Binding("m", "move_op", "Move", show=False),
+        Binding("z", "zip_op", "Zip", show=False),
+        Binding("D", "trash_op", "Trash", show=False),
         Binding("R", "rename_item", "Rename", show=False),
         Binding("N", "new_folder", "New folder", show=False),
         Binding("a", "add_folder", "Add", show=False),
@@ -940,6 +959,113 @@ class FolioApp(App[None]):
 
     def action_move_op(self) -> None:
         self._open_transfer_modal("MOVE")
+
+    def action_zip_op(self) -> None:
+        sources = self.marked.sorted_paths()
+        cur = self.selected_entry()
+
+        # Empty marked queue + selected .zip file -> safe extract modal
+        if not sources and cur is not None and cur.kind == "file" and Path(cur.path).suffix.lower() == ".zip":
+            default_extract = str(Path(cur.path).parent / Path(cur.path).stem)
+
+            def _on_extract(outcome: ExtractOutcome | None) -> None:
+                if outcome is None:
+                    self.log_event("Extract cancelled · no files written")
+                    return
+                ok_n = len(outcome.extracted)
+                sk_n = len(outcome.skipped)
+                fail_n = len(outcome.failed)
+                sev = "error" if fail_n else ("warning" if (sk_n or outcome.cancelled) else "information")
+                detail = f"EXTRACT finished · {ok_n} ok · {sk_n} skipped · {fail_n} failed"
+                if outcome.cancelled:
+                    detail += " (cancelled)"
+                elif fail_n:
+                    detail += f" ({outcome.failed[0][1]})"
+                self.log_event(detail, severity=sev)
+                if ok_n:
+                    self.action_rescan()
+                else:
+                    self.refresh_surfaces()
+
+            self.push_screen(ZipExtractModal(cur.path, default_extract), _on_extract)
+            return
+
+        if not sources and cur is not None:
+            sources = [cur.path]
+        if not sources:
+            self.log_event("Select or mark items before zipping", severity="warning")
+            return
+
+        if len(sources) == 1:
+            base_stem = Path(sources[0]).stem or Path(sources[0]).name or "archive"
+        else:
+            base_stem = (self.root.name if self.root is not None else "folio_pack") + "_pack"
+        default_name = f"{base_stem}.zip"
+        default_dest = (
+            str(Path(cur.path).parent)
+            if (cur is not None and cur.kind == "file")
+            else (self.root.path if self.root is not None else self._default_destination())
+        )
+
+        def _on_zip(outcome: ZipOutcome | None) -> None:
+            if outcome is None:
+                self.log_event("Zip cancelled · no archive created")
+                return
+            if outcome.error:
+                self.log_event(f"ZIP failed · {outcome.error}", severity="error")
+                return
+            if outcome.cancelled:
+                self.log_event("ZIP cancelled · temp archive discarded", severity="warning")
+                return
+            if outcome.skipped:
+                self.log_event(f"ZIP skipped · {Path(outcome.archive_path).name} already exists", severity="warning")
+                return
+            if outcome.destination_dir and (self.root is None or norm_key(outcome.destination_dir) != norm_key(self.root.path)):
+                try:
+                    self.bookmarks.record_destination(outcome.destination_dir, group=self.active_group)
+                except Exception:
+                    pass
+            self.log_event(
+                f"ZIP created · {Path(outcome.archive_path).name} ({outcome.files_added} file(s) · {fmt_bytes(outcome.compressed_bytes)})"
+            )
+            self.action_rescan()
+
+        self.push_screen(ZipCreateModal(sources, default_name, default_dest), _on_zip)
+
+    def action_trash_op(self) -> None:
+        sources = self.marked.sorted_paths()
+        if not sources:
+            cur = self.selected_entry()
+            if cur is not None and (self.root is None or cur.uid != self.root.uid):
+                sources = [cur.path]
+        if not sources:
+            self.log_event("Select a file/subfolder or mark items before moving to Trash", severity="warning")
+            return
+        if self.root is not None:
+            root_key = norm_key(self.root.path)
+            if any(norm_key(p) == root_key for p in sources):
+                self.log_event("Refusing to trash the active workspace root directly", severity="error")
+                return
+
+        def _on_trash(outcome: TrashOutcome | None) -> None:
+            if outcome is None:
+                self.log_event("Trash cancelled · no files moved")
+                return
+            for p in outcome.trashed:
+                self.marked.discard(p)
+            ok_n = len(outcome.trashed)
+            fail_n = len(outcome.failed)
+            sev = "error" if fail_n else "information"
+            detail = f"TRASH ({outcome.backend}) · {ok_n} moved · {fail_n} failed"
+            if fail_n:
+                detail += f" ({outcome.failed[0][1]})"
+            self.log_event(detail, severity=sev)
+            if ok_n:
+                self.action_rescan()
+            else:
+                self.refresh_surfaces()
+
+        self.push_screen(TrashConfirmModal(sources), _on_trash)
 
     def action_rename_item(self) -> None:
         cur = self.selected_entry()
