@@ -1,0 +1,131 @@
+{
+  "title": "folio v1.1 — Round 3: Explorer / Folder Crawler & Root Finder (3 Layout Options)",
+  "subtitle": "All 3 options share the Corgi palette, 4-row chrome budget (11.8% at 120x34), `f` Workbench<->Explorer toggle, lazy 1-level folder crawling, direct `p` / `Ctrl+G` pinning, and a cancellable `/` Root Finder.",
+  "question": "Which Explorer / Folder Crawler layout (or combination) should we build into folio v1.1?",
+  "variants": [
+    {
+      "id": "1",
+      "name": "Option 1 — Explorer Split (2-Pane Classic)",
+      "summary": "Classic OS Explorer split: Left (44%) pure Folders-only lazy tree with drive/root chips (`~`, `C:`, `D:`, `E:`) and inline `★ Group` badges; Right (56%) spacious live Files table (`NAME · TYPE · SIZE · MODIFIED`) that flips cleanly to Root Finder results on `/`.",
+      "pros": [
+        "Maximum horizontal room for both deep folder hierarchies and full file columns (Type, Size, Modified)",
+        "Familiar 2-pane Explorer mental model — zero learning curve",
+        "Multiple tree branches stay expanded simultaneously while comparing folders",
+        "Inline `★ Work` / `★ Clients` badges show group ownership right on each folder row"
+      ],
+      "cons": [
+        "Active group's `[1]–[9]` Dock slot list is hidden while in Explorer (only inline `★ Group` badges + top-bar active group pill show)"
+      ],
+      "frames": [
+        {
+          "label": "Browse: Folders Tree + Files Table (120x34)",
+          "path": "captures/png/opt1__browse_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "Top bar mode pills `[ WORKBENCH ] [f EXPLORER]` + active target group",
+            "Left pane shows pure folders only with drive chips (`d` cycles) and `★ Group` badges",
+            "Right pane shows instant files of highlighted folder (`NAME · TYPE · SIZE · MODIFIED`)"
+          ]
+        },
+        {
+          "label": "Root Finder Active: `/` under D:\\Projects (120x34)",
+          "path": "captures/png/opt1__finder_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "Right pane flips to live streaming `[DIR ]` / `[FILE]` Finder results under `D:\\Projects`",
+            "Press `p` or `Ctrl+G` on any hit to pin/group its folder directly; `g` reveals it in the left tree"
+          ]
+        },
+        {
+          "label": "Narrow Terminal Adaptation (80x24)",
+          "path": "captures/png/opt1__browse_80x24.png",
+          "size": "80x24",
+          "callouts": [
+            "Focuses active pane full-width (`Tab` toggles Folders <-> Files) with zero column crush"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "name": "Option 2 — 3-Pane Curator (Live Dock + Folders + Files/Finder)",
+      "summary": "Keeps the 24-col QuickDock live on the far left (`◀ WORK (1/3) ▶`, `[1]–[9]` pins), puts the Folders-only lazy crawler in the center (38%), and shows Files / Root Finder hits on the right — letting you watch your active group fill up in real time as you tap `p`.",
+      "pros": [
+        "Immediate visual feedback: tap `p` in the center crawler and watch the folder pop straight into `[1]–[9]` in the left Dock",
+        "Switch target groups with `[` / `]` and immediately see every existing pin in `Work` vs `Clients`",
+        "Zero mode disorientation — the left rail stays anchored identically to Workbench mode"
+      ],
+      "cons": [
+        "Tighter horizontal columns at `120×34` (3 columns: 24 / 45 / 49 cols; Modified column drops on the Files table)",
+        "Dock auto-hides at `80×24` where space requires 1 pane at a time"
+      ],
+      "frames": [
+        {
+          "label": "Browse: Live Dock + Folders Tree + Files (120x34)",
+          "path": "captures/png/opt2__browse_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "Far-left QuickDock stays live so you curate `[1]–[9]` slots directly while crawling",
+            "Center pure folders tree + Right live files table (`NAME · TYPE · SIZE`)"
+          ]
+        },
+        {
+          "label": "Root Finder Active: Live Dock + Finder Results (120x34)",
+          "path": "captures/png/opt2__finder_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "Find folders across disk and pin them straight into the visible left Dock group"
+          ]
+        },
+        {
+          "label": "Narrow Terminal Adaptation (80x24)",
+          "path": "captures/png/opt2__browse_80x24.png",
+          "size": "80x24",
+          "callouts": [
+            "Dock hides cleanly at 80 cols so the Folders crawler stays full-width"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "3",
+      "name": "Option 3 — Miller Crawler (Parent | Folders | Files + Finder Drawer)",
+      "summary": "macOS Finder / yazi-style 3-column horizontal glide (`Parent` 23% | `Current Folders` 34% | `Files` 43%) with zero tree indentation drift at any depth; pressing `/` expands a wide 74% Root Finder drawer across the right two columns while keeping your Find Root anchored on the left.",
+      "pros": [
+        "Zero indentation waste even 10 levels deep (`D:\\Clients\\2026\\OEM\\ECU\\Rev4\\Cal`)",
+        "Fastest horizontal `h/j/k/l` glide across deep folder trees",
+        "Root Finder gets a wide 74% drawer spanning Center+Right while keeping the Find Root anchored on the left"
+      ],
+      "cons": [
+        "Shows only one active branch path at a time (cannot leave two distant branches expanded simultaneously)"
+      ],
+      "frames": [
+        {
+          "label": "Browse: 3-Column Miller Glide (120x34)",
+          "path": "captures/png/opt3__browse_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "Left column shows Parent siblings; Center shows Current subfolders with `★ Group`; Right shows live Files",
+            "Zero tree indentation drift regardless of folder depth"
+          ]
+        },
+        {
+          "label": "Root Finder Active: Anchored Root + Wide 74% Drawer (120x34)",
+          "path": "captures/png/opt3__finder_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "Left stays anchored on `FIND ROOT: Projects`; wide 74% right drawer shows full relative paths without truncation"
+          ]
+        },
+        {
+          "label": "Narrow Terminal Adaptation (80x24)",
+          "path": "captures/png/opt3__browse_80x24.png",
+          "size": "80x24",
+          "callouts": [
+            "Shows Current Folders column full-width (`Tab` flips to Files)"
+          ]
+        }
+      ]
+    }
+  ]
+}

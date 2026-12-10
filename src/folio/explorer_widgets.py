@@ -1,0 +1,744 @@
+"""Production Option 3 Miller Crawler & Root Finder Drawer widgets for FolioApp."""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from rich.text import Text
+from textual import events
+from textual.binding import Binding
+from textual.widgets import Static
+
+from folio.explorer import EXPLORER_SORT_LABELS, FileItem, FindHit, FolderItem
+from folio.models import clip, fmt_bytes, fmt_time, norm_key
+from folio.widgets import tail_clip
+
+if TYPE_CHECKING:
+    from folio.app import FolioApp
+
+_HIGHLIGHT_EXTS = frozenset({"A2L", "S19", "BIN", "HEX", "PY", "JSON", "CSV", "PS1", "YAML", "YML", "TOML"})
+
+
+def _window_slice(total: int, cursor: int, capacity: int) -> tuple[int, int]:
+    """Compute a stable viewport slice `[start, end)` that keeps `cursor` visible."""
+    if total <= 0 or capacity <= 0:
+        return (0, 0)
+    if total <= capacity:
+        return (0, total)
+    clamped = max(0, min(cursor, total - 1))
+    half = capacity // 2
+    start = max(0, min(clamped - half, total - capacity))
+    return (start, start + capacity)
+
+
+def _pinned_group_for(app: FolioApp, path: str) -> str:
+    """Return pinned group name for `path`, or empty string if not pinned."""
+    if not app.bookmarks.is_pinned(path):
+        return ""
+    return app.bookmarks.group_for_path(path)
+
+
+class MillerParentPane(Static):
+    """Option 3 Left Column: Parent siblings (Browse, 23%) or anchored FIND ROOT (Finder, 26%)."""
+
+    can_focus = True
+    BINDINGS = [
+        Binding("up", "prev_row", "Up", show=False),
+        Binding("k", "prev_row", "Up", show=False),
+        Binding("down", "next_row", "Down", show=False),
+        Binding("j", "next_row", "Down", show=False),
+        Binding("right", "activate_row", "Enter", show=False),
+        Binding("l", "activate_row", "Enter", show=False),
+        Binding("enter", "activate_row", "Enter", show=False),
+        Binding("home", "first_row", "Top", show=False),
+        Binding("g", "first_row", "Top", show=False),
+        Binding("end", "last_row", "Bottom", show=False),
+        Binding("G", "last_row", "Bottom", show=False),
+    ]
+
+    def __init__(self, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self._row_paths: list[tuple[int, str]] = []  # (visual_y, folder_path)
+
+    def _move(self, delta: int) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        if app.explorer_finder_active:
+            return
+        app.explorer_move_parent(delta)
+
+    def action_prev_row(self) -> None:
+        self._move(-1)
+
+    def action_next_row(self) -> None:
+        self._move(1)
+
+    def action_first_row(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        if app.explorer_finder_active:
+            app.action_explorer_reveal_hit()
+            return
+        app.explorer_move_parent(-10_000)
+
+    def action_last_row(self) -> None:
+        self._move(10_000)
+
+    def action_activate_row(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        if app.explorer_finder_active:
+            app.query_one("#explorer-right", ExplorerFilesFinderPane).focus()
+            return
+        app.query_one("#explorer-center", MillerCurrentPane).focus()
+
+    def on_click(self, event: events.Click) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        if app.explorer_finder_active:
+            return
+        for line_y, path in self._row_paths:
+            if line_y == event.y:
+                app.explorer_select_parent_path(path)
+                return
+
+    def on_focus(self) -> None:
+        self.refresh()
+        self.app.refresh_key_legend()  # type: ignore[attr-defined]
+
+    def on_blur(self) -> None:
+        self.refresh()
+        self.app.refresh_key_legend()  # type: ignore[attr-defined]
+
+    def render(self) -> Text:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        pal = app.pal
+        w = max(16, self.content_size.width or 24)
+        h = max(6, self.content_size.height or 24)
+        out = Text(no_wrap=True, overflow="crop")
+        self._row_paths = []
+
+        if app.explorer_finder_active:
+            root_path = app.explorer_find_root or app.explorer_dir
+            root_name = Path(root_path).name or root_path
+            out.append("FIND ROOT\n", style=f"bold {pal['accent']}")
+            out.append("─" * w + "\n", style=str(pal["track"]))
+            out.append(f"▾ {clip(root_name, max(6, w - 3)).rstrip()}\n", style=f"bold {pal['accent']} on {pal['selected']}")
+            cap = max(1, h - 3)
+            for f in app.explorer_find_root_folders[:cap]:
+                grp = _pinned_group_for(app, f.path)
+                mark = " ★" if grp else ""
+                nw = max(6, w - 4 - len(mark))
+                out.append(f"  ▸ {clip(f.name, nw).rstrip()}", style=str(pal["dim"]))
+                if mark:
+                    out.append(mark, style=str(pal["accent"] if grp == app.active_group else pal["source"]))
+                out.append("\n")
+            if len(app.explorer_find_root_folders) > cap:
+                out.append(f"  +{len(app.explorer_find_root_folders) - cap} more", style=str(pal["dim"]))
+            return out
+
+        # Browse mode: at filesystem root show system anchors, otherwise sibling folders of explorer_dir
+        if app.explorer_parent_dir is None:
+            out.append("ROOTS / DRIVES\n", style=f"bold {pal['dim']}")
+            out.append("─" * w + "\n", style=str(pal["track"]))
+            cur_key = norm_key(app.explorer_dir)
+            cap = max(1, h - 2)
+            anchors = app.explorer_anchors
+            active_idx = next((i for i, a in enumerate(anchors) if norm_key(a.path) == cur_key), 0)
+            start, end = _window_slice(len(anchors), active_idx, cap)
+            line_y = 2
+            for anc in anchors[start:end]:
+                is_cur = norm_key(anc.path) == cur_key
+                self._row_paths.append((line_y, anc.path))
+                lbl = f"{anc.label}  {tail_clip(anc.path, max(6, w - len(anc.label) - 5))}"
+                if is_cur:
+                    out.append(f"▸ {clip(lbl, w - 2).rstrip()}\n", style=f"bold {pal['accent']} on {pal['selected']}")
+                else:
+                    out.append(f"  {clip(lbl, w - 2).rstrip()}\n", style=str(pal["ink"]))
+                line_y += 1
+            return out
+
+        p_name = Path(app.explorer_parent_dir).name or app.explorer_parent_dir
+        out.append("PARENT: ", style=f"bold {pal['dim']}")
+        out.append(clip(p_name, max(6, w - 8)).rstrip() + "\n", style=f"bold {pal['ink']}")
+        out.append("─" * w + "\n", style=str(pal["track"]))
+
+        siblings: tuple[FolderItem, ...] = app.explorer_parent_folders
+        if not siblings:
+            out.append("  (No sibling folders)", style=str(pal["dim"]))
+            return out
+
+        cur_key = norm_key(app.explorer_dir)
+        active_idx = next((i for i, f in enumerate(siblings) if norm_key(f.path) == cur_key), 0)
+        cap = max(1, h - 2)
+        start, end = _window_slice(len(siblings), active_idx, cap)
+        line_y = 2
+        for f in siblings[start:end]:
+            is_cur = norm_key(f.path) == cur_key
+            self._row_paths.append((line_y, f.path))
+            grp = _pinned_group_for(app, f.path)
+            tag = " ★" if grp else ""
+            nw = max(6, w - 3 - len(tag))
+            name_str = clip(f.name, nw).rstrip()
+            if is_cur:
+                out.append(f"▸ {name_str}{tag}\n", style=f"bold {pal['accent']} on {pal['selected']}")
+            else:
+                out.append(f"  {name_str}", style=str(pal["ink"]))
+                if tag:
+                    out.append(tag, style=str(pal["accent"] if grp == app.active_group else pal["source"]))
+                out.append("\n")
+            line_y += 1
+        return out
+
+
+class MillerCurrentPane(Static):
+    """Option 3 Center Column: Drive/Root chips + direct subfolders of `explorer_dir` (zero indentation drift)."""
+
+    can_focus = True
+    BINDINGS = [
+        Binding("up", "prev_row", "Up", show=False),
+        Binding("k", "prev_row", "Up", show=False),
+        Binding("down", "next_row", "Down", show=False),
+        Binding("j", "next_row", "Down", show=False),
+        Binding("pageup", "page_up", "Page up", show=False),
+        Binding("pagedown", "page_down", "Page down", show=False),
+        Binding("home", "first_row", "Top", show=False),
+        Binding("g", "first_row", "Top", show=False),
+        Binding("end", "last_row", "Bottom", show=False),
+        Binding("G", "last_row", "Bottom", show=False),
+        Binding("right", "drill_in", "Drill in", show=False),
+        Binding("l", "drill_in", "Drill in", show=False),
+        Binding("left", "glide_up", "Parent", show=False),
+        Binding("h", "glide_up", "Parent", show=False),
+        Binding("u", "glide_up", "Parent", show=False),
+        Binding("enter", "open_workbench", "Open in Workbench", show=False),
+    ]
+
+    def __init__(self, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self._chip_spans: list[tuple[int, int, str]] = []  # (x0, x1, anchor_path)
+        self._sort_span: tuple[int, int] | None = None  # (x0, x1) on line 1
+        self._row_indices: list[tuple[int, int]] = []  # (visual_y, folder_idx)
+
+    def _move(self, delta: int) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        app.explorer_move_center(delta)
+
+    def action_prev_row(self) -> None:
+        self._move(-1)
+
+    def action_next_row(self) -> None:
+        self._move(1)
+
+    def action_page_up(self) -> None:
+        self._move(-max(5, (self.content_size.height or 16) - 6))
+
+    def action_page_down(self) -> None:
+        self._move(max(5, (self.content_size.height or 16) - 6))
+
+    def action_first_row(self) -> None:
+        self._move(-100_000)
+
+    def action_last_row(self) -> None:
+        self._move(100_000)
+
+    def action_drill_in(self) -> None:
+        self.app.explorer_drill_in()  # type: ignore[attr-defined]
+
+    def action_glide_up(self) -> None:
+        self.app.explorer_glide_up()  # type: ignore[attr-defined]
+
+    def action_open_workbench(self) -> None:
+        self.app.explorer_open_in_workbench()  # type: ignore[attr-defined]
+
+    def on_click(self, event: events.Click) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        if event.y == 0:
+            for x0, x1, path in self._chip_spans:
+                if x0 <= event.x < x1:
+                    app.explorer_jump_to_dir(path)
+                    return
+            return
+        if event.y == 1 and self._sort_span is not None:
+            sx0, sx1 = self._sort_span
+            if sx0 <= event.x < sx1:
+                app.explorer_cycle_folder_sort()
+                return
+            return
+        for line_y, idx in self._row_indices:
+            if line_y == event.y:
+                if idx == app.explorer_folder_cursor:
+                    app.explorer_drill_in()
+                else:
+                    app.explorer_set_center_cursor(idx)
+                return
+
+    def on_focus(self) -> None:
+        self.refresh()
+        self.app.refresh_key_legend()  # type: ignore[attr-defined]
+
+    def on_blur(self) -> None:
+        self.refresh()
+        self.app.refresh_key_legend()  # type: ignore[attr-defined]
+
+    def render(self) -> Text:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        pal = app.pal
+        w = max(20, self.content_size.width or 34)
+        h = max(8, self.content_size.height or 24)
+        out = Text(no_wrap=True, overflow="crop")
+        self._chip_spans = []
+        self._row_indices = []
+
+        # Line 0: Drive / Root anchor chips
+        out.append("ROOTS ", style=f"bold {pal['dim']}")
+        x_pos = 6
+        active_anc = app.explorer_active_anchor_path()
+        for anc in app.explorer_anchors:
+            chip_txt = f" {anc.label} "
+            if x_pos + len(chip_txt) > w:
+                break
+            is_act = bool(active_anc) and norm_key(anc.path) == norm_key(active_anc)
+            style = f"bold {pal['ground']} on {pal['accent']}" if is_act else f"{pal['ink']} on {pal['elevated']}"
+            out.append(chip_txt, style=style)
+            self._chip_spans.append((x_pos, x_pos + len(chip_txt), anc.path))
+            x_pos += len(chip_txt)
+            if x_pos < w:
+                out.append(" ")
+                x_pos += 1
+        if w - x_pos >= 8:
+            out.append("d cycle", style=str(pal["dim"]))
+        out.append("\n")
+
+        # Line 1: Current folder heading + visible clickable sort pill (+ narrow-mode files cue)
+        dir_name = Path(app.explorer_dir).name or app.explorer_dir
+        folders = app.explorer_center_listing.folders
+        sort_lbl = EXPLORER_SORT_LABELS.get(app.explorer_folder_sort, "A-Z")
+        sort_pill_txt = f"o {sort_lbl}"
+        narrow_cue = f" [Tab->{len(app.explorer_right_listing.files)}f]" if app.size.width < 96 else f" ({len(folders)})"
+        out.append("FOLDERS IN: ", style=f"bold {pal['dim']}")
+        name_budget = max(6, w - 12 - len(narrow_cue) - len(sort_pill_txt) - 2)
+        name_clipped = clip(dir_name, name_budget).rstrip()
+        out.append(name_clipped, style=f"bold {pal['source']}")
+        out.append(narrow_cue, style=str(pal["dim"]))
+        used_l1 = 12 + len(name_clipped) + len(narrow_cue)
+        self._sort_span = None
+        if w - used_l1 >= len(sort_pill_txt) + 1:
+            pad_l1 = w - used_l1 - len(sort_pill_txt)
+            out.append(" " * pad_l1)
+            sx0 = used_l1 + pad_l1
+            out.append("o ", style=f"bold {pal['accent']}")
+            out.append(sort_lbl, style=str(pal["source"]))
+            self._sort_span = (sx0, sx0 + len(sort_pill_txt))
+        out.append("\n")
+
+        # Line 2: Full-width rule
+        out.append("─" * w + "\n", style=str(pal["track"]))
+
+        if app.explorer_center_listing.error:
+            out.append(f"  ! {clip(app.explorer_center_listing.error, w - 4).rstrip()}\n", style=f"bold {pal['alert']}")
+            out.append("  ←/Backspace to return to parent", style=str(pal["dim"]))
+            return out
+
+        if not folders:
+            out.append("  (No subfolders here)\n", style=str(pal["dim"]))
+            n_files = len(app.explorer_center_listing.files)
+            if n_files:
+                out.append(f"  → / Tab inspect {n_files} file(s) on right\n", style=str(pal["source"]))
+            out.append("  ← parent · ↵ Open in Workbench\n", style=str(pal["dim"]))
+            out.append("\n  p", style=f"bold {pal['accent']}")
+            out.append(f" pin -> {app.active_group}\n", style=str(pal["dim"]))
+            out.append("  ^G", style=f"bold {pal['accent']}")
+            out.append(" assign group", style=str(pal["dim"]))
+            return out
+
+        # Reserve space for bottom inline hints only when comfortably fitting
+        show_hints = h >= 12 and len(folders) <= max(1, h - 8)
+        reserve = 4 if show_hints else 0
+        cap = max(1, h - 3 - reserve)
+        cur_idx = max(0, min(app.explorer_folder_cursor, len(folders) - 1))
+        start, end = _window_slice(len(folders), cur_idx, cap)
+
+        line_y = 3
+        for idx in range(start, end):
+            f = folders[idx]
+            is_sel = idx == cur_idx
+            self._row_indices.append((line_y, idx))
+            grp = _pinned_group_for(app, f.path)
+            badge = f" ★ {clip(grp, 10).rstrip()}" if (grp and w >= 28) else (" ★" if grp else "")
+            tail = " ›" if is_sel else ""
+            name_w = max(8, w - len(badge) - len(tail) - 3)
+            name_str = clip(f.name, name_w).rstrip()
+            pad = max(1, w - 2 - len(name_str) - len(badge) - len(tail))
+            if is_sel:
+                row = f"▸ {name_str}{' ' * pad}{badge}{tail}"
+                out.append(clip(row, w).rstrip() + "\n", style=f"bold {pal['accent']} on {pal['selected']}")
+            else:
+                out.append(f"  {name_str}", style=str(pal["ink"]))
+                if badge:
+                    out.append(" " * pad)
+                    out.append(badge, style=f"bold {pal['accent']}" if grp == app.active_group else str(pal["source"]))
+                out.append("\n")
+            line_y += 1
+
+        if show_hints:
+            out.append("\n  p", style=f"bold {pal['accent']}")
+            out.append(f" pin -> {clip(app.active_group, max(6, w - 12)).rstrip()}\n", style=str(pal["dim"]))
+            out.append("  ^G", style=f"bold {pal['accent']}")
+            out.append(" assign group\n", style=str(pal["dim"]))
+            out.append("  ←/→", style=f"bold {pal['accent']}")
+            out.append(" glide parent/child", style=str(pal["dim"]))
+        elif end < len(folders) or start > 0:
+            footer = f"  [{cur_idx + 1}/{len(folders)}] · p pin->{app.active_group}"
+            out.append(clip(footer, w).rstrip(), style=str(pal["dim"]))
+        return out
+
+
+class ExplorerFilesFinderPane(Static):
+    """Option 3 Right Column: Live Files of highlighted folder (43%) OR wide Root Finder Drawer (74%)."""
+
+    can_focus = True
+    BINDINGS = [
+        Binding("up", "prev_row", "Up", show=False),
+        Binding("k", "prev_row", "Up", show=False),
+        Binding("down", "next_row", "Down", show=False),
+        Binding("j", "next_row", "Down", show=False),
+        Binding("pageup", "page_up", "Page up", show=False),
+        Binding("pagedown", "page_down", "Page down", show=False),
+        Binding("home", "first_row", "Top", show=False),
+        Binding("end", "last_row", "Bottom", show=False),
+        Binding("G", "last_row", "Bottom", show=False),
+        Binding("g", "reveal_or_top", "Reveal / Top", show=False),
+        Binding("left", "back_to_center", "Back to folders", show=False),
+        Binding("h", "back_to_center", "Back to folders", show=False),
+        Binding("space", "toggle_mark", "Mark", show=False),
+        Binding("enter", "open_workbench", "Open in Workbench", show=False),
+    ]
+
+    def __init__(self, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self._row_indices: list[tuple[int, int]] = []  # (visual_y, row_idx)
+        self._sort_span: tuple[int, int] | None = None  # (x0, x1) on line 0
+        self._col_spans: list[tuple[int, int, str]] = []  # (x0, x1, target_sort_mode) on line 1
+
+    def _move(self, delta: int) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        app.explorer_move_right(delta)
+
+    def action_prev_row(self) -> None:
+        self._move(-1)
+
+    def action_next_row(self) -> None:
+        self._move(1)
+
+    def action_page_up(self) -> None:
+        self._move(-max(5, (self.content_size.height or 16) - 5))
+
+    def action_page_down(self) -> None:
+        self._move(max(5, (self.content_size.height or 16) - 5))
+
+    def action_first_row(self) -> None:
+        self._move(-100_000)
+
+    def action_last_row(self) -> None:
+        self._move(100_000)
+
+    def action_reveal_or_top(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        if app.explorer_finder_active:
+            app.action_explorer_reveal_hit()
+        else:
+            self._move(-100_000)
+
+    def action_back_to_center(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        if app.explorer_finder_active:
+            return
+        app.explorer_focus_center()
+
+    def action_toggle_mark(self) -> None:
+        self.app.explorer_toggle_mark()  # type: ignore[attr-defined]
+
+    def action_open_workbench(self) -> None:
+        self.app.explorer_open_in_workbench()  # type: ignore[attr-defined]
+
+    def on_click(self, event: events.Click) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        if event.y == 0 and self._sort_span is not None:
+            sx0, sx1 = self._sort_span
+            if sx0 <= event.x < sx1:
+                if app.explorer_finder_active:
+                    app.explorer_cycle_find_sort()
+                else:
+                    app.explorer_cycle_file_sort()
+                return
+        if event.y == 1 and not app.explorer_finder_active:
+            for x0, x1, col_mode in self._col_spans:
+                if x0 <= event.x < x1:
+                    app.explorer_set_file_sort(col_mode)
+                    return
+        for line_y, idx in self._row_indices:
+            if line_y == event.y:
+                app.explorer_set_right_cursor(idx)
+                return
+
+    def on_focus(self) -> None:
+        self.refresh()
+        self.app.refresh_key_legend()  # type: ignore[attr-defined]
+
+    def on_blur(self) -> None:
+        self.refresh()
+        self.app.refresh_key_legend()  # type: ignore[attr-defined]
+
+    def _render_finder(self, app: FolioApp, w: int, h: int) -> Text:
+        pal = app.pal
+        out = Text(no_wrap=True, overflow="crop")
+        self._row_indices = []
+        self._sort_span = None
+        self._col_spans = []
+
+        root_lbl = tail_clip(app.explorer_find_root or app.explorer_dir, max(12, w - 48))
+        hits: tuple[FindHit, ...] = app.explorer_find_hits
+        mode_tag = " [DEEP]" if app.explorer_find_deep else ""
+        sort_lbl = EXPLORER_SORT_LABELS.get(app.explorer_find_sort, "RANK")
+        sort_pill = f"o {sort_lbl}"
+        if app.explorer_find_running:
+            status_tail = " · searching…"
+        else:
+            reason_map = {
+                "hit_cap": "hit cap",
+                "dir_cap": "dir cap",
+                "time_cap": "time cap",
+                "depth_cap": "depth cap",
+            }
+            parts: list[str] = []
+            if app.explorer_find_stop_reason:
+                parts.append(reason_map.get(app.explorer_find_stop_reason, app.explorer_find_stop_reason))
+            if app.explorer_find_skipped_mounts:
+                noun = "mount" if app.explorer_find_skipped_mounts == 1 else "mounts"
+                parts.append(f"{app.explorer_find_skipped_mounts} {noun} skipped")
+            if app.explorer_find_stop_reason in {"dir_cap", "time_cap", "depth_cap"} and not app.explorer_find_deep:
+                parts.append("Alt+D deep")
+            status_tail = f" · {' · '.join(parts)}" if parts else ""
+        hdr_color = pal["warn"] if (app.explorer_find_running or app.explorer_find_stop_reason) else pal["source"]
+        if w >= 54:
+            prefix_txt = f"FIND RESULTS{mode_tag} "
+            out.append(prefix_txt, style=f"bold {pal['accent']}")
+            meta = clip(
+                f"under {root_lbl} · {len(hits)} hits · {app.explorer_find_dirs} dirs{status_tail}",
+                max(10, w - len(prefix_txt) - len(sort_pill) - 2),
+            ).rstrip()
+            out.append(meta, style=str(hdr_color))
+            used_l0 = len(prefix_txt) + len(meta)
+        else:
+            prefix_txt = "FIND "
+            out.append(prefix_txt, style=f"bold {pal['accent']}")
+            meta = clip(
+                f"{len(hits)} hits ({app.explorer_find_dirs} dirs){status_tail}",
+                max(10, w - len(prefix_txt) - len(sort_pill) - 2),
+            ).rstrip()
+            out.append(meta, style=str(hdr_color))
+            used_l0 = len(prefix_txt) + len(meta)
+        if w - used_l0 >= len(sort_pill) + 1:
+            pad_l0 = w - used_l0 - len(sort_pill)
+            out.append(" " * pad_l0)
+            sx0 = used_l0 + pad_l0
+            out.append("o ", style=f"bold {pal['accent']}")
+            out.append(sort_lbl, style=str(pal["source"]))
+            self._sort_span = (sx0, sx0 + len(sort_pill))
+        out.append("\n")
+
+        out.append("─" * w + "\n", style=str(pal["track"]))
+
+        if not hits:
+            if app.explorer_find_running:
+                out.append(f"  Searching under {tail_clip(app.explorer_find_root, max(12, w - 20))}…\n", style=str(pal["warn"]))
+            else:
+                out.append("  No matches found.\n", style=str(pal["dim"]))
+                extra = " · Alt+D deep" if (app.explorer_find_stop_reason and not app.explorer_find_deep) else ""
+                out.append(f"  Alt+F scope · Alt+H hidden{extra} · Esc clears", style=str(pal["dim"]))
+            return out
+
+        cap = max(1, h - 4)
+        cur_idx = max(0, min(app.explorer_right_cursor, len(hits) - 1))
+        start, end = _window_slice(len(hits), cur_idx, cap)
+        line_y = 2
+        for idx in range(start, end):
+            hit = hits[idx]
+            is_sel = idx == cur_idx
+            is_marked = app.marked.contains(hit.path)
+            self._row_indices.append((line_y, idx))
+            grp = _pinned_group_for(app, hit.folder_path)
+            tag = "[DIR ]" if hit.is_dir else "[FILE]"
+            badge = f" ★ {clip(grp, 9).rstrip()}" if (grp and w >= 54) else (" ★" if grp else "")
+            meta_txt = "folder" if hit.is_dir else (fmt_bytes(hit.size) if hit.size is not None else "—")
+            meta_w = 9
+            path_w = max(10, w - 10 - meta_w - len(badge) - 2)
+            rel = tail_clip(hit.rel_path, path_w)
+            prefix = "▸*" if (is_sel and is_marked) else ("▸ " if is_sel else ("* " if is_marked else "  "))
+            if is_sel:
+                row = f"{prefix}{tag} {rel:<{path_w}} {meta_txt:>{meta_w}}{badge}"
+                out.append(clip(row, w).rstrip() + "\n", style=f"bold {pal['accent']} on {pal['selected']}")
+            else:
+                out.append(prefix, style=f"bold {pal['accent']}" if is_marked else str(pal["dim"]))
+                out.append(tag, style=f"bold {pal['accent']}" if hit.is_dir else f"bold {pal['source']}")
+                out.append(f" {rel:<{path_w}} ", style=str(pal["ink"]))
+                out.append(f"{meta_txt:>{meta_w}}", style=str(pal["dim"]))
+                if badge:
+                    out.append(badge, style=f"bold {pal['accent']}" if grp == app.active_group else str(pal["source"]))
+                out.append("\n")
+            line_y += 1
+
+        if w >= 56:
+            out.append("\n  p", style=f"bold {pal['accent']}")
+            out.append(f" pin->{clip(app.active_group, 10).rstrip()} · ", style=str(pal["dim"]))
+            out.append("^G", style=f"bold {pal['accent']}")
+            out.append(" grp · ", style=str(pal["dim"]))
+            out.append("g", style=f"bold {pal['accent']}")
+            out.append(" reveal · ", style=str(pal["dim"]))
+            out.append("↵", style=f"bold {pal['accent']}")
+            out.append(" Open", style=str(pal["dim"]))
+        else:
+            out.append("\n  p", style=f"bold {pal['accent']}")
+            out.append(" pin · ", style=str(pal["dim"]))
+            out.append("^G", style=f"bold {pal['accent']}")
+            out.append(" grp · ", style=str(pal["dim"]))
+            out.append("g", style=f"bold {pal['accent']}")
+            out.append(" tree · ", style=str(pal["dim"]))
+            out.append("↵", style=f"bold {pal['accent']}")
+            out.append(" Open", style=str(pal["dim"]))
+        return out
+
+    def render(self) -> Text:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        w = max(24, self.content_size.width or 48)
+        h = max(8, self.content_size.height or 24)
+        if app.explorer_finder_active:
+            return self._render_finder(app, w, h)
+
+        pal = app.pal
+        out = Text(no_wrap=True, overflow="crop")
+        self._row_indices = []
+        self._sort_span = None
+        self._col_spans = []
+        focused = self.has_focus
+
+        target_path = app.explorer_right_listing.path or app.explorer_dir
+        target_name = Path(target_path).name or target_path
+        files: tuple[FileItem, ...] = app.explorer_right_listing.files
+        grp = _pinned_group_for(app, target_path)
+        fsort = app.explorer_file_sort
+        sort_lbl = EXPLORER_SORT_LABELS.get(fsort, "A-Z")
+        sort_pill = f"o {sort_lbl}"
+
+        out.append("FILES IN: ", style=f"bold {pal['dim']}")
+        cnt_txt = f" ({len(files)})"
+        grp_txt = f" ★ {clip(grp, 9).rstrip()}" if grp else ""
+        name_budget = max(8, w - 10 - len(cnt_txt) - len(grp_txt) - len(sort_pill) - 2)
+        name_clip = clip(target_name, name_budget).rstrip()
+        out.append(name_clip, style=f"bold {pal['ink']}")
+        out.append(cnt_txt, style=str(pal["source"]))
+        if grp_txt:
+            out.append(grp_txt, style=f"bold {pal['accent']}" if grp == app.active_group else str(pal["source"]))
+        used_l0 = 10 + len(name_clip) + len(cnt_txt) + len(grp_txt)
+        if w - used_l0 >= len(sort_pill) + 1:
+            pad_l0 = w - used_l0 - len(sort_pill)
+            out.append(" " * pad_l0)
+            sx0 = used_l0 + pad_l0
+            out.append("o ", style=f"bold {pal['accent']}")
+            out.append(sort_lbl, style=str(pal["source"]))
+            self._sort_span = (sx0, sx0 + len(sort_pill))
+        out.append("\n")
+
+        show_mtime = w >= 56
+        show_type = w >= 38
+        size_w = 9
+        mtime_w = 12 if show_mtime else 0
+        type_w = 6 if show_type else 0
+        name_w = max(10, w - size_w - mtime_w - type_w - 6)
+
+        # Clickable column headers with active sort arrow highlighted in accent
+        out.append("  ", style=str(pal["dim"]))
+        cx = 2
+        name_hdr = "NAME ▲" if fsort == "name_asc" else ("NAME ▼" if fsort == "name_desc" else "NAME")
+        out.append(f"{name_hdr:<{name_w}}", style=f"bold {pal['accent']}" if fsort in {"name_asc", "name_desc"} else f"bold {pal['dim']}")
+        self._col_spans.append((cx, cx + name_w, "name_toggle"))
+        cx += name_w
+        if show_type:
+            type_hdr = "TYPE ▲" if fsort == "type_asc" else "TYPE"
+            out.append(" ")
+            cx += 1
+            out.append(f"{type_hdr:<{type_w}}", style=f"bold {pal['accent']}" if fsort == "type_asc" else f"bold {pal['dim']}")
+            self._col_spans.append((cx, cx + type_w, "type_asc"))
+            cx += type_w
+        size_hdr = "SIZE ▼" if fsort == "size_desc" else "SIZE"
+        out.append(" ")
+        cx += 1
+        out.append(f"{size_hdr:>{size_w}}", style=f"bold {pal['accent']}" if fsort == "size_desc" else f"bold {pal['dim']}")
+        self._col_spans.append((cx, cx + size_w, "size_desc"))
+        cx += size_w
+        if show_mtime:
+            mtime_hdr = "MODIFIED ▼" if fsort == "modified_desc" else "MODIFIED"
+            out.append(" ")
+            cx += 1
+            out.append(f"{mtime_hdr:>{mtime_w}}", style=f"bold {pal['accent']}" if fsort == "modified_desc" else f"bold {pal['dim']}")
+            self._col_spans.append((cx, cx + mtime_w, "modified_desc"))
+        out.append("\n")
+        out.append("─" * w + "\n", style=str(pal["track"]))
+
+        if app.explorer_right_listing.error:
+            out.append(f"  ! {clip(app.explorer_right_listing.error, w - 4).rstrip()}\n", style=f"bold {pal['alert']}")
+            return out
+
+        if not files:
+            out.append("  (No direct files in this folder)\n", style=str(pal["dim"]))
+            out.append("  → drill into subfolders or / Find under root", style=str(pal["dim"]))
+            return out
+
+        cap = max(1, h - 5)
+        cur_idx = max(0, min(app.explorer_right_cursor, len(files) - 1))
+        start, end = _window_slice(len(files), cur_idx, cap)
+        line_y = 3
+        for idx in range(start, end):
+            fl = files[idx]
+            is_sel = focused and idx == cur_idx
+            is_marked = app.marked.contains(fl.path)
+            self._row_indices.append((line_y, idx))
+            prefix = "▸*" if (is_sel and is_marked) else ("▸ " if is_sel else ("* " if is_marked else "  "))
+            n_col = clip(fl.name, name_w).rstrip()
+            ftype = clip("LINK" if fl.is_link else fl.ext, type_w).rstrip()
+            size_txt = fmt_bytes(fl.size) if fl.size is not None else "—"
+            mtime_txt = clip(fmt_time(fl.modified), mtime_w).rstrip() if show_mtime else ""
+            if is_sel:
+                row = f"{prefix}{n_col:<{name_w}}"
+                if show_type:
+                    row += f" {ftype:<{type_w}}"
+                row += f" {size_txt:>{size_w}}"
+                if show_mtime:
+                    row += f" {mtime_txt:>{mtime_w}}"
+                out.append(clip(row, w).rstrip() + "\n", style=f"bold {pal['accent']} on {pal['selected']}")
+            else:
+                out.append(prefix, style=f"bold {pal['accent']}" if is_marked else str(pal["dim"]))
+                out.append(f"{n_col:<{name_w}}", style=str(pal["ink"]))
+                if show_type:
+                    t_color = pal["warn"] if fl.is_link else (pal["source"] if ftype in _HIGHLIGHT_EXTS else pal["dim"])
+                    out.append(f" {ftype:<{type_w}}", style=str(t_color))
+                out.append(f" {size_txt:>{size_w}}", style=str(pal["ink"]))
+                if show_mtime:
+                    out.append(f" {mtime_txt:>{mtime_w}}", style=str(pal["dim"]))
+                out.append("\n")
+            line_y += 1
+
+        if w >= 52:
+            out.append("\n  Tab", style=f"bold {pal['accent']}")
+            out.append(" files · ", style=str(pal["dim"]))
+            out.append("Space", style=f"bold {pal['accent']}")
+            out.append(" mark · ", style=str(pal["dim"]))
+            out.append("y", style=f"bold {pal['accent']}")
+            out.append(" copy path · ", style=str(pal["dim"]))
+            out.append("↵", style=f"bold {pal['accent']}")
+            out.append(" Open", style=str(pal["dim"]))
+        else:
+            out.append("\n  Tab", style=f"bold {pal['accent']}")
+            out.append(" files · ", style=str(pal["dim"]))
+            out.append("Space", style=f"bold {pal['accent']}")
+            out.append(" mark · ", style=str(pal["dim"]))
+            out.append("↵", style=f"bold {pal['accent']}")
+            out.append(" Open", style=str(pal["dim"]))
+        return out
