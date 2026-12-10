@@ -27,7 +27,9 @@ from folio.actions import (
     reveal_in_file_manager,
 )
 from folio.bookmarks import BookmarkStore
+from folio.fileops import FileOpError, OperationOutcome, safe_create_folder, safe_rename
 from folio.models import SORT_LABELS, SORT_MODES, Entry, MarkedQueue, clip, fmt_bytes, norm_key
+from folio.op_modals import NamePromptModal, OperationReviewModal
 from folio.preview import FilePreview, read_file_preview
 from folio.scanner import (
     DirectoryMetadata,
@@ -143,7 +145,7 @@ class HelpModal(ModalScreen[None]):
             "Quick Access   1-9 Pinned bookmarks · p Pin/Unpin folder · a Open folder · Ctrl+O Switch",
             "Filter & Sort  / Instant filename filter · Esc Clear/Back · o Cycle sort order",
             "Quick Actions  y Copy path(s) · e Open file · x Explorer/FM · ! Shell here",
-            "Queue & Ops    Space Mark across folders · X Clear queue · c Copy · m Move (Inc 4)",
+            "Queue & Ops    Space Mark · X Clear · c Copy · m Move · R Rename · N New folder",
             "Appearance     t Palette (Corgi/Darkside/Ledger) · b Bar form · l Toggle log · r Rescan",
             "System         Ctrl+P Command palette · ? Keys · q Quit",
         ])
@@ -171,6 +173,10 @@ class FolioCommands(Provider):
             ("Open file with OS default app (e)", "Launch selected item via OS handler", app.action_open_os),
             ("Reveal in Explorer / file manager (x)", "Open folder or select file in OS FM", app.action_reveal_fm),
             ("Open terminal here (!)", "Spawn a terminal in the selected folder", app.action_open_shell),
+            ("Copy marked / selected (c)", "Open pre-flight Copy review dialog", app.action_copy_op),
+            ("Move marked / selected (m)", "Open pre-flight Move review dialog", app.action_move_op),
+            ("Rename selected item (R)", "Safely rename file or folder in place", app.action_rename_item),
+            ("New folder (N)", "Create a new subfolder in active location", app.action_new_folder),
             ("Rescan current folder (r)", "Refresh filesystem metadata", app.action_rescan),
             ("Cycle sort order (o)", f"Current: {SORT_LABELS.get(app.sort_mode, 'NAME A-Z')}", app.action_cycle_sort),
             ("Cycle bar style (b)", f"Current: {app.bar_form.upper()} (block/braille/line)", app.action_cycle_bars),
@@ -230,8 +236,21 @@ class FolioApp(App[None]):
     #modal-title { text-style: bold; color: $accent; margin-bottom: 1; }
     #modal-help { color: $dim; margin-bottom: 1; }
     #modal-error { color: $alert; height: 1; margin-bottom: 1; }
-    #folder-path { height: 1; border: none; padding: 0 1; background: $ground; color: $ink; margin-bottom: 1; }
-    #folder-path:focus { background: $selected; border-left: heavy $accent; }
+    #folder-path, #name-input, #op-dest { height: 1; border: none; padding: 0 1; background: $ground; color: $ink; }
+    #folder-path, #name-input { margin-bottom: 1; }
+    #folder-path:focus, #name-input:focus, #op-dest:focus { background: $selected; border-left: heavy $accent; }
+    #op-dialog { width: 90; max-width: 94%; height: 26; max-height: 92%; padding: 1 2; background: $panel; border: heavy $accent; }
+    #op-title { text-style: bold; color: $accent; height: 1; }
+    #op-summary { color: $source; text-style: bold; height: 1; margin-bottom: 1; }
+    #op-dest-row { height: 1; margin-bottom: 1; }
+    #op-dest-lbl { width: 13; color: $dim; }
+    #op-dest { width: 1fr; }
+    #op-pins-row { height: 1; margin-bottom: 1; }
+    #op-pins-lbl { width: 13; color: $dim; }
+    #op-pins-row Button { margin-right: 1; }
+    #op-scroll { height: 1fr; border-top: tall $track; border-bottom: tall $track; margin-bottom: 1; }
+    #op-buttons { height: 1; }
+    #op-buttons Button { margin-right: 2; }
     #jump-list { height: 8; margin-bottom: 1; background: $ground; border: tall $track; }
     #jump-list:focus { border: tall $accent; }
     #help-body { margin-bottom: 1; }
@@ -253,6 +272,8 @@ class FolioApp(App[None]):
         Binding("exclamation_mark", "open_shell", "Shell", show=False),
         Binding("c", "copy_op", "Copy", show=False),
         Binding("m", "move_op", "Move", show=False),
+        Binding("R", "rename_item", "Rename", show=False),
+        Binding("N", "new_folder", "New folder", show=False),
         Binding("a", "add_folder", "Add", show=False),
         Binding("ctrl+o", "quick_jump", "Roots", show=False),
         Binding("r", "rescan", "Rescan", show=False),
@@ -699,13 +720,104 @@ class FolioApp(App[None]):
         else:
             self.log_event(res.message)
 
+    def _default_destination(self) -> str:
+        cur_root = norm_key(self.root.path) if self.root is not None else ""
+        for bm in self.bookmarks.pins:
+            if norm_key(bm.path) != cur_root:
+                return bm.path
+        cur = self.selected_entry()
+        if cur is not None:
+            return cur.path if cur.kind == "folder" else str(Path(cur.path).parent)
+        return self.root.path if self.root is not None else ""
+
+    def _open_transfer_modal(self, verb: str) -> None:
+        sources = self.marked.sorted_paths()
+        if not sources:
+            cur = self.selected_entry()
+            if cur is not None and (self.root is None or cur.uid != self.root.uid):
+                sources = [cur.path]
+        if not sources:
+            self.log_event(f"Select or mark items before {verb.lower()}", severity="warning")
+            return
+
+        def _on_done(outcome: OperationOutcome | None) -> None:
+            if outcome is None:
+                self.log_event(f"{verb} cancelled · no files changed")
+                return
+            if outcome.verb == "MOVE":
+                for src, _dst in outcome.succeeded:
+                    self.marked.discard(src)
+            ok_n = len(outcome.succeeded)
+            sk_n = len(outcome.skipped)
+            fail_n = len(outcome.failed)
+            sev = "error" if fail_n else ("warning" if (sk_n or outcome.cancelled) else "information")
+            detail = f"{outcome.verb} finished · {ok_n} ok · {sk_n} skipped · {fail_n} failed"
+            if fail_n:
+                detail += f" ({outcome.failed[0][1]})"
+            self.log_event(detail, severity=sev)
+            if ok_n:
+                self.action_rescan()
+            else:
+                self.refresh_surfaces()
+
+        self.push_screen(OperationReviewModal(verb, sources, self._default_destination()), _on_done)
+
     def action_copy_op(self) -> None:
-        count = self.marked.count or (1 if self.selected_entry() else 0)
-        self.log_event(f"Safe Copy review modal lands in Inc 4 · {count} item(s) ready", severity="warning")
+        self._open_transfer_modal("COPY")
 
     def action_move_op(self) -> None:
-        count = self.marked.count or (1 if self.selected_entry() else 0)
-        self.log_event(f"Safe Move review modal lands in Inc 4 · {count} item(s) ready", severity="warning")
+        self._open_transfer_modal("MOVE")
+
+    def action_rename_item(self) -> None:
+        cur = self.selected_entry()
+        if cur is None or (self.root is not None and cur.uid == self.root.uid):
+            self.log_event("Select a file or subfolder to rename", severity="warning")
+            return
+
+        def _on_name(new_name: str | None) -> None:
+            if not new_name:
+                return
+            try:
+                new_path = safe_rename(cur.path, new_name)
+            except FileOpError as exc:
+                self.log_event(str(exc), severity="error")
+            else:
+                if self.marked.contains(cur.path):
+                    self.marked.discard(cur.path)
+                self.log_event(f"Renamed {cur.name} -> {new_path.name}")
+                self.action_rescan()
+
+        self.push_screen(
+            NamePromptModal("RENAME ITEM", f"Parent: {Path(cur.path).parent}", initial=cur.name, submit_label="Rename"),
+            _on_name,
+        )
+
+    def action_new_folder(self) -> None:
+        cur = self.selected_entry()
+        if cur is not None:
+            parent = cur.path if cur.kind == "folder" else str(Path(cur.path).parent)
+        elif self.root is not None:
+            parent = self.root.path
+        else:
+            self.log_event("Open a folder first", severity="warning")
+            return
+
+        def _on_name(folder_name: str | None) -> None:
+            if not folder_name:
+                return
+            try:
+                created = safe_create_folder(parent, folder_name)
+            except FileOpError as exc:
+                self.log_event(str(exc), severity="error")
+            else:
+                self.expanded.add(norm_key(parent))
+                self.log_event(f"Created folder {created.name}")
+                self.action_rescan()
+
+        self.push_screen(
+            NamePromptModal("NEW FOLDER", f"Create inside: {parent}", initial="", submit_label="Create"),
+            _on_name,
+        )
 
     def action_clear_marks(self) -> None:
         cleared = self.marked.clear()

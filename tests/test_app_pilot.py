@@ -134,3 +134,78 @@ async def test_instant_filter_pin_jump_mark_and_copy_path(tmp_path: Path, monkey
         assert isinstance(app.screen, QuickJumpModal)
         await pilot.press("escape")
         await pilot.pause()
+
+
+@pytest.mark.asyncio
+async def test_pilot_copy_move_rename_and_new_folder_real_disk(tmp_path: Path):
+    proj_a, proj_b = _build_workspace(tmp_path)
+    bm_file = tmp_path / "bookmarks.json"
+    # Pre-create a colliding file in proj_b to verify KEEP BOTH end-to-end
+    (proj_b / "torque_map.a2l").write_text("EXISTING\n", encoding="utf-8")
+
+    app = FolioApp(initial_path=proj_a, bookmarks_path=bm_file)
+    async with app.run_test(size=(120, 34), notifications=False) as pilot:
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        # Pin proj_a [1] and proj_b [2] so Copy modal pre-fills proj_b
+        app.bookmarks.pin(str(proj_a))
+        app.bookmarks.pin(str(proj_b))
+
+        # Expand calibration and select torque_map.a2l
+        tree = app.query_one("#tree", FolioTree)
+        cal_uid = next(e.uid for e, _, _ in tree.rows if e.name == "calibration")
+        app.expanded.add(cal_uid)
+        tree.rebuild(preserve=False)
+        tree.cursor = next(i for i, (e, _, _) in enumerate(tree.rows) if e.name == "torque_map.a2l")
+        app.refresh_surfaces()
+
+        # 1. COPY via `c` -> OperationReviewModal -> Alt+C commits KEEP BOTH
+        await pilot.press("c")
+        await pilot.pause()
+        await pilot.press("alt+c")
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert (proj_b / "torque_map.a2l").read_text(encoding="utf-8") == "EXISTING\n"
+        assert (proj_b / "torque_map - copy.a2l").exists()
+
+        # 2. RENAME baseline.csv -> renamed.csv via `R`
+        tree.cursor = next(i for i, (e, _, _) in enumerate(tree.rows) if e.name == "baseline.csv")
+        app.refresh_surfaces()
+        await pilot.press("R")
+        await pilot.pause()
+        app.screen.query_one("#name-input").value = "renamed.csv"
+        await pilot.press("enter")
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert (proj_a / "calibration" / "renamed.csv").exists()
+        assert not (proj_a / "calibration" / "baseline.csv").exists()
+
+        # 3. MOVE renamed.csv -> proj_b via `m` -> Alt+C
+        tree.cursor = next(i for i, (e, _, _) in enumerate(tree.rows) if e.name == "renamed.csv")
+        await pilot.press("space")
+        await pilot.pause()
+        assert app.marked.count == 1
+        await pilot.press("m")
+        await pilot.pause()
+        await pilot.press("alt+c")
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert (proj_b / "renamed.csv").exists()
+        assert not (proj_a / "calibration" / "renamed.csv").exists()
+        assert app.marked.count == 0
+
+        # 4. NEW FOLDER via `N`
+        await pilot.press("N")
+        await pilot.pause()
+        app.screen.query_one("#name-input").value = "dyno_pack"
+        await pilot.press("enter")
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert (proj_a / "calibration" / "dyno_pack").is_dir() or (proj_a / "dyno_pack").is_dir()
+
