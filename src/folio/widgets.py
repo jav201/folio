@@ -1,6 +1,7 @@
 """Folio Rail TUI widgets: QuickDock, FolioTree, DossierInspector, EventLog."""
 from __future__ import annotations
 
+import os
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -29,7 +30,7 @@ if TYPE_CHECKING:
 
 
 class QuickDock(Static):
-    """Left Quick-Access Dock: Pinned Folders [1]-[9], Recent Roots, cross-folder Marked Queue."""
+    """Left Quick-Access Dock (Option 1): Group Switcher [ / ], [1]-[9] pins, Other Groups, Marked Queue."""
 
     can_focus = True
 
@@ -40,38 +41,57 @@ class QuickDock(Static):
         out = Text(no_wrap=True, overflow="crop")
         active_key = norm_key(app.root.path) if app.root is not None else ""
 
-        out.append("PINNED FOLDERS\n", style=f"bold {pal['dim']}")
-        pins = app.bookmarks.pins
-        if pins:
-            for idx, bm in enumerate(pins, start=1):
+        groups = app.bookmarks.groups()
+        grp = app.active_group if app.active_group in groups else groups[0]
+        grp_pins = app.bookmarks.pins_in_group(grp)
+
+        pill = clip(f"◀ {grp.upper()} ({len(grp_pins)}) ▶", w).rstrip()
+        out.append(pill + "\n", style=f"bold {pal['ground']} on {pal['accent']}")
+        hint = "  [ / ] switch group" if len(groups) > 1 else "  G assign group"
+        out.append(clip(hint, w).rstrip() + "\n\n", style=str(pal["dim"]))
+
+        if grp_pins:
+            for idx, bm in enumerate(grp_pins, start=1):
                 active = bool(active_key) and norm_key(bm.path) == active_key
-                line = f"[{idx}] {clip(bm.label, w - 5).rstrip()}\n"
-                style = f"bold {pal['accent']} on {pal['selected']}" if active else str(pal["ink"])
-                out.append(line, style=style)
+                offline = not os.path.isdir(bm.path)
+                if offline:
+                    line = f"[{idx}] {clip(bm.label, w - 7).rstrip()} !\n"
+                    out.append(line, style=str(pal["alert"]))
+                else:
+                    line = f"[{idx}] {clip(bm.label, w - 5).rstrip()}\n"
+                    style = f"bold {pal['accent']} on {pal['selected']}" if active else str(pal["ink"])
+                    out.append(line, style=style)
         else:
             out.append("  p pins active root\n", style=str(pal["dim"]))
 
-        out.append("\nRECENT ROOTS\n", style=f"bold {pal['dim']}")
-        pin_keys = {norm_key(b.path) for b in pins}
-        recents = [r for r in app.bookmarks.recents if norm_key(r.path) not in pin_keys][:4]
-        if recents:
-            for rec in recents:
-                active = bool(active_key) and norm_key(rec.path) == active_key
-                line = f"  {clip(rec.label, w - 3).rstrip()}\n"
-                out.append(line, style=f"bold {pal['accent']}" if active else str(pal["dim"]))
+        other_groups = [g for g in groups if g != grp]
+        if other_groups:
+            out.append("\nOTHER GROUPS\n", style=f"bold {pal['dim']}")
+            for og in other_groups[:4]:
+                cnt = len(app.bookmarks.pins_in_group(og))
+                line = f"  · {clip(og, max(6, w - 9)).rstrip():<9} ({cnt})\n"
+                out.append(clip(line, w).rstrip() + "\n", style=str(pal["dim"]))
         else:
-            out.append("  ^O switches roots\n", style=str(pal["dim"]))
+            out.append("\nRECENT ROOTS\n", style=f"bold {pal['dim']}")
+            pin_keys = {norm_key(b.path) for b in grp_pins}
+            recents = [r for r in app.bookmarks.recents if not r.archived and norm_key(r.path) not in pin_keys][:4]
+            if recents:
+                for rec in recents:
+                    active = bool(active_key) and norm_key(rec.path) == active_key
+                    line = f"  {clip(rec.label, w - 3).rstrip()}\n"
+                    out.append(line, style=f"bold {pal['accent']}" if active else str(pal["dim"]))
+            else:
+                out.append("  ^O workspace hub\n", style=str(pal["dim"]))
 
         mq = app.marked
         out.append(f"\nMARKED QUEUE ({mq.count})\n", style=f"bold {pal['accent']}")
         if mq.count:
-            for item in mq.items()[:5]:
-                out.append(f"  * {clip(item.name, w - 5).rstrip()}\n", style=str(pal["ink"]))
-            if mq.count > 5:
-                out.append(f"  +{mq.count - 5} more\n", style=str(pal["dim"]))
-            out.append(f"  {fmt_bytes(mq.total_bytes())}\n", style=str(pal["source"]))
-            out.append("  y Paths · X Clear\n", style=str(pal["dim"]))
-            out.append("  c Copy  · m Move", style=str(pal["dim"]))
+            for item in mq.items()[:4]:
+                out.append(clip(f"  * {item.name}", w).rstrip() + "\n", style=str(pal["ink"]))
+            if mq.count > 4:
+                out.append(f"  +{mq.count - 4} more\n", style=str(pal["dim"]))
+            out.append(clip(f"  {fmt_bytes(mq.total_bytes())} · c Copy", w).rstrip() + "\n", style=str(pal["source"]))
+            out.append(clip("  y Paths · X Clear", w).rstrip(), style=str(pal["dim"]))
         else:
             out.append("  Space marks items\n  across folders", style=str(pal["dim"]))
         return out
@@ -360,6 +380,13 @@ class DossierInspector(VerticalScroll):
             else:
                 out.append("  No direct children\n", style=str(pal["dim"]))
             out.append(f"\nSurvey: {entry.state.upper()} · {entry.scanned_at}\n", style=str(pal["dim"]))
+            top_dests = app.bookmarks.recent_destinations(group=app.active_group, limit=1)
+            if top_dests:
+                td = top_dests[0]
+                out.append(
+                    clip(f"Target: → {td.label} ({td.uses}× recent)", w).rstrip() + "\n",
+                    style=str(pal["ready"]),
+                )
             return out
 
         # File match evidence section (when Ctrl+F content search found hits here)

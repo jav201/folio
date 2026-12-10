@@ -1,4 +1,4 @@
-"""Pre-flight review modal for Copy/Move and compact prompt modal for Rename/New Folder."""
+"""Modals for Copy/Move pre-flight (with Recent Destinations), Workspace Hub, and Name prompts."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -9,8 +9,10 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
-from textual.widgets import Button, Input, Static
+from textual.widgets import Button, Input, OptionList, Static
+from textual.widgets.option_list import Option
 
+from folio.bookmarks import ARCHIVE_GROUP, RootSummary
 from folio.fileops import (
     POLICIES,
     POLICY_LABELS,
@@ -26,13 +28,16 @@ if TYPE_CHECKING:
 
 
 class OperationReviewModal(ModalScreen[OperationOutcome | None]):
-    """Interactive pre-flight plan & commit dialog for safe Copy / Move operations."""
+    """Interactive pre-flight plan & commit dialog with BL-03 remembered Recent Destinations."""
 
     AUTO_FOCUS = "#op-dest"
     BINDINGS = [
         Binding("escape", "cancel", "Cancel"),
         Binding("alt+c", "commit", "Commit"),
         Binding("alt+p", "cycle_policy", "Policy"),
+        Binding("alt+1", "pick_quick(1)", "Dest 1", show=False),
+        Binding("alt+2", "pick_quick(2)", "Dest 2", show=False),
+        Binding("alt+3", "pick_quick(3)", "Dest 3", show=False),
     ]
 
     def __init__(self, verb: str, source_paths: list[str], initial_dest: str) -> None:
@@ -42,21 +47,29 @@ class OperationReviewModal(ModalScreen[OperationOutcome | None]):
         self.initial_dest = initial_dest
         self.policy = "keep_both"
         self.current_plan: OperationPlan | None = None
+        self._quick_dests: list[tuple[str, str]] = []  # (label, path)
 
     def compose(self) -> ComposeResult:
         app: FolioApp = self.app  # type: ignore[assignment]
-        pins = app.bookmarks.pins[:4]
+        rec_dests = app.bookmarks.recent_destinations(group=app.active_group, limit=3)
+        if rec_dests:
+            self._quick_dests = [(d.label, d.path) for d in rec_dests]
+            row_lbl = "Recent dest: "
+        else:
+            self._quick_dests = [(bm.label, bm.path) for bm in app.bookmarks.pins[:3]]
+            row_lbl = "Quick dest:  "
+
         with Vertical(id="op-dialog"):
             yield Static(f"{self.verb} · REVIEW OPERATION PLAN", id="op-title")
             yield Static("", id="op-summary")
             with Horizontal(id="op-dest-row"):
                 yield Static("Destination: ", id="op-dest-lbl")
                 yield Input(value=self.initial_dest, placeholder="Destination directory path", id="op-dest")
-            if pins:
+            if self._quick_dests:
                 with Horizontal(id="op-pins-row"):
-                    yield Static("Quick dest: ", id="op-pins-lbl")
-                    for idx, bm in enumerate(pins, start=1):
-                        yield Button(f"[{idx}] {clip(bm.label, 14).rstrip()}", id=f"pin-{idx}", compact=True)
+                    yield Static(row_lbl, id="op-pins-lbl")
+                    for idx, (lbl, _path) in enumerate(self._quick_dests, start=1):
+                        yield Button(f"Alt+{idx} {clip(lbl, 14).rstrip()}", id=f"qdest-{idx}", compact=True)
             with VerticalScroll(id="op-scroll"):
                 yield Static("", id="op-body")
             with Horizontal(id="op-buttons"):
@@ -122,8 +135,7 @@ class OperationReviewModal(ModalScreen[OperationOutcome | None]):
             body.append("  ✗ Resolve blocked items or destination before committing.\n", style=f"bold {pal['alert']}")
 
         self.query_one("#op-body", Static).update(body)
-        commit_btn = self.query_one("#op-commit", Button)
-        commit_btn.disabled = not plan.can_commit
+        self.query_one("#op-commit", Button).disabled = not plan.can_commit
 
     def on_input_changed(self, event: Input.Changed) -> None:
         if event.input.id == "op-dest":
@@ -133,6 +145,11 @@ class OperationReviewModal(ModalScreen[OperationOutcome | None]):
         if event.input.id == "op-dest":
             self.action_commit()
 
+    def action_pick_quick(self, slot: int) -> None:
+        if 1 <= slot <= len(self._quick_dests):
+            self.query_one("#op-dest", Input).value = self._quick_dests[slot - 1][1]
+            self._refresh_plan()
+
     def action_cycle_policy(self) -> None:
         idx = POLICIES.index(self.policy)
         self.policy = POLICIES[(idx + 1) % len(POLICIES)]
@@ -141,8 +158,7 @@ class OperationReviewModal(ModalScreen[OperationOutcome | None]):
     def action_commit(self) -> None:
         if self.current_plan is None or not self.current_plan.can_commit:
             return
-        outcome = execute_transfer(self.current_plan)
-        self.dismiss(outcome)
+        self.dismiss(execute_transfer(self.current_plan))
 
     def action_cancel(self) -> None:
         self.dismiss(None)
@@ -155,17 +171,145 @@ class OperationReviewModal(ModalScreen[OperationOutcome | None]):
             self.action_cycle_policy()
         elif bid == "op-cancel":
             self.action_cancel()
-        elif bid.startswith("pin-"):
-            slot = int(bid.split("-", 1)[1])
-            app: FolioApp = self.app  # type: ignore[assignment]
-            bm = app.bookmarks.get_pin(slot)
-            if bm is not None:
-                self.query_one("#op-dest", Input).value = bm.path
-                self._refresh_plan()
+        elif bid.startswith("qdest-"):
+            self.action_pick_quick(int(bid.split("-", 1)[1]))
+
+
+class FuzzyWorkspaceHubModal(ModalScreen[str | None]):
+    """Ctrl+O frecency-ranked fuzzy switcher across all groups, archived, and offline roots."""
+
+    AUTO_FOCUS = "#hub-query"
+    BINDINGS = [
+        Binding("escape", "close", "Close"),
+        Binding("alt+a", "archive_selected", "Archive"),
+        Binding("alt+g", "cycle_group_filter", "Group"),
+        Binding("alt+n", "add_new", "Add folder"),
+    ]
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._visible_roots: list[RootSummary] = []
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="hub-dialog"):
+            yield Static("WORKSPACE HUB · ALL GROUPS & FRECENCY", id="modal-title")
+            yield Input(
+                placeholder="Type to filter by name, path, #group, offline, or archived…",
+                id="hub-query",
+            )
+            yield Static("", id="hub-chips")
+            yield OptionList(id="hub-list")
+            with Horizontal(id="modal-buttons"):
+                yield Button("Enter  Open", id="open-btn", variant="primary", compact=True)
+                yield Button("Alt+A  Archive/Restore", id="arch-btn", compact=True)
+                yield Button("Alt+G  Cycle #group", id="grp-btn", compact=True)
+                yield Button("Alt+N  Add folder…", id="add-btn", compact=True)
+                yield Button("esc  Close", id="close-btn", compact=True)
+
+    def on_mount(self) -> None:
+        self._rebuild()
+
+    def _rebuild(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        pal = app.pal
+        q = self.query_one("#hub-query", Input).value.strip().casefold()
+        all_roots = app.bookmarks.all_roots_by_frecency()
+        groups = app.bookmarks.groups()
+
+        chips = Text()
+        for g in ("All",) + groups:
+            active = (q == f"#{g.casefold()}") or (g == "All" and not q.startswith("#"))
+            if active:
+                chips.append(f" #{g} ", style=f"bold {pal['ground']} on {pal['accent']}")
+            else:
+                chips.append(f" #{g} ", style=str(pal["dim"]))
+        chips.append(f"  ·  {len(all_roots)} roots", style=str(pal["dim"]))
+        self.query_one("#hub-chips", Static).update(chips)
+
+        ol = self.query_one("#hub-list", OptionList)
+        ol.clear_options()
+        self._visible_roots = []
+        for r in all_roots:
+            if q.startswith("#"):
+                tok = q[1:]
+                if tok and tok != "all" and tok not in r.group.casefold():
+                    continue
+            elif q:
+                hay = f"{r.label} {r.path} {r.group} {'offline' if r.offline else ''} {'archived' if r.archived else ''}".casefold()
+                if q not in hay:
+                    continue
+            self._visible_roots.append(r)
+            badge = "! OFFLINE" if r.offline else (ARCHIVE_GROUP.upper() if r.archived else f"★ {r.group:<7}" if r.pinned else f"· {r.group:<7}")
+            line = f"{badge:<10}  {clip(r.label, 16)}  {clip(r.path, 28)}  {r.visits:>2}×"
+            ol.add_option(Option(line, id=r.path))
+        if not self._visible_roots:
+            ol.add_option(Option("+ Open a new local folder… (Alt+N)", id="__add__"))
+
+    def _highlighted_path(self) -> str | None:
+        ol = self.query_one("#hub-list", OptionList)
+        idx = ol.highlighted
+        if idx is None or idx < 0:
+            if self._visible_roots:
+                return self._visible_roots[0].path
+            return None
+        if idx < len(self._visible_roots):
+            return self._visible_roots[idx].path
+        return "__add__"
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        if event.input.id == "hub-query":
+            self._rebuild()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if event.input.id == "hub-query":
+            chosen = self._highlighted_path()
+            self.dismiss(chosen)
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        self.dismiss(str(event.option.id or ""))
+
+    def action_archive_selected(self) -> None:
+        path = self._highlighted_path()
+        if not path or path == "__add__":
+            return
+        app: FolioApp = self.app  # type: ignore[assignment]
+        archived = app.bookmarks.toggle_archive(path)
+        verb = "Archived" if archived else "Restored"
+        app.log_event(f"{verb} {Path(path).name}")
+        app.refresh_surfaces()
+        self._rebuild()
+
+    def action_cycle_group_filter(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        inp = self.query_one("#hub-query", Input)
+        cycle = [""] + [f"#{g.lower()}" for g in app.bookmarks.groups()]
+        cur = inp.value.strip().casefold()
+        nxt = cycle[(cycle.index(cur) + 1) % len(cycle)] if cur in cycle else cycle[1] if len(cycle) > 1 else ""
+        inp.value = nxt
+        self._rebuild()
+
+    def action_add_new(self) -> None:
+        self.dismiss("__add__")
+
+    def action_close(self) -> None:
+        self.dismiss(None)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        bid = str(event.button.id or "")
+        if bid == "open-btn":
+            self.dismiss(self._highlighted_path())
+        elif bid == "arch-btn":
+            self.action_archive_selected()
+        elif bid == "grp-btn":
+            self.action_cycle_group_filter()
+        elif bid == "add-btn":
+            self.action_add_new()
+        else:
+            self.action_close()
 
 
 class NamePromptModal(ModalScreen[str | None]):
-    """Compact 1-input modal shared by Rename (`R`) and New Folder (`N`)."""
+    """Compact 1-input modal shared by Rename (`R`), New Folder (`N`), and Assign Group (`G`)."""
 
     AUTO_FOCUS = "#name-input"
     BINDINGS = [Binding("escape", "cancel", "Cancel")]

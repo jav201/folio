@@ -16,8 +16,7 @@ from textual.events import Resize
 from textual.message import Message
 from textual.screen import ModalScreen
 from textual.theme import Theme
-from textual.widgets import Button, Footer, Input, OptionList, Static
-from textual.widgets.option_list import Option
+from textual.widgets import Button, Footer, Input, Static
 
 from folio.actions import (
     ActionError,
@@ -27,10 +26,10 @@ from folio.actions import (
     open_terminal_in_folder,
     reveal_in_file_manager,
 )
-from folio.bookmarks import BookmarkStore
+from folio.bookmarks import ARCHIVE_GROUP, DEFAULT_GROUP, BookmarkStore
 from folio.fileops import FileOpError, OperationOutcome, safe_create_folder, safe_rename
 from folio.models import SORT_LABELS, SORT_MODES, Entry, MarkedQueue, clip, fmt_bytes, norm_key
-from folio.op_modals import NamePromptModal, OperationReviewModal
+from folio.op_modals import FuzzyWorkspaceHubModal, NamePromptModal, OperationReviewModal
 from folio.preview import FilePreview, read_file_preview
 from folio.scanner import (
     DirectoryMetadata,
@@ -97,60 +96,13 @@ class AddFolderModal(ModalScreen[str | None]):
         self.dismiss(None)
 
 
-class QuickJumpModal(ModalScreen[str | None]):
-    """Ctrl+O quick root switcher across pinned bookmarks and recent roots."""
-
-    AUTO_FOCUS = "#jump-list"
-    BINDINGS = [Binding("escape", "close", "Close"), Binding("a", "add_new", "Add folder")]
-
-    def compose(self) -> ComposeResult:
-        app: FolioApp = self.app  # type: ignore[assignment]
-        options: list[Option] = []
-        seen: set[str] = set()
-        for idx, bm in enumerate(app.bookmarks.pins, start=1):
-            seen.add(norm_key(bm.path))
-            options.append(Option(f"[{idx}] ★ {bm.label}  ·  {bm.path}", id=f"path:{bm.path}"))
-        for rec in app.bookmarks.recents:
-            if norm_key(rec.path) not in seen:
-                seen.add(norm_key(rec.path))
-                options.append(Option(f"    · {rec.label}  ·  {rec.path}", id=f"path:{rec.path}"))
-        options.append(Option("+ Open another local folder… [a]", id="action:add"))
-        with Vertical(id="modal-box"):
-            yield Static("SWITCH FOLDER · PINNED & RECENTS", id="modal-title")
-            yield OptionList(*options, id="jump-list")
-            with Horizontal(id="modal-buttons"):
-                yield Button("a  Open folder…", id="add-btn", variant="primary", compact=True)
-                yield Button("esc  Close", id="close-btn", compact=True)
-
-    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
-        oid = str(event.option.id or "")
-        if oid == "action:add":
-            self.dismiss("__add__")
-        elif oid.startswith("path:"):
-            self.dismiss(oid[5:])
-        else:
-            self.dismiss(None)
-
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        if event.button.id == "add-btn":
-            self.dismiss("__add__")
-        else:
-            self.dismiss(None)
-
-    def action_add_new(self) -> None:
-        self.dismiss("__add__")
-
-    def action_close(self) -> None:
-        self.dismiss(None)
-
-
 class HelpModal(ModalScreen[None]):
     BINDINGS = [Binding("escape", "close", "Close"), Binding("question_mark", "close", "Close", show=False)]
 
     def compose(self) -> ComposeResult:
         keys = "\n".join([
             "Navigation     ↑/↓ j/k Move · ←/→ Collapse/Expand · g/G Top/Bottom · Tab Panes",
-            "Quick Access   1-9 Pinned bookmarks · p Pin/Unpin folder · a Open folder · Ctrl+O Switch",
+            "Groups & Roots [ / ] Switch group · 1-9 Group pins · p Pin · G Assign group · Ctrl+O Hub · a Open",
             "Filter & Sort  / Instant filename filter · Ctrl+F Content search · Esc Clear · o Sort",
             "Quick Actions  y Copy path(s) · e Open file · x Explorer/FM · ! Shell here",
             "Queue & Ops    Space Mark · X Clear · c Copy · m Move · R Rename · N New folder",
@@ -174,8 +126,10 @@ class FolioCommands(Provider):
         app: FolioApp = self.screen.app  # type: ignore[assignment]
         return [
             ("Open local folder (a)", "Scan a folder into the workbench", app.action_add_folder),
-            ("Switch pinned / recent folder (Ctrl+O)", "Jump to any pinned or recent root", app.action_quick_jump),
-            ("Pin / unpin folder (p)", "Toggle selected or current folder in [1]-[9] dock", app.action_pin_toggle),
+            ("Workspace Hub — all groups & frecency (Ctrl+O)", "Fuzzy search, archive/restore, filter #group", app.action_quick_jump),
+            ("Switch active group ([ / ])", f"Current group: {app.active_group}", app.action_next_group),
+            ("Assign folder to group (G)", "Organize current or selected folder into a named group", app.action_assign_group),
+            ("Pin / unpin folder (p)", f"Toggle folder in group '{app.active_group}' [1]-[9]", app.action_pin_toggle),
             ("Instant filename filter (/)", "Focus instant filename/path filter", app.action_focus_filter),
             ("Content search (Ctrl+F)", "Search text, binary ASCII/UTF-16LE, and OOXML files", app.action_content_search),
             ("Copy selected or marked path(s) (y)", "Write full paths to OS clipboard", app.action_copy_path),
@@ -225,7 +179,7 @@ class FolioApp(App[None]):
     #filter-badge { width: auto; height: 1; padding: 0 1; color: $source; }
 
     #workspace { height: 1fr; }
-    #dock { width: 22; height: 100%; background: $panel; border-right: tall $track; padding: 0 1; }
+    #dock { width: 24; height: 100%; background: $panel; border-right: tall $track; padding: 0 1; }
     #dock:focus { border-left: heavy $accent; }
     #tree { width: 1fr; height: 100%; background: $ground; padding: 0 1; }
     #tree:focus { border-left: heavy $accent; }
@@ -245,9 +199,13 @@ class FolioApp(App[None]):
     #modal-title { text-style: bold; color: $accent; margin-bottom: 1; }
     #modal-help { color: $dim; margin-bottom: 1; }
     #modal-error { color: $alert; height: 1; margin-bottom: 1; }
-    #folder-path, #name-input, #op-dest { height: 1; border: none; padding: 0 1; background: $ground; color: $ink; }
-    #folder-path, #name-input { margin-bottom: 1; }
-    #folder-path:focus, #name-input:focus, #op-dest:focus { background: $selected; border-left: heavy $accent; }
+    #folder-path, #name-input, #op-dest, #hub-query { height: 1; border: none; padding: 0 1; background: $ground; color: $ink; }
+    #folder-path, #name-input, #hub-query { margin-bottom: 1; }
+    #folder-path:focus, #name-input:focus, #op-dest:focus, #hub-query:focus { background: $selected; border-left: heavy $accent; }
+    #hub-dialog { width: 92; max-width: 94%; height: 24; max-height: 92%; padding: 1 2; background: $panel; border: heavy $accent; }
+    #hub-chips { height: 1; margin-bottom: 1; }
+    #hub-list { height: 1fr; margin-bottom: 1; background: $ground; border: tall $track; }
+    #hub-list:focus { border: tall $accent; }
     #op-dialog { width: 90; max-width: 94%; height: 26; max-height: 92%; padding: 1 2; background: $panel; border: heavy $accent; }
     #op-title { text-style: bold; color: $accent; height: 1; }
     #op-summary { color: $source; text-style: bold; height: 1; margin-bottom: 1; }
@@ -285,7 +243,10 @@ class FolioApp(App[None]):
         Binding("R", "rename_item", "Rename", show=False),
         Binding("N", "new_folder", "New folder", show=False),
         Binding("a", "add_folder", "Add", show=False),
-        Binding("ctrl+o", "quick_jump", "Roots", show=False),
+        Binding("ctrl+o", "quick_jump", "Hub", show=False),
+        Binding("left_square_bracket", "prev_group", "Prev grp", show=False),
+        Binding("right_square_bracket", "next_group", "Next grp", show=False),
+        Binding("G", "assign_group", "Group", show=False),
         Binding("r", "rescan", "Rescan", show=False),
         Binding("o", "cycle_sort", "Order", show=False),
         Binding("b", "cycle_bars", "Bars", show=False),
@@ -325,6 +286,7 @@ class FolioApp(App[None]):
         self.palette_name = palette_name
         self.bar_form = bar_form
         self.bookmarks = BookmarkStore(storage_path=bookmarks_path)
+        self.active_group = DEFAULT_GROUP
         self.marked = MarkedQueue()
         self.root: Entry | None = None
         self.nodes_by_key: dict[str, Entry] = {}
@@ -394,6 +356,8 @@ class FolioApp(App[None]):
 
     def on_mount(self) -> None:
         self.bookmarks.load()
+        groups = self.bookmarks.groups()
+        self.active_group = groups[0]
         if self.bookmarks.storage_error:
             self.log_event(self.bookmarks.storage_error, severity="warning")
 
@@ -489,6 +453,9 @@ class FolioApp(App[None]):
             self.bookmarks.record_recent(resolved)
         except Exception as exc:
             self.log_event(str(exc), severity="warning")
+        root_grp = self.bookmarks.group_for_path(resolved)
+        if root_grp in self.bookmarks.groups():
+            self.active_group = root_grp
 
         tree = self.query_one("#tree", FolioTree)
         tree.cursor = 0
@@ -768,12 +735,62 @@ class FolioApp(App[None]):
             elif choice:
                 self.load_folder(choice)
 
-        self.push_screen(QuickJumpModal(), _on_pick)
+        self.push_screen(FuzzyWorkspaceHubModal(), _on_pick)
+
+    def _switch_group(self, delta: int) -> None:
+        groups = self.bookmarks.groups()
+        if len(groups) <= 1:
+            self.log_event("Only one group so far · press G to assign a folder to a new group")
+            return
+        idx = groups.index(self.active_group) if self.active_group in groups else 0
+        self.active_group = groups[(idx + delta) % len(groups)]
+        self.log_event(f"Group: {self.active_group} ({len(self.bookmarks.pins_in_group(self.active_group))} pinned)")
+        self.refresh_surfaces()
+
+    def action_prev_group(self) -> None:
+        self._switch_group(-1)
+
+    def action_next_group(self) -> None:
+        self._switch_group(1)
+
+    def action_assign_group(self) -> None:
+        cur = self.selected_entry()
+        target = cur.path if (cur is not None and cur.kind == "folder") else (self.root.path if self.root else "")
+        if not target:
+            self.log_event("Open a folder before assigning a group", severity="warning")
+            return
+        current_grp = self.bookmarks.group_for_path(target)
+        existing_lbl = ", ".join(g for g in self.bookmarks.groups() if g != ARCHIVE_GROUP)
+
+        def _on_group(group_name: str | None) -> None:
+            if not group_name:
+                return
+            try:
+                bm = self.bookmarks.assign_group(target, group_name)
+            except (ValueError, Exception) as exc:
+                self.log_event(str(exc), severity="error")
+            else:
+                self.active_group = bm.group
+                self.log_event(f"Assigned {bm.label} -> group '{bm.group}'")
+                self.refresh_surfaces()
+
+        self.push_screen(
+            NamePromptModal(
+                "ASSIGN FOLDER GROUP",
+                f"Folder: {Path(target).name} · Existing: {existing_lbl}",
+                initial=current_grp if current_grp != ARCHIVE_GROUP else DEFAULT_GROUP,
+                submit_label="Assign",
+            ),
+            _on_group,
+        )
 
     def action_jump_pin(self, slot: int) -> None:
-        bm = self.bookmarks.get_pin(slot)
+        bm = self.bookmarks.get_pin(slot, group=self.active_group)
         if bm is None:
-            self.log_event(f"Pin slot [{slot}] is empty · press p to pin a folder", severity="warning")
+            self.log_event(f"Slot [{slot}] in '{self.active_group}' is empty · press p to pin", severity="warning")
+            return
+        if not os.path.isdir(bm.path):
+            self.log_event(f"Pinned folder offline: {bm.path} · Ctrl+O to archive or remove", severity="error")
             return
         self.load_folder(bm.path)
 
@@ -783,13 +800,16 @@ class FolioApp(App[None]):
         if not target:
             self.log_event("Open a folder before pinning", severity="warning")
             return
+        pin_grp = DEFAULT_GROUP if self.active_group == ARCHIVE_GROUP else self.active_group
         try:
             if self.bookmarks.is_pinned(target):
                 self.bookmarks.unpin(target)
                 self.log_event(f"Unpinned {Path(target).name}")
             else:
-                bm = self.bookmarks.pin(target)
-                self.log_event(f"Pinned [{len(self.bookmarks.pins)}] {bm.label}")
+                bm = self.bookmarks.pin(target, group=pin_grp)
+                self.active_group = bm.group
+                slot = len(self.bookmarks.pins_in_group(bm.group))
+                self.log_event(f"Pinned [{slot}] {bm.label} in '{bm.group}'")
         except (ValueError, Exception) as exc:
             self.log_event(str(exc), severity="error")
         self.refresh_surfaces()
@@ -848,8 +868,11 @@ class FolioApp(App[None]):
 
     def _default_destination(self) -> str:
         cur_root = norm_key(self.root.path) if self.root is not None else ""
+        for rd in self.bookmarks.recent_destinations(group=self.active_group, limit=3):
+            if os.path.isdir(rd.path) and norm_key(rd.path) != cur_root:
+                return rd.path
         for bm in self.bookmarks.pins:
-            if norm_key(bm.path) != cur_root:
+            if os.path.isdir(bm.path) and norm_key(bm.path) != cur_root:
                 return bm.path
         cur = self.selected_entry()
         if cur is not None:
@@ -876,6 +899,11 @@ class FolioApp(App[None]):
             ok_n = len(outcome.succeeded)
             sk_n = len(outcome.skipped)
             fail_n = len(outcome.failed)
+            if ok_n and outcome.destination_dir:
+                try:
+                    self.bookmarks.record_destination(outcome.destination_dir, group=self.active_group)
+                except Exception:
+                    pass
             sev = "error" if fail_n else ("warning" if (sk_n or outcome.cancelled) else "information")
             detail = f"{outcome.verb} finished · {ok_n} ok · {sk_n} skipped · {fail_n} failed"
             if fail_n:

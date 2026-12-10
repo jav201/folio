@@ -7,7 +7,8 @@ import pytest
 
 import folio.app as app_mod
 from folio.actions import ActionResult
-from folio.app import FolioApp, HelpModal, QuickJumpModal
+from folio.app import FolioApp, HelpModal
+from folio.op_modals import FuzzyWorkspaceHubModal
 from folio.widgets import FolioTree
 
 
@@ -131,7 +132,7 @@ async def test_instant_filter_pin_jump_mark_and_copy_path(tmp_path: Path, monkey
 
         await pilot.press("ctrl+o")
         await pilot.pause()
-        assert isinstance(app.screen, QuickJumpModal)
+        assert isinstance(app.screen, FuzzyWorkspaceHubModal)
         await pilot.press("escape")
         await pilot.pause()
 
@@ -244,5 +245,68 @@ async def test_pilot_ctrl_f_content_search_and_clear(tmp_path: Path):
         assert app.content_search_active is False
         assert app.sort_mode == "name_asc"
         assert app.content_matches == {}
+
+
+@pytest.mark.asyncio
+async def test_pilot_option1_group_switcher_hub_and_recent_dests(tmp_path: Path):
+    proj_a, proj_b = _build_workspace(tmp_path)
+    bm_file = tmp_path / "bookmarks.json"
+
+    app = FolioApp(initial_path=proj_a, bookmarks_path=bm_file)
+    async with app.run_test(size=(120, 34), notifications=False) as pilot:
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        # Assign proj_a to 'Work' via G modal, and pin proj_b into 'Clients'
+        await pilot.press("G")
+        await pilot.pause()
+        app.screen.query_one("#name-input").value = "Work"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert app.active_group == "Work"
+
+        app.bookmarks.pin(str(proj_b), group="Clients")
+        app.refresh_surfaces()
+
+        # `]` switches active group from Work -> Clients; `1` jumps to proj_b
+        await pilot.press("right_square_bracket")
+        await pilot.pause()
+        assert app.active_group == "Clients"
+
+        await pilot.press("1")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert app.root is not None and app.root.name == "ARCHIVE_2026"
+
+        # Open Ctrl+O Fuzzy Workspace Hub, filter to #work, archive/restore via Alt+A
+        await pilot.press("ctrl+o")
+        await pilot.pause()
+        assert isinstance(app.screen, FuzzyWorkspaceHubModal)
+        app.screen.query_one("#hub-query").value = "#work"
+        await pilot.pause()
+        await pilot.press("alt+a")
+        await pilot.pause()
+        assert "Archive" in app.bookmarks.groups()
+        await pilot.press("escape")
+        await pilot.pause()
+
+        # Copy a file from proj_b to proj_a -> records proj_a as a remembered recent destination!
+        tree = app.query_one("#tree", FolioTree)
+        tree.cursor = next(i for i, (e, _, _) in enumerate(tree.rows) if e.name == "release_notes.md")
+        app.refresh_surfaces()
+        await pilot.press("c")
+        await pilot.pause()
+        app.screen.query_one("#op-dest").value = str(proj_a)
+        await pilot.pause()
+        await pilot.press("alt+c")
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        rec_dests = app.bookmarks.recent_destinations(group="Clients")
+        assert len(rec_dests) == 1
+        assert rec_dests[0].label == "EV_MOTOR_2026"
+
 
 

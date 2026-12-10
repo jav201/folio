@@ -11,39 +11,28 @@ Canonical backlog for `folio` (`jav201/folio`). Kept lean, ordered by value, and
 - [x] **Inc 3:** Variant B (`Folio Rail`) + `Corgi` TUI shell (`themes.py`, `preview.py`, `widgets.py`, `app.py`) + `folio` CLI entry point + Pilot / `tui_lint` / `tui_audit` + real VTE verification (`87f2ea6`).
 - [x] **Inc 4:** Pre-flight safe file operations: Copy (`c`), Move (`m`), Rename (`R`), New Folder (`N`) with destination picker, `KEEP BOTH` collision policy, self-copy guard, and partial-failure reporting (`c62a2d5`).
 - [x] **Inc 5:** Optional background `Ctrl+F` content search (text/source/S19/HEX, binary ASCII/UTF-16LE strings, stdlib OOXML `.docx`/`.xlsx`/`.pptx`) + match excerpts + updated `README.md`. *(Legacy root `prototype.py` files retained until operator approves deletion.)*
+- [x] **Inc 6:** Round 2 **Option 1** implementation (`BL-01` + `BL-02` + `BL-03`): schema v2 backward-compatible `BookmarkStore` with named groups (`[`/`]`, `G`), 9 pins per group, offline `!` badges, `Archive` group, frecency-ranked `Ctrl+O` `FuzzyWorkspaceHubModal` (`#group` filter + `Alt+A` archive/restore), and remembered recent Copy/Move destinations (`Alt+1..3`).
 
 ---
 
-## Backlog — Evolution with Long-Term Use & Folder Grouping
+## Backlog — Remaining Carry-Overs & Future Enhancements
 
-> **Operator note (2026-12-09):** The screen-economy work is solid, but we have not yet worked through how `folio` evolves after weeks/months of real daily use — including grouping folders cleanly without losing ease of use.
+> **Round 2 verdict (2026-12-09):** Selected **Option 1** (`[`/`]` Group Switcher in Dock + `Ctrl+O` Frecency Workspace Hub + Remembered Recent Destinations). Core `BL-01`, `BL-02`, and `BL-03` shipped in **Inc 6**; remaining follow-ups below:
 
-### BL-01 · Lightweight Folder Grouping / Collections (Zero-Ceremony Default)
-- **Problem:** A flat `[1]–[9]` pinned list works for 4 folders, but breaks down once an operator tracks 15–40 folders across work, consulting clients, personal repos, and archives.
-- **Ideas to evaluate (prototype-first via `/tui-design`):**
-  - Optional named groups/workspaces (e.g. `Work`, `Clients`, `Repos`, `Archive`) persisted in `bookmarks.json` (schema v2, backward-compatible with v1).
-  - **Zero-ceremony rule:** Starts completely flat until the user creates a group; grouping is opt-in, never required on first run.
-  - Fast switching: collapsible group headers in the left Quick-Access Dock OR a 1-key group switcher (`[` `]` / `G`) so `[1]–[9]` slot keys stay 1-key fast inside the active group.
-  - Support pinning a folder into a group with one key (`p`), plus moving/renaming groups cleanly.
+### BL-01b · Group Management Polish
+- Rename or delete an entire group in one action (migrating members back to `General`).
+- Optional interactive **Relink** action inside `Ctrl+O` Hub for offline (`!`) roots whose drive letter or folder path moved.
 
-### BL-02 · How the Workspace Evolves Over Months of Use (Decay, Archiving & Hygiene)
-- **Problem:** Over time, recents churn, projects finish, drives disconnect, and folders get moved or renamed — turning a fast launcher into a stale list.
-- **Capabilities to design:**
-  - **Stale / offline root handling:** Detect missing or disconnected roots (`offline` badge in dock) without deleting the bookmark; offer 1-key **Relink** or **Remove**.
-  - **Active vs. Archived projects:** One-key **Archive** for completed projects (hides them from the active dock while keeping them searchable via `Ctrl+O`).
-  - **Frecency-ranked `Ctrl+O` Fuzzy Switcher:** Once total folders exceed `[1]–[9]`, a fast fuzzy modal across *all* groups, archived roots, and frequent subfolders keeps any jump under 2 seconds.
-  - **Usage-informed surfacing (opt-in):** Reuse/evolve `usage.py` (opt-in local store) so frequently visited folders/files can surface in a compact "Frequent" section without cluttering the tree.
+### BL-02b · Usage-Informed File Surfacing (Opt-In)
+- Optionally wire `usage.py` (opt-in local viewer-open history) if per-file open sparklines are ever needed alongside folder frecency.
 
-### BL-03 · Repeating Action Workflows (Recent Destinations & Folder Pairs)
-- **Problem:** File management in real life repeats the same flows (e.g. `incoming/` → `releases/2026/`, `Downloads/` → `client-X/docs/`).
-- **Capabilities to design:**
-  - **Recent Destinations memory:** Remember the last N copy/move target folders (globally and per active group) as 1-key picks inside `OperationReviewModal`.
-  - **Optional Quick Target Pair (`p` / target slot):** Let a group or bookmark define a default target folder (borrowing the best half of Variant C's zero-typing transfer flow without giving up Variant B's inspector!).
+### BL-03b · Async Progress for Multi-GB Transfers
+- Move `execute_transfer` to a background worker thread with live progress bar + `Esc` cancellation when copying multi-GB trees.
 
 ### BL-04 · Engineering & Platform Carry-Overs
-- **Real Windows host smoke test:** Verify Win32 `CF_UNICODETEXT` clipboard, `explorer.exe /select`, `wt.exe -d`, and Windows Terminal glyph rendering on a real Windows box once Inc 3–4 land.
-- **Module size hygiene:** Consider splitting `apply_directory_update` out of `src/folio/scanner.py` (currently 350 lines) if scanner grows further.
-- **Legacy cleanup:** Once Inc 3–5 replace all capabilities of `legacy baseline` (`prototype.py`), confirm retiring the legacy root `prototype.py` files and old prototype folder.
+- **Real Windows host smoke test:** Verify Win32 `CF_UNICODETEXT` clipboard, `explorer.exe /select`, `wt.exe -d`, and Windows Terminal glyph rendering on a real Windows box.
+- **Module size hygiene:** Consider splitting `apply_directory_update` out of `src/folio/scanner.py` if scanner grows further.
+- **Legacy cleanup:** Confirm retiring the legacy root `prototype.py` files (`prototype.py`, `clipboard.py`, `metadata_scanner.py`, `themes.py`, `usage.py`, `visualizations.py`) and old `legacy baseline` folder once Windows smoke testing is done.
 
 ---
 

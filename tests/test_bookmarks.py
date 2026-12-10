@@ -1,12 +1,20 @@
 """Unit tests for folio.bookmarks: atomic persistence, [1]-[9] slots, recents, corruption safety."""
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from pathlib import Path
 
 import pytest
 
-from folio.bookmarks import MAX_PINS, MAX_RECENTS, BookmarkStore, default_config_dir
+from folio.bookmarks import (
+    ARCHIVE_GROUP,
+    DEFAULT_GROUP,
+    MAX_PINS_PER_GROUP,
+    MAX_RECENTS,
+    BookmarkStore,
+    default_config_dir,
+)
 
 
 def test_pin_unpin_and_reload_persists_atomically(tmp_path: Path):
@@ -41,16 +49,21 @@ def test_pin_unpin_and_reload_persists_atomically(tmp_path: Path):
     assert [b.label for b in BookmarkStore(storage_path=store_file).pins] == ["proj_beta"]
 
 
-def test_pin_enforces_nine_slot_cap(tmp_path: Path):
+def test_pin_enforces_nine_slot_cap_per_group(tmp_path: Path):
     store = BookmarkStore(storage_path=tmp_path / "bookmarks.json")
-    for i in range(MAX_PINS):
+    for i in range(MAX_PINS_PER_GROUP):
         folder = tmp_path / f"dir_{i}"
         folder.mkdir()
-        store.pin(str(folder))
+        store.pin(str(folder), group="Work")
     extra = tmp_path / "dir_overflow"
     extra.mkdir()
     with pytest.raises(ValueError, match="Maximum of 9"):
-        store.pin(str(extra))
+        store.pin(str(extra), group="Work")
+
+    # Different group has its own independent 9-slot capacity
+    bm_client = store.pin(str(extra), group="Clients")
+    assert bm_client.group == "Clients"
+    assert store.get_pin(1, group="Clients") == bm_client
 
 
 def test_recents_deduplicate_cap_and_track_last_root(tmp_path: Path):
@@ -91,3 +104,73 @@ def test_corrupt_json_does_not_crash_or_overwrite_on_load(tmp_path: Path):
 def test_folio_home_env_overrides_config_dir(monkeypatch, tmp_path: Path):
     monkeypatch.setenv("FOLIO_HOME", str(tmp_path / "custom_home"))
     assert default_config_dir() == tmp_path / "custom_home"
+
+
+def test_v1_schema_migrates_cleanly_to_v2(tmp_path: Path):
+    store_file = tmp_path / "bookmarks.json"
+    d1 = tmp_path / "legacy_proj"
+    d1.mkdir()
+    store_file.write_text(
+        json.dumps({
+            "version": 1,
+            "last_root": str(d1),
+            "pins": [{"label": "Legacy", "path": str(d1)}],
+            "recents": [{"label": "Legacy", "path": str(d1), "last_opened": "2026-12-09T10:00:00"}],
+        }),
+        encoding="utf-8",
+    )
+
+    store = BookmarkStore(storage_path=store_file)
+    assert store.storage_error == ""
+    assert store.groups() == (DEFAULT_GROUP,)
+    assert store.get_pin(1, group=DEFAULT_GROUP).label == "Legacy"
+
+    # Writing a new destination upgrades the persisted file to v2 without losing v1 data
+    dst = tmp_path / "releases"
+    dst.mkdir()
+    store.record_destination(str(dst), group=DEFAULT_GROUP)
+    saved = json.loads(store_file.read_text(encoding="utf-8"))
+    assert saved["version"] == 2
+    assert saved["pins"][0]["label"] == "Legacy"
+    assert saved["destinations"][0]["label"] == "releases"
+
+
+def test_archive_frecency_offline_and_recent_destinations(tmp_path: Path):
+    store_file = tmp_path / "bookmarks.json"
+    work_a = tmp_path / "work_a"
+    client_b = tmp_path / "client_b"
+    gone = tmp_path / "offline_drive"
+    dest_w = tmp_path / "dest_work"
+    dest_c = tmp_path / "dest_client"
+    for p in (work_a, client_b, dest_w, dest_c):
+        p.mkdir()
+
+    store = BookmarkStore(storage_path=store_file)
+    store.pin(str(work_a), group="Work")
+    store.pin(str(client_b), group="Clients")
+    store.pin(str(gone), group="Work")  # does not exist -> offline
+
+    store.record_recent(str(client_b))
+    store.record_recent(str(client_b))
+    store.record_recent(str(work_a))
+
+    # Archive work_a -> Archive group appears and active pins exclude it
+    assert store.toggle_archive(str(work_a)) is True
+    assert ARCHIVE_GROUP in store.groups()
+    assert store.is_pinned(str(work_a)) is False
+    assert len(store.pins_in_group(ARCHIVE_GROUP)) == 1
+
+    # Frecency ranks active roots above archived and flags offline roots honestly
+    summaries = store.all_roots_by_frecency()
+    assert summaries[0].label == "client_b"
+    assert summaries[-1].archived is True
+    offline_rec = next(s for s in summaries if s.label == "offline_drive")
+    assert offline_rec.offline is True
+
+    # Recent destinations prioritize the active group
+    store.record_destination(str(dest_w), group="Work")
+    store.record_destination(str(dest_w), group="Work")
+    store.record_destination(str(dest_c), group="Clients")
+    assert store.recent_destinations(group="Clients", limit=2)[0].label == "dest_client"
+    assert store.recent_destinations(group="Work", limit=2)[0].label == "dest_work"
+

@@ -1,4 +1,4 @@
-"""Atomic JSON persistence for pinned quick-access folders ([1]-[9]) and recent roots."""
+"""Atomic JSON persistence (schema v2) for grouped pins, recents, frecency, archive & destinations."""
 from __future__ import annotations
 
 import json
@@ -11,8 +11,11 @@ from typing import Callable
 
 from folio.models import norm_key
 
-MAX_PINS = 9
-MAX_RECENTS = 8
+MAX_PINS_PER_GROUP = 9
+MAX_RECENTS = 24
+MAX_DESTS_PER_GROUP = 6
+DEFAULT_GROUP = "General"
+ARCHIVE_GROUP = "Archive"
 
 
 class BookmarkStorageError(RuntimeError):
@@ -23,6 +26,10 @@ class BookmarkStorageError(RuntimeError):
 class Bookmark:
     label: str
     path: str
+    group: str = DEFAULT_GROUP
+    archived: bool = False
+    visits: int = 0
+    last_opened: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,6 +37,32 @@ class RecentRoot:
     label: str
     path: str
     last_opened: str
+    group: str = DEFAULT_GROUP
+    visits: int = 1
+    archived: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class RootSummary:
+    """Unified frecency-ranked record across pinned, recent, and archived roots."""
+
+    label: str
+    path: str
+    group: str
+    pinned: bool
+    archived: bool
+    offline: bool
+    visits: int
+    last_opened: str
+
+
+@dataclass(frozen=True, slots=True)
+class RecentDestination:
+    label: str
+    path: str
+    group: str
+    uses: int
+    last_used: str
 
 
 def default_config_dir() -> Path:
@@ -56,10 +89,15 @@ def _label_for_path(path: str) -> str:
     return p.name or str(p)
 
 
-class BookmarkStore:
-    """Persisted store for numbered pinned folders, recent roots, and last-opened root."""
+def _clean_group(group: str | None) -> str:
+    cleaned = (group or "").strip()
+    return cleaned or DEFAULT_GROUP
 
-    SCHEMA_VERSION = 1
+
+class BookmarkStore:
+    """Persisted store for grouped [1]-[9] pins, recents, archive, frecency & recent destinations."""
+
+    SCHEMA_VERSION = 2
 
     def __init__(
         self,
@@ -70,6 +108,7 @@ class BookmarkStore:
         self._clock = clock
         self._pins: list[Bookmark] = []
         self._recents: list[RecentRoot] = []
+        self._destinations: list[RecentDestination] = []
         self._last_root: str = ""
         self._storage_error: str = ""
         self._loaded = False
@@ -84,6 +123,11 @@ class BookmarkStore:
 
     @property
     def pins(self) -> tuple[Bookmark, ...]:
+        self.load()
+        return tuple(b for b in self._pins if not b.archived)
+
+    @property
+    def all_pins(self) -> tuple[Bookmark, ...]:
         self.load()
         return tuple(self._pins)
 
@@ -108,7 +152,7 @@ class BookmarkStore:
         except (OSError, json.JSONDecodeError) as exc:
             self._storage_error = f"Bookmarks unreadable; running in memory ({exc})"
             return
-        if not isinstance(raw, dict) or raw.get("version") != self.SCHEMA_VERSION:
+        if not isinstance(raw, dict) or raw.get("version") not in {1, self.SCHEMA_VERSION}:
             self._storage_error = "Unsupported bookmarks schema; running in memory"
             return
 
@@ -117,10 +161,14 @@ class BookmarkStore:
         for item in raw.get("pins", []):
             if isinstance(item, dict) and isinstance(item.get("path"), str) and item["path"].strip():
                 key = norm_key(item["path"])
-                if key not in seen_pins and len(pins) < MAX_PINS:
+                if key not in seen_pins:
                     seen_pins.add(key)
                     label = item.get("label") if isinstance(item.get("label"), str) and item["label"].strip() else _label_for_path(item["path"])
-                    pins.append(Bookmark(label=label, path=item["path"]))
+                    grp = _clean_group(item.get("group") if isinstance(item.get("group"), str) else DEFAULT_GROUP)
+                    archived = bool(item.get("archived", False))
+                    visits = int(item.get("visits", 0)) if isinstance(item.get("visits"), int) else 0
+                    last_op = item.get("last_opened") if isinstance(item.get("last_opened"), str) else ""
+                    pins.append(Bookmark(label=label, path=item["path"], group=grp, archived=archived, visits=visits, last_opened=last_op))
 
         recents: list[RecentRoot] = []
         seen_recents: set[str] = set()
@@ -131,11 +179,24 @@ class BookmarkStore:
                     seen_recents.add(key)
                     label = item.get("label") if isinstance(item.get("label"), str) and item["label"].strip() else _label_for_path(item["path"])
                     ts = item.get("last_opened") if isinstance(item.get("last_opened"), str) else ""
-                    recents.append(RecentRoot(label=label, path=item["path"], last_opened=ts))
+                    grp = _clean_group(item.get("group") if isinstance(item.get("group"), str) else DEFAULT_GROUP)
+                    visits = int(item.get("visits", 1)) if isinstance(item.get("visits"), int) else 1
+                    archived = bool(item.get("archived", False))
+                    recents.append(RecentRoot(label=label, path=item["path"], last_opened=ts, group=grp, visits=visits, archived=archived))
+
+        dests: list[RecentDestination] = []
+        for item in raw.get("destinations", []):
+            if isinstance(item, dict) and isinstance(item.get("path"), str) and item["path"].strip():
+                label = item.get("label") if isinstance(item.get("label"), str) and item["label"].strip() else _label_for_path(item["path"])
+                grp = _clean_group(item.get("group") if isinstance(item.get("group"), str) else DEFAULT_GROUP)
+                uses = int(item.get("uses", 1)) if isinstance(item.get("uses"), int) else 1
+                last_used = item.get("last_used") if isinstance(item.get("last_used"), str) else ""
+                dests.append(RecentDestination(label=label, path=item["path"], group=grp, uses=uses, last_used=last_used))
 
         last = raw.get("last_root", "")
         self._pins = pins
         self._recents = recents
+        self._destinations = dests
         self._last_root = last if isinstance(last, str) else ""
         self._storage_error = ""
 
@@ -143,8 +204,38 @@ class BookmarkStore:
         payload = {
             "version": self.SCHEMA_VERSION,
             "last_root": self._last_root,
-            "pins": [{"label": b.label, "path": b.path} for b in self._pins],
-            "recents": [{"label": r.label, "path": r.path, "last_opened": r.last_opened} for r in self._recents],
+            "pins": [
+                {
+                    "label": b.label,
+                    "path": b.path,
+                    "group": b.group,
+                    "archived": b.archived,
+                    "visits": b.visits,
+                    "last_opened": b.last_opened,
+                }
+                for b in self._pins
+            ],
+            "recents": [
+                {
+                    "label": r.label,
+                    "path": r.path,
+                    "last_opened": r.last_opened,
+                    "group": r.group,
+                    "visits": r.visits,
+                    "archived": r.archived,
+                }
+                for r in self._recents
+            ],
+            "destinations": [
+                {
+                    "label": d.label,
+                    "path": d.path,
+                    "group": d.group,
+                    "uses": d.uses,
+                    "last_used": d.last_used,
+                }
+                for d in self._destinations
+            ],
         }
         tmp_path: str | None = None
         try:
@@ -174,32 +265,90 @@ class BookmarkStore:
                 except OSError:
                     pass
 
+    # --- Group & Pin Operations ---
+
+    def groups(self) -> tuple[str, ...]:
+        """Ordered list of active group names (always includes DEFAULT_GROUP if empty; Archive last if populated)."""
+        self.load()
+        seen: list[str] = []
+        for b in self._pins:
+            if not b.archived and b.group not in seen:
+                seen.append(b.group)
+        if not seen:
+            seen.append(DEFAULT_GROUP)
+        has_archived = any(b.archived for b in self._pins) or any(r.archived for r in self._recents)
+        if has_archived and ARCHIVE_GROUP not in seen:
+            seen.append(ARCHIVE_GROUP)
+        return tuple(seen)
+
+    def pins_in_group(self, group: str) -> tuple[Bookmark, ...]:
+        """Return pins belonging to `group` (or archived items when `group == ARCHIVE_GROUP`)."""
+        self.load()
+        if group == ARCHIVE_GROUP:
+            return tuple(b for b in self._pins if b.archived)
+        return tuple(b for b in self._pins if not b.archived and b.group.casefold() == group.casefold())
+
+    def get_pin(self, slot: int, group: str | None = None) -> Bookmark | None:
+        """Return 1-based pinned slot [1]-[9] within `group` (or across active pins if `group is None`)."""
+        self.load()
+        pool = self.pins_in_group(group) if group is not None else self.pins
+        if 1 <= slot <= len(pool):
+            return pool[slot - 1]
+        return None
+
     def is_pinned(self, path: str) -> bool:
         self.load()
         key = norm_key(path)
-        return any(norm_key(b.path) == key for b in self._pins)
+        return any(norm_key(b.path) == key and not b.archived for b in self._pins)
 
-    def pin(self, path: str, label: str | None = None) -> Bookmark:
-        """Pin a folder to the next available slot ([1]-[9]) or update its label if already pinned."""
+    def group_for_path(self, path: str) -> str:
+        self.load()
+        key = norm_key(path)
+        for b in self._pins:
+            if norm_key(b.path) == key:
+                return ARCHIVE_GROUP if b.archived else b.group
+        for r in self._recents:
+            if norm_key(r.path) == key:
+                return ARCHIVE_GROUP if r.archived else r.group
+        return DEFAULT_GROUP
+
+    def pin(self, path: str, label: str | None = None, *, group: str = DEFAULT_GROUP) -> Bookmark:
+        """Pin a folder to `group` (max 9 per group) or update its label/group if already pinned."""
         self.load()
         abs_path = os.path.abspath(path)
         key = norm_key(abs_path)
         chosen_label = (label or "").strip() or _label_for_path(abs_path)
+        chosen_group = _clean_group(group)
+        if chosen_group == ARCHIVE_GROUP:
+            chosen_group = DEFAULT_GROUP
+
         for idx, existing in enumerate(self._pins):
             if norm_key(existing.path) == key:
-                updated = Bookmark(label=chosen_label, path=abs_path)
+                if existing.group.casefold() != chosen_group.casefold() or existing.archived:
+                    if len(self.pins_in_group(chosen_group)) >= MAX_PINS_PER_GROUP:
+                        raise ValueError(f"Maximum of {MAX_PINS_PER_GROUP} pinned folders in '{chosen_group}'")
+                updated = Bookmark(
+                    label=chosen_label,
+                    path=abs_path,
+                    group=chosen_group,
+                    archived=False,
+                    visits=existing.visits,
+                    last_opened=existing.last_opened,
+                )
                 self._pins[idx] = updated
+                self._sync_recent_group(key, chosen_group, archived=False)
                 self._save()
                 return updated
-        if len(self._pins) >= MAX_PINS:
-            raise ValueError(f"Maximum of {MAX_PINS} pinned folders reached; unpin one first")
-        bm = Bookmark(label=chosen_label, path=abs_path)
+
+        if len(self.pins_in_group(chosen_group)) >= MAX_PINS_PER_GROUP:
+            raise ValueError(f"Maximum of {MAX_PINS_PER_GROUP} pinned folders in '{chosen_group}'; unpin or use another group")
+        bm = Bookmark(label=chosen_label, path=abs_path, group=chosen_group, archived=False)
         self._pins.append(bm)
+        self._sync_recent_group(key, chosen_group, archived=False)
         self._save()
         return bm
 
     def unpin(self, path: str) -> bool:
-        """Remove a pinned folder by path. Returns True if removed."""
         self.load()
         key = norm_key(path)
         before = len(self._pins)
@@ -209,23 +358,159 @@ class BookmarkStore:
             return True
         return False
 
-    def get_pin(self, slot: int) -> Bookmark | None:
-        """Return pinned bookmark for 1-based slot [1]-[9], or None."""
+    def assign_group(self, path: str, group: str) -> Bookmark:
+        """Assign a folder to a named group (pinning it there if not yet pinned)."""
+        return self.pin(path, group=group)
+
+    def toggle_archive(self, path: str) -> bool:
+        """Toggle archived status for a pinned/recent root. Returns True if now archived."""
         self.load()
-        if 1 <= slot <= len(self._pins):
-            return self._pins[slot - 1]
-        return None
+        abs_path = os.path.abspath(path)
+        key = norm_key(abs_path)
+        now_archived: bool | None = None
+
+        for idx, b in enumerate(self._pins):
+            if norm_key(b.path) == key:
+                now_archived = not b.archived
+                self._pins[idx] = Bookmark(
+                    b.label, b.path, b.group, archived=now_archived, visits=b.visits, last_opened=b.last_opened,
+                )
+                break
+
+        for idx, r in enumerate(self._recents):
+            if norm_key(r.path) == key:
+                if now_archived is None:
+                    now_archived = not r.archived
+                self._recents[idx] = RecentRoot(
+                    r.label, r.path, r.last_opened, group=r.group, visits=r.visits, archived=now_archived,
+                )
+                break
+
+        if now_archived is None:
+            now_archived = True
+            self._pins.append(Bookmark(_label_for_path(abs_path), abs_path, DEFAULT_GROUP, archived=True))
+
+        self._save()
+        return now_archived
+
+    def _sync_recent_group(self, key: str, group: str, *, archived: bool) -> None:
+        for idx, r in enumerate(self._recents):
+            if norm_key(r.path) == key:
+                self._recents[idx] = RecentRoot(r.label, r.path, r.last_opened, group=group, visits=r.visits, archived=archived)
+
+    # --- Recents & Frecency ---
 
     def record_recent(self, path: str, label: str | None = None) -> RecentRoot:
-        """Record a recently opened project root and persist it as `last_root`."""
         self.load()
         abs_path = os.path.abspath(path)
         key = norm_key(abs_path)
         chosen_label = (label or "").strip() or _label_for_path(abs_path)
         stamp = self._clock().isoformat(timespec="seconds")
-        entry = RecentRoot(label=chosen_label, path=abs_path, last_opened=stamp)
+
+        prev = next((r for r in self._recents if norm_key(r.path) == key), None)
+        visits = (prev.visits + 1) if prev is not None else 1
+        group = prev.group if prev is not None else DEFAULT_GROUP
+        archived = prev.archived if prev is not None else False
+
+        for idx, b in enumerate(self._pins):
+            if norm_key(b.path) == key:
+                group = b.group
+                archived = b.archived
+                visits = max(visits, b.visits + 1)
+                self._pins[idx] = Bookmark(b.label, b.path, b.group, archived=b.archived, visits=visits, last_opened=stamp)
+                break
+
+        entry = RecentRoot(label=chosen_label, path=abs_path, last_opened=stamp, group=group, visits=visits, archived=archived)
         self._recents = [entry] + [r for r in self._recents if norm_key(r.path) != key]
         self._recents = self._recents[:MAX_RECENTS]
         self._last_root = abs_path
         self._save()
         return entry
+
+    def all_roots_by_frecency(self, *, exists_fn: Callable[[str], bool] = os.path.isdir) -> list[RootSummary]:
+        """Return unified pinned + recent + archived roots ranked by active status & visit frecency."""
+        self.load()
+        merged: dict[str, RootSummary] = {}
+        for b in self._pins:
+            key = norm_key(b.path)
+            merged[key] = RootSummary(
+                label=b.label,
+                path=b.path,
+                group=ARCHIVE_GROUP if b.archived else b.group,
+                pinned=not b.archived,
+                archived=b.archived,
+                offline=not exists_fn(b.path),
+                visits=b.visits,
+                last_opened=b.last_opened,
+            )
+        for r in self._recents:
+            key = norm_key(r.path)
+            if key in merged:
+                cur = merged[key]
+                merged[key] = RootSummary(
+                    label=cur.label,
+                    path=cur.path,
+                    group=cur.group,
+                    pinned=cur.pinned,
+                    archived=cur.archived,
+                    offline=cur.offline,
+                    visits=max(cur.visits, r.visits),
+                    last_opened=max(cur.last_opened, r.last_opened),
+                )
+            else:
+                merged[key] = RootSummary(
+                    label=r.label,
+                    path=r.path,
+                    group=ARCHIVE_GROUP if r.archived else r.group,
+                    pinned=False,
+                    archived=r.archived,
+                    offline=not exists_fn(r.path),
+                    visits=r.visits,
+                    last_opened=r.last_opened,
+                )
+        return sorted(
+            merged.values(),
+            key=lambda s: (s.archived, -s.visits, s.last_opened == "", s.label.casefold()),
+        )
+
+    # --- BL-03 Remembered Recent Destinations ---
+
+    def record_destination(self, dest_path: str, group: str = DEFAULT_GROUP) -> RecentDestination:
+        self.load()
+        abs_path = os.path.abspath(dest_path)
+        key = norm_key(abs_path)
+        grp = _clean_group(group)
+        stamp = self._clock().isoformat(timespec="seconds")
+
+        existing = next(
+            (d for d in self._destinations if norm_key(d.path) == key and d.group.casefold() == grp.casefold()),
+            None,
+        )
+        uses = (existing.uses + 1) if existing is not None else 1
+        updated = RecentDestination(label=_label_for_path(abs_path), path=abs_path, group=grp, uses=uses, last_used=stamp)
+
+        rest = [d for d in self._destinations if not (norm_key(d.path) == key and d.group.casefold() == grp.casefold())]
+        same_grp = [updated] + [d for d in rest if d.group.casefold() == grp.casefold()]
+        other_grp = [d for d in rest if d.group.casefold() != grp.casefold()]
+        self._destinations = same_grp[:MAX_DESTS_PER_GROUP] + other_grp
+        self._save()
+        return updated
+
+    def recent_destinations(self, group: str | None = None, limit: int = 3) -> tuple[RecentDestination, ...]:
+        """Return top remembered destinations, prioritizing `group` then global usage frequency."""
+        self.load()
+        grp_cf = group.casefold() if group else ""
+        ranked = sorted(
+            self._destinations,
+            key=lambda d: (0 if (grp_cf and d.group.casefold() == grp_cf) else 1, -d.uses, d.last_used),
+        )
+        deduped: list[RecentDestination] = []
+        seen: set[str] = set()
+        for d in ranked:
+            k = norm_key(d.path)
+            if k not in seen:
+                seen.add(k)
+                deduped.append(d)
+                if len(deduped) >= limit:
+                    break
+        return tuple(deduped)

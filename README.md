@@ -6,14 +6,14 @@ Built with [Textual](https://textual.textualize.io/) (8.2.8) and [Rich](https://
 
 ## What It Does
 
-- **Quick-Access Dock (`1`–`9`, `p`, `Ctrl+O`):** Persisted pinned folders (`[1]–[9]`), recent roots, and a cross-folder **Marked Queue** that stays intact while you switch between project roots.
+- **Grouped Quick-Access Dock (`[` / `]`, `1`–`9`, `p`, `G`, `Ctrl+O`):** Opt-in named folder groups (`◀ WORK (4) ▶`, flat `"General"` by default), independent `[1]–[9]` slots per group, red `!` offline badges, a frecency-ranked **`Ctrl+O` Workspace Hub** (`#group` filter + `Alt+A` Archive/Restore), and a cross-folder **Marked Queue** that persists while you switch roots.
 - **Instant Filter (`/`) + Background Content Search (`Ctrl+F`):**
   - `/` filters file and folder names immediately as you type (auto-expanding matching branches).
   - `Ctrl+F` runs a bounded, non-blocking streaming literal search across text/source/S19/HEX, binary ASCII & UTF-16LE strings, and stdlib OOXML (`.docx`/`.xlsx`/`.pptx`) — surfacing match evidence excerpts inline and reporting unsupported/denied files honestly.
 - **Live Dossier Inspector:** Balanced 2×3 quick-action chips, per-folder format profile bars (`block` / `braille` / `line` via `b`), and bounded streaming previews (16 KiB head + 8 KiB tail for text, hex + printable strings for binaries, honest encrypted PDF / symlink detection).
 - **1-Key Quick Actions & Safe Reviewed File Ops:**
   - `y` copy selected or all marked paths to clipboard · `e` open file with OS handler · `x` reveal in Explorer / file manager · `!` open terminal in folder.
-  - `c` Copy / `m` Move open a pre-flight review modal with live destination input, pinned quick-dest picks, disk free-space check, self-containment guard, and explicit collision policy (**`KEEP BOTH`** default — zero silent overwrites).
+  - `c` Copy / `m` Move open a pre-flight review modal with live destination input, **remembered recent destinations per group (`Alt+1..3`)**, disk free-space check, self-containment guard, and explicit collision policy (**`KEEP BOTH`** default — zero silent overwrites).
   - `R` Rename and `N` New Folder validate names and refuse sibling overwrites.
 - **Tight Screen Economy:** `11.8%` overhead at `120×34` (`30` workspace rows) and `16.7%` at `80×24` (`20` workspace rows), enforced by `pytest` + `/tui-design` static/runtime gates.
 
@@ -37,7 +37,7 @@ PYTHONPATH=src python -m folio.app /path/to/folder
 | Key | Action |
 |---|---|
 | `↑/↓` or `j/k` · `←/→` · `g/G` | Move cursor · Collapse / Expand · Top / Bottom |
-| `1`–`9` · `p` · `a` · `Ctrl+O` | Jump to pinned folder · Pin/Unpin · Open folder · Switch roots |
+| `[` / `]` · `1`–`9` · `p` · `G` · `Ctrl+O` · `a` | Switch group · Jump to group pin · Pin/Unpin · Assign group · Workspace Hub · Open folder |
 | `/` · `Ctrl+F` · `Esc` | Instant filename filter · Content search (`Enter` runs) · Clear / Back |
 | `Space` · `X` | Mark/unmark item in cross-folder queue · Clear queue |
 | `y` · `e` · `x` · `!` | Copy path(s) · Open file · Reveal in Explorer/FM · Open shell here |
