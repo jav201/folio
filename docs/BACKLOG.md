@@ -17,6 +17,8 @@ Canonical backlog for `folio` (`jav201/folio`). Kept lean, ordered by value, and
 - [x] **Inc 9:** Configurable **"Send To / Run Tool & PowerShell Scripts"** (`s`, `FOLIO_HOME/tools.json`): first-class Windows PowerShell `$PROFILE` alias/function runner (`pwsh_alias` with single-quoted literal escaping), `.ps1` scripts, direct `argv` tools, auto-detected built-ins, ad-hoc `> my-alias` mode (`Alt+M` capture/interactive), and `CommandOutputModal` (`Alt+Y` copy output).
 - [x] **Inc 10:** First-class **Ad-Hoc PowerShell Command Bar (`:`)**: direct `:` entry into `> ` mode, inline `{path}`/`{dir}`/`{name}`/`{stem}`/`{marked}` single-quoted placeholder expansion (without duplicating args), persisted MRU ad-hoc command history (last 12), and 1-key `Alt+S` promotion directly into `FOLIO_HOME/tools.json`.
 - [x] **Inc 11:** Full `/tui-design` usability & visual remediation pass: color-coded responsive 2-col/1-col scrollable `HelpModal` (`?`), interactive keyboard+mouse `QuickDock` with always-visible group/folder cues, `Backspace`/`u` parent-folder (`..`) navigation, context-aware width-tiered `KeyLegendBar`, C-17 Rich `Text` option fix in `ToolLauncherModal`/`FuzzyWorkspaceHubModal`, live `↑`/`↓` + highlight in modal inputs, and 12-frame real GNOME VTE verification.
+- [x] **Inc 12 (`BL-01b`):** Group management (`rename_group`, `delete_group` migrating safely back to `General`) and interactive `Alt+L` **Relink** for offline (`!`) or moved roots inside `Ctrl+O` Workspace Hub (`Alt+R` rename group, `Ctrl+P` Command Palette entries).
+- [x] **Inc 13 (`v1.0.0` Release):** Retired the 6 legacy root baseline scripts from `jav201/folio` (leaving `legacy baseline` untouched), bumped package to `v1.0.0`, installed editable `folio` CLI in `venv`, added Windows PowerShell smoke-test checklist to `README.md`, merged to `main`, and tagged `v1.0.0`.
 
 ---
 
@@ -24,9 +26,8 @@ Canonical backlog for `folio` (`jav201/folio`). Kept lean, ordered by value, and
 
 > **Round 2 verdict (2026-12-09):** Selected **Option 1** (`[`/`]` Group Switcher in Dock + `Ctrl+O` Frecency Workspace Hub + Remembered Recent Destinations). Core `BL-01`, `BL-02`, and `BL-03` shipped in **Inc 6**; remaining follow-ups below:
 
-### BL-01b · Group Management Polish
-- Rename or delete an entire group in one action (migrating members back to `General`).
-- Optional interactive **Relink** action inside `Ctrl+O` Hub for offline (`!`) roots whose drive letter or folder path moved.
+### BL-01b · Group Management Polish *(Shipped in Inc 12)*
+- Rename or delete a group cleanly (migrating members safely back to `General`) and interactive `Alt+L` **Relink** inside `Ctrl+O` Hub for offline (`!`) roots.
 
 ### BL-02b · Usage-Informed File Surfacing (Opt-In)
 - Optionally wire `usage.py` (opt-in local viewer-open history) if per-file open sparklines are ever needed alongside folder frecency.
@@ -38,9 +39,9 @@ Canonical backlog for `folio` (`jav201/folio`). Kept lean, ordered by value, and
 - Live via `s` (`FOLIO_HOME/tools.json` + ad-hoc `> alias` PowerShell `$PROFILE` runner + `detached`/`capture`/`interactive` modes).
 
 ### BL-04 · Engineering & Platform Carry-Overs
-- **Real Windows host smoke test:** Verify Win32 `CF_UNICODETEXT` clipboard, `explorer.exe /select`, `wt.exe -d`, and Windows Terminal glyph rendering on a real Windows box.
+- **Real Windows host smoke test:** Run the 2-minute Windows PowerShell checklist in `README.md` on a real Windows box (`CF_UNICODETEXT` clipboard, Recycle Bin, `explorer.exe /select`, `wt.exe -d`, `ff` wrapper, `:` `$PROFILE` aliases).
 - **Module size hygiene:** Consider splitting `apply_directory_update` out of `src/folio/scanner.py` if scanner grows further.
-- **Legacy cleanup:** Confirm retiring the legacy root `prototype.py` files (`prototype.py`, `clipboard.py`, `metadata_scanner.py`, `themes.py`, `usage.py`, `visualizations.py`) and old `legacy baseline` folder once Windows smoke testing is done.
+- **Legacy cleanup:** Retired the 6 legacy root baseline scripts in `jav201/folio` (`v1.0.0`); original `legacy baseline` folder left untouched on disk.
 
 ---
 
