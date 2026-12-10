@@ -81,6 +81,17 @@ KEYMAP_SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str, str], ...]], ...] =
         ),
     ),
     (
+        "EXPLORER & ROOT FINDER",
+        "accent",
+        (
+            ("f", "Toggle Workbench / Explorer", "toggle_explorer"),
+            ("d", "Cycle drives & root anchors", "explorer_cycle_anchor"),
+            ("Alt+F", "Finder scope (All / Dirs)", "explorer_toggle_find_scope"),
+            ("Alt+H", "Toggle hidden / ignored dirs", "explorer_toggle_hidden"),
+            ("g", "Reveal Finder hit in Miller", "explorer_reveal_hit"),
+        ),
+    ),
+    (
         "QUICK ACTIONS & TOOLS",
         "accent",
         (
@@ -162,7 +173,7 @@ class HelpModal(ModalScreen[None]):
         with Vertical(id="help-dialog"):
             yield Static("FOLIO · KEYMAP REFERENCE", id="modal-title")
             yield Static(
-                "Tab: Dock/Tree/Dossier · Dock: ↑↓/Enter/←→ · ↑↓ scroll · Esc/? close",
+                "f: Workbench/Explorer · Tab: cycle panes · ↑↓ scroll · Esc/? close",
                 id="help-subtitle",
             )
             with VerticalScroll(id="help-scroll"):
@@ -186,8 +197,8 @@ class HelpModal(ModalScreen[None]):
             # #help-dialog inner width at 120 cols = 100 - 4(pad) - 2(border) - 2(scrollbar) = 92
             usable = max(80, min(92, vw - 12))
             col_w = (usable - 3) // 2
-            left_secs = KEYMAP_SECTIONS[:2]
-            right_secs = KEYMAP_SECTIONS[2:]
+            left_secs = KEYMAP_SECTIONS[:3]
+            right_secs = KEYMAP_SECTIONS[3:]
             left_lines: list[Text] = []
             for idx, (title, role, rows) in enumerate(left_secs):
                 if idx:

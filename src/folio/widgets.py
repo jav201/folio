@@ -300,7 +300,51 @@ class KeyLegendBar(Static):
         focused = app.focused
         fid = getattr(focused, "id", "") if focused is not None else ""
 
-        if fid == "dock":
+        if getattr(app, "view_mode", "workbench") == "explorer":
+            if fid == "filter-input":
+                pairs = [
+                    ("↵", "Find"),
+                    ("Esc", "Browse"),
+                    ("Alt+F", "Scope"),
+                    ("Alt+H", "Hidden"),
+                ]
+            elif getattr(app, "explorer_finder_active", False) and w >= 104:
+                pairs = [
+                    ("f", "Work"),
+                    ("/", "Find"),
+                    ("p", "Pin"),
+                    ("^G", "Group"),
+                    ("g", "Reveal"),
+                    ("↵", "Open"),
+                    ("Alt+F", "Scope"),
+                    ("Esc", "Clear"),
+                    ("?", "Keys"),
+                    ("q", "Quit"),
+                ]
+            elif w >= 104:
+                pairs = [
+                    ("f", "Work"),
+                    ("/", "Find"),
+                    ("p", "Pin"),
+                    ("^G", "Group"),
+                    ("[/]", "Grp"),
+                    ("↵", "Open"),
+                    ("Tab", "Pane"),
+                    ("d", "Drives"),
+                    ("?", "Keys"),
+                    ("q", "Quit"),
+                ]
+            else:
+                pairs = [
+                    ("f", "Work"),
+                    ("/", "Find"),
+                    ("p", "Pin"),
+                    ("^G", "Grp"),
+                    ("↵", "Open"),
+                    ("Tab", "Pane"),
+                    ("q", "Quit"),
+                ]
+        elif fid == "dock":
             if w >= 96:
                 pairs = [
                     ("↑↓", "Select"),
@@ -329,10 +373,10 @@ class KeyLegendBar(Static):
             ]
         elif w >= 112:
             pairs = [
+                ("f", "Expl"),
                 ("[/]", "Grp"),
                 ("1-9", "Pins"),
                 ("^O", "Hub"),
-                ("a", "Open"),
                 ("Bksp", "Up"),
                 ("/", "Filter"),
                 ("s", "Tools"),
@@ -343,9 +387,9 @@ class KeyLegendBar(Static):
             ]
         elif w >= 92:
             pairs = [
+                ("f", "Expl"),
                 ("[/]", "Grp"),
                 ("^O", "Hub"),
-                ("a", "Open"),
                 ("/", "Filter"),
                 ("s", "Tools"),
                 (":", "PS"),
@@ -354,6 +398,7 @@ class KeyLegendBar(Static):
             ]
         else:
             pairs = [
+                ("f", "Expl"),
                 ("[/]", "Grp"),
                 ("^O", "Hub"),
                 ("/", "Filter"),

@@ -13,7 +13,7 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.command import DiscoveryHit, Hit, Hits, Provider
 from textual.containers import Horizontal, Vertical
-from textual.events import Resize
+from textual.events import Key, Resize
 from textual.message import Message
 from textual.screen import ModalScreen
 from textual.theme import Theme
@@ -28,6 +28,20 @@ from folio.actions import (
     reveal_in_file_manager,
 )
 from folio.bookmarks import ARCHIVE_GROUP, DEFAULT_GROUP, BookmarkStore
+from folio.explorer import (
+    AnchorRoot,
+    DirListing,
+    FindEvent,
+    FindFinished,
+    FindHit,
+    FindUpdate,
+    FolderItem,
+    find_under_root,
+    list_directory_split,
+    list_system_anchors,
+    parent_directory,
+)
+from folio.explorer_widgets import ExplorerFilesFinderPane, MillerCurrentPane, MillerParentPane
 from folio.fileops import (
     ExtractOutcome,
     FileOpError,
@@ -91,6 +105,12 @@ class CommandDoneMessage(Message):
         self.result = result
 
 
+class ExplorerFindMessage(Message):
+    def __init__(self, event: FindEvent) -> None:
+        super().__init__()
+        self.event = event
+
+
 class AddFolderModal(ModalScreen[str | None]):
     AUTO_FOCUS = "#folder-path"
     BINDINGS = [Binding("escape", "close", "Cancel")]
@@ -149,6 +169,11 @@ class FolioCommands(Provider):
     def _items(self) -> list[tuple[str, str, object]]:
         app: FolioApp = self.screen.app  # type: ignore[assignment]
         return [
+            ("Toggle Explorer / Miller Crawler (f)", f"Current mode: {app.view_mode.upper()}", app.action_toggle_explorer),
+            ("Cycle drives & root anchors (d)", "Jump across ~, drives, or mounts in Explorer", app.action_explorer_cycle_anchor),
+            ("Toggle Explorer Finder scope (Alt+F)", f"Current scope: {app.explorer_find_scope.upper()}", app.action_explorer_toggle_find_scope),
+            ("Toggle hidden & ignored dirs (Alt+H)", f"Hidden visible: {'ON' if app.explorer_show_hidden else 'OFF'}", app.action_explorer_toggle_hidden),
+            ("Reveal Finder hit in Miller crawler (g)", "Jump Miller columns to highlighted Finder result", app.action_explorer_reveal_hit),
             ("Open local folder (a)", "Scan a folder into the workbench", app.action_add_folder),
             ("Go up to parent folder (Backspace / u)", "Navigate up one directory level (..)", app.action_parent_folder),
             ("Workspace Hub — all groups & frecency (Ctrl+O)", "Fuzzy search, archive/restore, filter #group", app.action_quick_jump),
@@ -217,6 +242,12 @@ class FolioApp(App[None]):
     #tree:focus { border-left: heavy $accent; }
     #inspector { width: 42%; height: 100%; background: $panel; border-left: tall $track; padding: 0 1; }
     #inspector:focus { border-left: heavy $accent; }
+    #explorer-parent { width: 23%; height: 100%; background: $panel; border-right: tall $track; padding: 0 1; }
+    #explorer-parent:focus { border-left: heavy $accent; }
+    #explorer-center { width: 34%; height: 100%; background: $ground; border-right: tall $track; padding: 0 1; }
+    #explorer-center:focus { border-left: heavy $accent; }
+    #explorer-right { width: 1fr; height: 100%; background: $panel; padding: 0 1; }
+    #explorer-right:focus { border-left: heavy $accent; }
 
     #event-log { height: 1; background: $panel; padding: 0 1; }
     #event-latest { height: 1; }
@@ -226,7 +257,7 @@ class FolioApp(App[None]):
     #key-legend { height: 1; background: $elevated; color: $ink; padding: 0 1; }
 
     #modal-box { width: 78; max-width: 92%; height: auto; max-height: 90%; padding: 1 2; background: $panel; border: heavy $accent; }
-    #help-dialog { width: 100; max-width: 96%; height: 29; max-height: 94%; padding: 1 2; background: $panel; border: heavy $accent; }
+    #help-dialog { width: 100; max-width: 96%; height: 32; max-height: 96%; padding: 1 2; background: $panel; border: heavy $accent; }
     #help-subtitle { color: $dim; height: 1; margin-bottom: 1; }
     #help-scroll { height: 1fr; border-top: tall $track; border-bottom: tall $track; margin-bottom: 1; }
     #modal-title { text-style: bold; color: $accent; margin-bottom: 1; }
@@ -268,6 +299,10 @@ class FolioApp(App[None]):
     """
 
     BINDINGS = [
+        Binding("f", "toggle_explorer", "Explore", show=False),
+        Binding("d", "explorer_cycle_anchor", "Drives", show=False),
+        Binding("alt+f", "explorer_toggle_find_scope", "Find scope", show=False),
+        Binding("alt+h", "explorer_toggle_hidden", "Hidden", show=False),
         Binding("slash", "focus_filter", "Filter"),
         Binding("ctrl+f", "content_search", "Search", show=False),
         Binding("y", "copy_path", "Path"),
@@ -321,6 +356,7 @@ class FolioApp(App[None]):
         tools_path: str | Path | None = None,
         ready_file: str = "",
         cd_file: str | Path | None = None,
+        explore: bool = False,
     ) -> None:
         super().__init__()
         if palette_name is not None and palette_name not in PALETTES:
@@ -367,6 +403,31 @@ class FolioApp(App[None]):
         self._cd_file = Path(cd_file) if cd_file else None
         self._tools_path = Path(tools_path) if tools_path else None
 
+        # Option 3 Miller Explorer & Root Finder state
+        self.view_mode: str = "explorer" if explore else "workbench"
+        self.explorer_anchors: tuple[AnchorRoot, ...] = list_system_anchors()
+        self.explorer_dir: str = ""
+        self.explorer_parent_dir: str | None = None
+        self.explorer_parent_folders: tuple[FolderItem, ...] = ()
+        self.explorer_center_listing: DirListing = DirListing(path="", folders=(), files=())
+        self.explorer_right_listing: DirListing = DirListing(path="", folders=(), files=())
+        self.explorer_folder_cursor: int = 0
+        self.explorer_right_cursor: int = 0
+        self.explorer_show_hidden: bool = False
+        self.explorer_narrow_show_files: bool = False
+        self.explorer_finder_active: bool = False
+        self.explorer_find_root: str = ""
+        self.explorer_find_root_folders: tuple[FolderItem, ...] = ()
+        self.explorer_find_query: str = ""
+        self.explorer_find_scope: str = "all"  # "all" | "folders"
+        self.explorer_find_hits: tuple[FindHit, ...] = ()
+        self.explorer_find_dirs: int = 0
+        self.explorer_find_running: bool = False
+        self.explorer_find_truncated: bool = False
+        self.explorer_find_generation: int = 0
+        self._explorer_find_cancel: threading.Event | None = None
+        self._pending_workbench_select_path: str = ""
+
         for p in PALETTES.values():
             t = p.tokens
             self.register_theme(Theme(
@@ -403,6 +464,9 @@ class FolioApp(App[None]):
             yield QuickDock(id="dock")
             yield FolioTree(id="tree")
             yield DossierInspector(id="inspector")
+            yield MillerParentPane(id="explorer-parent", classes="hidden")
+            yield MillerCurrentPane(id="explorer-center", classes="hidden")
+            yield ExplorerFilesFinderPane(id="explorer-right", classes="hidden")
         self.event_log = EventLog()
         yield self.event_log
         yield KeyLegendBar(id="key-legend")
@@ -415,7 +479,10 @@ class FolioApp(App[None]):
         if self.bookmarks.storage_error:
             self.log_event(self.bookmarks.storage_error, severity="warning")
 
-        if not self._start_empty:
+        if self.view_mode == "explorer":
+            seed = self._resolve_startup_folder() or os.getcwd()
+            self._seed_explorer_from_path(seed, prefer_parent=False)
+        elif not self._start_empty:
             target = self._resolve_startup_folder()
             if target is not None:
                 self.load_folder(target)
@@ -425,7 +492,10 @@ class FolioApp(App[None]):
 
     def _after_mount_ready(self) -> None:
         self.refresh_surfaces()
-        self.query_one("#tree", FolioTree).focus()
+        if self.view_mode == "explorer":
+            self.query_one("#explorer-center", MillerCurrentPane).focus()
+        else:
+            self.query_one("#tree", FolioTree).focus()
         if self._ready_file is not None and not self.scan_running:
             self._signal_ready()
 
@@ -452,6 +522,24 @@ class FolioApp(App[None]):
             self.active_scanner.cancel()
         if self._search_cancel is not None:
             self._search_cancel.set()
+        if self._explorer_find_cancel is not None:
+            self._explorer_find_cancel.set()
+
+    def on_key(self, event: Key) -> None:
+        if (
+            event.key == "tab"
+            and self.view_mode == "explorer"
+            and self.size.width < 96
+            and not self.explorer_finder_active
+            and not isinstance(self.screen, ModalScreen)
+            and not isinstance(self.focused, Input)
+        ):
+            event.prevent_default()
+            event.stop()
+            self.explorer_narrow_show_files = not self.explorer_narrow_show_files
+            self.refresh_surfaces()
+            target = "#explorer-right" if self.explorer_narrow_show_files else "#explorer-center"
+            self.query_one(target).focus()
 
     def on_resize(self, _event: Resize) -> None:
         self.call_after_refresh(self.refresh_surfaces)
@@ -467,6 +555,9 @@ class FolioApp(App[None]):
             self.log_event(f"Folder unavailable: {path}", severity="error")
             return
         resolved = str(folder.resolve())
+        if self.view_mode == "explorer":
+            self._cancel_explorer_find()
+            self.view_mode = "workbench"
         if self.active_scanner is not None:
             self.active_scanner.cancel()
         self.scan_generation += 1
@@ -495,8 +586,10 @@ class FolioApp(App[None]):
         self._clear_content_search(reset_sort=True)
         self.filter_query = ""
         self.search_input_mode = "name"
-        self.query_one("#filter-input", Input).value = ""
-        self.query_one("#filter-input", Input).placeholder = "/ filter files & folders · Esc clears"
+        inp = self.query_one("#filter-input", Input)
+        with inp.prevent(Input.Changed):
+            inp.value = ""
+        inp.placeholder = "/ filter files & folders · Esc clears"
         self.narrow_show_inspector = False
         self.scan_running = True
         self.scan_dirs = 0
@@ -545,7 +638,15 @@ class FolioApp(App[None]):
             self.scan_dirs = ev.scanned_directories
             self.scan_found = ev.discovered_directories
             self.scan_issues = ev.issues
-            self.query_one("#tree", FolioTree).rebuild(preserve=True)
+            tree = self.query_one("#tree", FolioTree)
+            tree.rebuild(preserve=True)
+            if self._pending_workbench_select_path:
+                want_key = norm_key(self._pending_workbench_select_path)
+                for idx, row in enumerate(tree.rows):
+                    if norm_key(row.entry.path) == want_key:
+                        tree.cursor = idx
+                        break
+                self._pending_workbench_select_path = ""
             self.refresh_surfaces()
             if not ev.cancelled:
                 self.log_event(
@@ -564,7 +665,456 @@ class FolioApp(App[None]):
         self.active_scanner.prioritize(target)
 
     def selected_entry(self) -> Entry | None:
+        if self.view_mode == "explorer":
+            return self._explorer_selected_entry()
         return self.query_one("#tree", FolioTree).current_entry()
+
+    # --- Option 3 Miller Explorer & Root Finder Engine Wiring ---
+
+    def _explorer_highlighted_folder(self) -> FolderItem | None:
+        folders = self.explorer_center_listing.folders
+        if not folders:
+            return None
+        idx = max(0, min(self.explorer_folder_cursor, len(folders) - 1))
+        return folders[idx]
+
+    def _explorer_highlighted_file(self) -> object | None:
+        files = self.explorer_right_listing.files
+        if not files:
+            return None
+        idx = max(0, min(self.explorer_right_cursor, len(files) - 1))
+        return files[idx]
+
+    def _explorer_highlighted_hit(self) -> FindHit | None:
+        hits = self.explorer_find_hits
+        if not hits:
+            return None
+        idx = max(0, min(self.explorer_right_cursor, len(hits) - 1))
+        return hits[idx]
+
+    def _explorer_selected_entry(self) -> Entry | None:
+        if self.explorer_finder_active:
+            hit = self._explorer_highlighted_hit()
+            if hit is not None:
+                return Entry(
+                    uid=norm_key(hit.path),
+                    name=hit.name,
+                    kind="folder" if hit.is_dir else "file",
+                    path=hit.path,
+                    size=hit.size,
+                    filetype="Folder" if hit.is_dir else (Path(hit.name).suffix.lstrip(".").upper() or "File"),
+                )
+        try:
+            right_focused = self.query_one("#explorer-right", ExplorerFilesFinderPane).has_focus
+        except Exception:
+            right_focused = False
+        if right_focused and not self.explorer_finder_active:
+            fl = self._explorer_highlighted_file()
+            if fl is not None:
+                return Entry(
+                    uid=norm_key(fl.path),  # type: ignore[attr-defined]
+                    name=fl.name,  # type: ignore[attr-defined]
+                    kind="file",
+                    path=fl.path,  # type: ignore[attr-defined]
+                    size=fl.size,  # type: ignore[attr-defined]
+                    modified=fl.modified,  # type: ignore[attr-defined]
+                    filetype=fl.ext,  # type: ignore[attr-defined]
+                    is_link=fl.is_link,  # type: ignore[attr-defined]
+                )
+        sub = self._explorer_highlighted_folder()
+        if sub is not None:
+            return Entry(uid=norm_key(sub.path), name=sub.name, kind="folder", path=sub.path, filetype="Folder")
+        if self.explorer_dir:
+            p = Path(self.explorer_dir)
+            return Entry(uid=norm_key(self.explorer_dir), name=p.name or self.explorer_dir, kind="folder", path=self.explorer_dir, filetype="Folder")
+        return None
+
+    def _seed_explorer_from_path(self, path: str, *, prefer_parent: bool = True) -> None:
+        resolved = os.path.abspath(str(Path(path).expanduser()))
+        if not os.path.isdir(resolved):
+            resolved = os.getcwd()
+        pdir = parent_directory(resolved) if prefer_parent else None
+        if pdir is not None:
+            self._explorer_load_dir(pdir, select_child=resolved, refresh=False)
+        else:
+            self._explorer_load_dir(resolved, select_child="", refresh=False)
+
+    def _explorer_sync_right_listing(self) -> None:
+        sub = self._explorer_highlighted_folder()
+        target = sub.path if sub is not None else self.explorer_dir
+        if target:
+            self.explorer_right_listing = list_directory_split(
+                target,
+                show_hidden=self.explorer_show_hidden,
+                sort_mode=self.sort_mode,
+            )
+        else:
+            self.explorer_right_listing = DirListing(path="", folders=(), files=())
+        self.explorer_right_cursor = 0
+
+    def _explorer_load_dir(self, path: str, *, select_child: str = "", refresh: bool = True) -> None:
+        resolved = os.path.abspath(str(Path(path).expanduser()))
+        self.explorer_dir = resolved
+        self.explorer_center_listing = list_directory_split(
+            resolved,
+            show_hidden=self.explorer_show_hidden,
+            sort_mode=self.sort_mode,
+        )
+        pdir = parent_directory(resolved)
+        self.explorer_parent_dir = pdir
+        if pdir is not None:
+            self.explorer_parent_folders = list_directory_split(
+                pdir,
+                show_hidden=self.explorer_show_hidden,
+                sort_mode="name_asc",
+            ).folders
+        else:
+            self.explorer_parent_folders = ()
+
+        folders = self.explorer_center_listing.folders
+        self.explorer_folder_cursor = 0
+        if select_child and folders:
+            want = norm_key(select_child)
+            for idx, item in enumerate(folders):
+                if norm_key(item.path) == want:
+                    self.explorer_folder_cursor = idx
+                    break
+        self.explorer_narrow_show_files = False
+        self._explorer_sync_right_listing()
+        if refresh:
+            self.refresh_surfaces()
+
+    def explorer_active_anchor_path(self) -> str:
+        if not self.explorer_dir or not self.explorer_anchors:
+            return ""
+        cur_k = norm_key(self.explorer_dir)
+        best = ""
+        best_len = -1
+        for anc in self.explorer_anchors:
+            ak = norm_key(anc.path)
+            if cur_k == ak or cur_k.startswith(ak.rstrip(os.sep) + os.sep):
+                if len(ak) > best_len:
+                    best = anc.path
+                    best_len = len(ak)
+        return best
+
+    def explorer_move_center(self, delta: int) -> None:
+        folders = self.explorer_center_listing.folders
+        if not folders:
+            return
+        new_idx = max(0, min(self.explorer_folder_cursor + delta, len(folders) - 1))
+        if new_idx == self.explorer_folder_cursor:
+            return
+        self.explorer_folder_cursor = new_idx
+        self._explorer_sync_right_listing()
+        self.refresh_surfaces()
+
+    def explorer_set_center_cursor(self, idx: int) -> None:
+        folders = self.explorer_center_listing.folders
+        if not folders:
+            return
+        self.explorer_folder_cursor = max(0, min(idx, len(folders) - 1))
+        self._explorer_sync_right_listing()
+        self.refresh_surfaces()
+
+    def explorer_move_right(self, delta: int) -> None:
+        total = len(self.explorer_find_hits) if self.explorer_finder_active else len(self.explorer_right_listing.files)
+        if total <= 0:
+            return
+        self.explorer_right_cursor = max(0, min(self.explorer_right_cursor + delta, total - 1))
+        self.refresh_surfaces()
+
+    def explorer_set_right_cursor(self, idx: int) -> None:
+        total = len(self.explorer_find_hits) if self.explorer_finder_active else len(self.explorer_right_listing.files)
+        if total <= 0:
+            return
+        self.explorer_right_cursor = max(0, min(idx, total - 1))
+        self.query_one("#explorer-right", ExplorerFilesFinderPane).focus()
+        self.refresh_surfaces()
+
+    def explorer_move_parent(self, delta: int) -> None:
+        if self.explorer_parent_dir is None:
+            anchors = self.explorer_anchors
+            if not anchors:
+                return
+            cur_k = norm_key(self.explorer_dir)
+            cur_idx = next((i for i, a in enumerate(anchors) if norm_key(a.path) == cur_k), 0)
+            nxt = max(0, min(cur_idx + delta, len(anchors) - 1))
+            if nxt != cur_idx:
+                self._explorer_load_dir(anchors[nxt].path)
+            return
+        siblings = self.explorer_parent_folders
+        if not siblings:
+            return
+        cur_k = norm_key(self.explorer_dir)
+        cur_idx = next((i for i, f in enumerate(siblings) if norm_key(f.path) == cur_k), 0)
+        nxt = max(0, min(cur_idx + delta, len(siblings) - 1))
+        if nxt != cur_idx:
+            self._explorer_load_dir(siblings[nxt].path)
+
+    def explorer_select_parent_path(self, path: str) -> None:
+        if os.path.isdir(path):
+            self._explorer_load_dir(path)
+            self.query_one("#explorer-center", MillerCurrentPane).focus()
+
+    def explorer_jump_to_dir(self, path: str) -> None:
+        if not os.path.isdir(path):
+            self.log_event(f"Root unavailable: {path}", severity="warning")
+            return
+        self._clear_explorer_finder(refresh=False)
+        self._explorer_load_dir(path)
+        self.query_one("#explorer-center", MillerCurrentPane).focus()
+        self.log_event(f"Explorer root: {path}")
+
+    def explorer_drill_in(self) -> None:
+        sub = self._explorer_highlighted_folder()
+        if sub is None:
+            if self.explorer_right_listing.files:
+                self.explorer_narrow_show_files = True
+                self.refresh_surfaces()
+                self.query_one("#explorer-right", ExplorerFilesFinderPane).focus()
+            return
+        if self.explorer_right_listing.folders or self.explorer_right_listing.error or not self.explorer_right_listing.files:
+            self._explorer_load_dir(sub.path)
+            self.query_one("#explorer-center", MillerCurrentPane).focus()
+        else:
+            # Leaf folder with files: glide directly into the right Files pane
+            self.explorer_narrow_show_files = True
+            self.refresh_surfaces()
+            self.query_one("#explorer-right", ExplorerFilesFinderPane).focus()
+
+    def explorer_glide_up(self) -> None:
+        if not self.explorer_dir:
+            return
+        pdir = parent_directory(self.explorer_dir)
+        if pdir is None:
+            self.log_event("Already at filesystem root · press d to switch drives/anchors")
+            return
+        prev = self.explorer_dir
+        self._explorer_load_dir(pdir, select_child=prev)
+        self.query_one("#explorer-center", MillerCurrentPane).focus()
+
+    def explorer_focus_center(self) -> None:
+        self.explorer_narrow_show_files = False
+        self.refresh_surfaces()
+        self.query_one("#explorer-center", MillerCurrentPane).focus()
+
+    def explorer_toggle_mark(self) -> None:
+        entry = self._explorer_selected_entry()
+        if entry is None:
+            return
+        root_ref = self.explorer_find_root if self.explorer_finder_active else (self.explorer_dir or str(Path(entry.path).parent))
+        now_marked = self.marked.toggle(entry, root_ref)
+        verb = "Marked" if now_marked else "Unmarked"
+        self.log_event(f"{verb} {entry.name} · {self.marked.count} in queue")
+        self.refresh_surfaces()
+
+    def explorer_open_in_workbench(self) -> None:
+        target_dir = ""
+        select_file = ""
+        if self.explorer_finder_active:
+            hit = self._explorer_highlighted_hit()
+            if hit is not None:
+                target_dir = hit.folder_path
+                if not hit.is_dir:
+                    select_file = hit.path
+        else:
+            try:
+                right_focused = self.query_one("#explorer-right", ExplorerFilesFinderPane).has_focus
+            except Exception:
+                right_focused = False
+            if right_focused:
+                fl = self._explorer_highlighted_file()
+                if fl is not None:
+                    target_dir = self.explorer_right_listing.path or self.explorer_dir
+                    select_file = fl.path  # type: ignore[attr-defined]
+            if not target_dir:
+                sub = self._explorer_highlighted_folder()
+                target_dir = sub.path if sub is not None else self.explorer_dir
+
+        if not target_dir or not os.path.isdir(target_dir):
+            self.log_event("No valid folder selected to open", severity="warning")
+            return
+        self._cancel_explorer_find()
+        self._pending_workbench_select_path = select_file
+        self.view_mode = "workbench"
+        self.load_folder(target_dir)
+        self.query_one("#tree", FolioTree).focus()
+
+    def _cancel_explorer_find(self) -> None:
+        if self._explorer_find_cancel is not None:
+            self._explorer_find_cancel.set()
+            self._explorer_find_cancel = None
+        self.explorer_find_generation += 1
+        self.explorer_find_running = False
+
+    def _clear_explorer_finder(self, *, refresh: bool = True) -> None:
+        self._cancel_explorer_find()
+        self.explorer_finder_active = False
+        self.explorer_find_query = ""
+        self.explorer_find_hits = ()
+        self.explorer_find_dirs = 0
+        self.explorer_find_truncated = False
+        self.explorer_right_cursor = 0
+        try:
+            inp = self.query_one("#filter-input", Input)
+            with inp.prevent(Input.Changed):
+                inp.value = ""
+        except Exception:
+            pass
+        if refresh:
+            self.refresh_surfaces()
+
+    def _start_explorer_find(self, query: str) -> None:
+        needle = query.strip()
+        if not needle:
+            self._clear_explorer_finder(refresh=True)
+            self.query_one("#explorer-center", MillerCurrentPane).focus()
+            return
+        root_dir = self.explorer_find_root if (self.explorer_finder_active and self.explorer_find_root) else self.explorer_dir
+        if not root_dir or not os.path.isdir(root_dir):
+            self.log_event("Select a valid root folder before running Finder", severity="warning")
+            return
+        self._cancel_explorer_find()
+        gen = self.explorer_find_generation
+        cancel_ev = threading.Event()
+        self._explorer_find_cancel = cancel_ev
+        self.explorer_find_root = root_dir
+        self.explorer_find_root_folders = list_directory_split(root_dir, show_hidden=self.explorer_show_hidden).folders
+        self.explorer_find_query = needle
+        self.explorer_finder_active = True
+        self.explorer_find_running = True
+        self.explorer_find_hits = ()
+        self.explorer_find_dirs = 0
+        self.explorer_find_truncated = False
+        self.explorer_right_cursor = 0
+        self.refresh_surfaces()
+        self.log_event(f"Finding '{needle}' under {root_dir} ({self.explorer_find_scope})…")
+        scope = self.explorer_find_scope
+        show_hid = self.explorer_show_hidden
+        self.run_worker(
+            lambda: find_under_root(
+                root_dir,
+                needle,
+                gen,
+                scope=scope,
+                show_hidden=show_hid,
+                cancel_event=cancel_ev,
+                on_update=lambda ev: self.post_message(ExplorerFindMessage(ev)),
+            ),
+            name=f"explorer-find-{gen}",
+            group="folio-explorer-find",
+            thread=True,
+            exclusive=False,
+        )
+
+    def on_explorer_find_message(self, message: ExplorerFindMessage) -> None:
+        ev = message.event
+        if ev.generation != self.explorer_find_generation or not self.explorer_finder_active:
+            return
+        if isinstance(ev, FindUpdate):
+            self.explorer_find_hits = ev.hits
+            self.explorer_find_dirs = ev.dirs_scanned
+            self.explorer_find_truncated = ev.truncated
+            self.refresh_surfaces()
+            return
+        if isinstance(ev, FindFinished):
+            self.explorer_find_running = False
+            if ev.cancelled:
+                self.refresh_surfaces()
+                return
+            self.explorer_find_hits = ev.hits
+            self.explorer_find_dirs = ev.dirs_scanned
+            self.explorer_find_truncated = ev.truncated
+            self.explorer_right_cursor = max(0, min(self.explorer_right_cursor, max(0, len(ev.hits) - 1)))
+            self.refresh_surfaces()
+            suffix = " (capped at 500)" if ev.truncated else ""
+            err_note = f" · {ev.skipped_errors} denied" if ev.skipped_errors else ""
+            self.log_event(
+                f"Find '{ev.query}' · {len(ev.hits)} hit(s) across {ev.dirs_scanned} dirs{suffix}{err_note}",
+                severity="warning" if ev.truncated else "information",
+            )
+
+    def action_toggle_explorer(self) -> None:
+        if isinstance(self.screen, ModalScreen):
+            return
+        inp = self.query_one("#filter-input", Input)
+        if self.view_mode == "workbench":
+            if not self.explorer_dir:
+                seed = self.root.path if self.root is not None else os.getcwd()
+                self._seed_explorer_from_path(seed, prefer_parent=True)
+            elif self.root is not None and norm_key(self.root.path) != norm_key(self.explorer_dir):
+                self._seed_explorer_from_path(self.root.path, prefer_parent=True)
+            self.view_mode = "explorer"
+            with inp.prevent(Input.Changed):
+                inp.value = self.explorer_find_query if self.explorer_finder_active else ""
+            self.refresh_surfaces()
+            target = "#explorer-right" if self.explorer_finder_active else "#explorer-center"
+            self.query_one(target).focus()
+            self.log_event(f"Explorer mode · Miller crawler at {self.explorer_dir}")
+        else:
+            self._cancel_explorer_find()
+            self.view_mode = "workbench"
+            with inp.prevent(Input.Changed):
+                inp.value = self.content_query if self.search_input_mode == "content" else self.filter_query
+            inp.placeholder = "/ filter files & folders · Esc clears"
+            if self.root is None and self.explorer_dir and os.path.isdir(self.explorer_dir):
+                self.load_folder(self.explorer_dir)
+            else:
+                self.refresh_surfaces()
+            self.query_one("#tree", FolioTree).focus()
+
+    def action_explorer_cycle_anchor(self) -> None:
+        if self.view_mode != "explorer" or isinstance(self.focused, Input):
+            return
+        self.explorer_anchors = list_system_anchors()
+        if not self.explorer_anchors:
+            return
+        active = self.explorer_active_anchor_path()
+        idx = next((i for i, a in enumerate(self.explorer_anchors) if active and norm_key(a.path) == norm_key(active)), -1)
+        nxt = self.explorer_anchors[(idx + 1) % len(self.explorer_anchors)]
+        self.explorer_jump_to_dir(nxt.path)
+
+    def action_explorer_toggle_find_scope(self) -> None:
+        if self.view_mode != "explorer":
+            return
+        self.explorer_find_scope = "folders" if self.explorer_find_scope == "all" else "all"
+        lbl = "FOLDERS ONLY" if self.explorer_find_scope == "folders" else "FOLDERS+FILES"
+        self.log_event(f"Finder scope: {lbl}")
+        if self.explorer_finder_active and self.explorer_find_query:
+            self._start_explorer_find(self.explorer_find_query)
+        else:
+            self.refresh_surfaces()
+
+    def action_explorer_toggle_hidden(self) -> None:
+        if self.view_mode != "explorer":
+            return
+        self.explorer_show_hidden = not self.explorer_show_hidden
+        state = "SHOWN" if self.explorer_show_hidden else "HIDDEN"
+        self.log_event(f"Hidden & ignored folders: {state}")
+        if self.explorer_dir:
+            cur_sub = self._explorer_highlighted_folder()
+            self._explorer_load_dir(self.explorer_dir, select_child=cur_sub.path if cur_sub else "", refresh=False)
+        if self.explorer_finder_active and self.explorer_find_query:
+            self._start_explorer_find(self.explorer_find_query)
+        else:
+            self.refresh_surfaces()
+
+    def action_explorer_reveal_hit(self) -> None:
+        if self.view_mode != "explorer" or not self.explorer_finder_active:
+            return
+        hit = self._explorer_highlighted_hit()
+        if hit is None:
+            return
+        folder = hit.folder_path
+        self._clear_explorer_finder(refresh=False)
+        pdir = parent_directory(folder)
+        if pdir is not None:
+            self._explorer_load_dir(pdir, select_child=folder, refresh=True)
+        else:
+            self._explorer_load_dir(folder, select_child="", refresh=True)
+        self.query_one("#explorer-center", MillerCurrentPane).focus()
+        self.log_event(f"Revealed {Path(folder).name or folder} in Miller crawler")
 
     def _preview_for(self, entry: Entry | None) -> FilePreview | None:
         if entry is None or entry.kind != "file":
@@ -584,37 +1134,111 @@ class FolioApp(App[None]):
         self.refresh_surfaces()
 
     def refresh_surfaces(self) -> None:
-        w = self.size.width
+        w = max(40, self.size.width)
         pal = self.pal
         wide_split = w >= 100
         show_dock = w >= 106
+        narrow_explorer = w < 96
 
         dock = self.query_one("#dock", QuickDock)
         tree = self.query_one("#tree", FolioTree)
         insp = self.query_one("#inspector", DossierInspector)
+        exp_parent = self.query_one("#explorer-parent", MillerParentPane)
+        exp_center = self.query_one("#explorer-center", MillerCurrentPane)
+        exp_right = self.query_one("#explorer-right", ExplorerFilesFinderPane)
 
-        dock.set_class(not show_dock, "hidden")
-        if wide_split:
-            tree.set_class(False, "hidden")
-            insp.set_class(False, "hidden")
-            insp.styles.width = "38%" if show_dock else "44%"
+        if self.view_mode == "explorer":
+            dock.set_class(True, "hidden")
+            tree.set_class(True, "hidden")
+            insp.set_class(True, "hidden")
+            if self.explorer_finder_active:
+                exp_parent.set_class(narrow_explorer, "hidden")
+                exp_center.set_class(True, "hidden")
+                exp_right.set_class(False, "hidden")
+                exp_parent.styles.width = "26%"
+            else:
+                exp_parent.set_class(narrow_explorer, "hidden")
+                exp_center.set_class(narrow_explorer and self.explorer_narrow_show_files, "hidden")
+                exp_right.set_class(narrow_explorer and not self.explorer_narrow_show_files, "hidden")
+                exp_parent.styles.width = "23%"
+                exp_center.styles.width = "100%" if narrow_explorer else "34%"
         else:
-            tree.set_class(self.narrow_show_inspector, "hidden")
-            insp.set_class(not self.narrow_show_inspector, "hidden")
-            insp.styles.width = "100%"
+            exp_parent.set_class(True, "hidden")
+            exp_center.set_class(True, "hidden")
+            exp_right.set_class(True, "hidden")
+            dock.set_class(not show_dock, "hidden")
+            if wide_split:
+                tree.set_class(False, "hidden")
+                insp.set_class(False, "hidden")
+                insp.styles.width = "38%" if show_dock else "44%"
+            else:
+                tree.set_class(self.narrow_show_inspector, "hidden")
+                insp.set_class(not self.narrow_show_inspector, "hidden")
+                insp.styles.width = "100%"
 
         self.event_log.styles.height = 7 if self.log_open else 1
         self.event_log.history.display = self.log_open
 
-        cur = self.selected_entry()
-        # Top breadcrumb bar
+        # Top mode + breadcrumb bar
         top = Text(no_wrap=True, overflow="crop")
-        top.append("FOLIO  ", style=f"bold {pal['accent']}")
+        top.append("FOLIO ", style=f"bold {pal['accent']}")
+        if self.view_mode == "explorer":
+            top.append(" WORKBENCH ", style=f"{pal['dim']} on {pal['panel']}")
+            top.append(" ")
+            top.append(" f EXPLORER ", style=f"bold {pal['ground']} on {pal['accent']}")
+            sub = self._explorer_highlighted_folder()
+            crumb = sub.path if sub is not None else (self.explorer_dir or "No folder")
+            right = (
+                f"  Grp: {self.active_group.upper()} · {self.marked.count} marked"
+                if not narrow_explorer
+                else f" {clip(self.active_group, 8).rstrip()}"
+            )
+            top.append(f"  {clip(crumb, max(10, w - len(top) - len(right) - 7)).rstrip()}", style=str(pal["ink"]))
+            if len(top) + len(right) < w - 1:
+                top.append(" " * max(1, w - len(top) - len(right) - 2))
+                top.append(right, style=str(pal["source"]))
+            self.query_one("#top-bar", Static).update(top)
+
+            inp = self.query_one("#filter-input", Input)
+            root_lbl = Path(self.explorer_find_root or self.explorer_dir).name or (self.explorer_find_root or self.explorer_dir or "root")
+            inp.placeholder = (
+                f"/ Find folders & files under {root_lbl}… · Enter runs · Esc clears"
+                if not narrow_explorer
+                else f"/ Find under {clip(root_lbl, 14).rstrip()}…"
+            )
+
+            badge = Text(no_wrap=True)
+            scope_lbl = "FOLDERS ONLY" if self.explorer_find_scope == "folders" else "FOLDERS+FILES"
+            hid_lbl = " · HID ON" if self.explorer_show_hidden else (" · Alt+H hid" if not narrow_explorer else "")
+            if self.explorer_find_running:
+                badge.append(f"FIND: {len(self.explorer_find_hits)} hits · scanning…", style=f"bold {pal['warn']}")
+            elif self.explorer_finder_active:
+                badge.append(
+                    f"FIND: {len(self.explorer_find_hits)} hits · {scope_lbl} (Alt+F)" if not narrow_explorer else f"{len(self.explorer_find_hits)} hits · Alt+F",
+                    style=f"bold {pal['accent']}",
+                )
+            else:
+                badge.append(
+                    f"FIND ROOT: {clip(root_lbl, 14).rstrip()} · Alt+F scope{hid_lbl}" if not narrow_explorer else f"ROOT: {clip(root_lbl, 10).rstrip()} · Alt+F",
+                    style=str(pal["dim"]),
+                )
+            self.query_one("#filter-badge", Static).update(badge)
+
+            exp_parent.refresh()
+            exp_center.refresh()
+            exp_right.refresh()
+            self.refresh_key_legend()
+            return
+
+        top.append(" WORKBENCH ", style=f"bold {pal['ground']} on {pal['accent']}")
+        top.append(" ")
+        top.append(" f EXPLORER ", style=f"{pal['dim']} on {pal['panel']}")
+        cur = self.selected_entry()
         crumb = cur.path if cur is not None else (self.root.path if self.root is not None else "No folder open")
         size_str = fmt_bytes(self.root.size, self.root.state) if self.root is not None else "—"
         scan_chip = f" · scan {self.scan_dirs}/{self.scan_found}" if self.scan_running else ""
         right = f"  {size_str} · {self.marked.count} marked{scan_chip}"
-        top.append(clip(crumb, max(10, w - len(right) - 9)).rstrip(), style=str(pal["ink"]))
+        top.append(f"  {clip(crumb, max(10, w - len(top) - len(right) - 4)).rstrip()}", style=str(pal["ink"]))
         if len(top) + len(right) < w:
             top.append(" " * max(1, w - len(top) - len(right) - 2))
             top.append(right, style=str(pal["source"]))
@@ -655,7 +1279,12 @@ class FolioApp(App[None]):
     # --- Input & Actions ---
 
     def on_input_changed(self, event: Input.Changed) -> None:
-        if event.input.id == "filter-input" and self.search_input_mode == "name":
+        if event.input.id != "filter-input":
+            return
+        if self.view_mode == "explorer":
+            self.explorer_find_query = event.value
+            return
+        if self.search_input_mode == "name":
             self.filter_query = event.value
             self.query_one("#tree", FolioTree).rebuild(preserve=True)
             self.refresh_surfaces()
@@ -663,19 +1292,34 @@ class FolioApp(App[None]):
     def on_input_submitted(self, event: Input.Submitted) -> None:
         if event.input.id != "filter-input":
             return
+        if self.view_mode == "explorer":
+            self._start_explorer_find(event.value)
+            target = "#explorer-right" if event.value.strip() else "#explorer-center"
+            self.query_one(target).focus()
+            return
         if self.search_input_mode == "content":
             self._start_content_search(event.value)
         self.query_one("#tree", FolioTree).focus()
 
     def action_focus_filter(self) -> None:
-        self.search_input_mode = "name"
         inp = self.query_one("#filter-input", Input)
+        if self.view_mode == "explorer":
+            with inp.prevent(Input.Changed):
+                inp.value = self.explorer_find_query
+            inp.focus()
+            self.refresh_surfaces()
+            return
+        self.search_input_mode = "name"
         inp.placeholder = "/ filter files & folders · Esc clears"
-        inp.value = self.filter_query
+        with inp.prevent(Input.Changed):
+            inp.value = self.filter_query
         inp.focus()
         self.refresh_surfaces()
 
     def action_content_search(self) -> None:
+        if self.view_mode == "explorer":
+            self.action_focus_filter()
+            return
         if self.root is None:
             self.log_event("Open a folder before running content search", severity="warning")
             return
@@ -772,6 +1416,20 @@ class FolioApp(App[None]):
     def action_escape_back(self) -> None:
         if isinstance(self.screen, ModalScreen):
             return
+        if self.view_mode == "explorer":
+            if self.query_one("#filter-input", Input).has_focus:
+                target = "#explorer-right" if self.explorer_finder_active else "#explorer-center"
+                self.query_one(target).focus()
+            elif self.log_open:
+                self.action_toggle_log()
+            elif self.explorer_finder_active:
+                self._clear_explorer_finder(refresh=True)
+                self.query_one("#explorer-center", MillerCurrentPane).focus()
+            elif self.explorer_narrow_show_files:
+                self.explorer_focus_center()
+            else:
+                self.query_one("#explorer-center", MillerCurrentPane).focus()
+            return
         if self.query_one("#filter-input", Input).has_focus:
             self.query_one("#tree", FolioTree).focus()
         elif self.log_open:
@@ -785,7 +1443,8 @@ class FolioApp(App[None]):
             self.filter_query = ""
             self.search_input_mode = "name"
             inp = self.query_one("#filter-input", Input)
-            inp.value = ""
+            with inp.prevent(Input.Changed):
+                inp.value = ""
             inp.placeholder = "/ filter files & folders · Esc clears"
             self.query_one("#tree", FolioTree).rebuild(preserve=True)
             self.refresh_surfaces()
@@ -793,10 +1452,21 @@ class FolioApp(App[None]):
             self.query_one("#tree", FolioTree).focus()
 
     def action_add_folder(self) -> None:
-        self.push_screen(AddFolderModal(), self.load_folder)
+        def _on_pick(path: str | None) -> None:
+            if not path:
+                return
+            if self.view_mode == "explorer":
+                self.explorer_jump_to_dir(path)
+            else:
+                self.load_folder(path)
+
+        self.push_screen(AddFolderModal(), _on_pick)
 
     def action_parent_folder(self) -> None:
         if isinstance(self.focused, Input):
+            return
+        if self.view_mode == "explorer":
+            self.explorer_glide_up()
             return
         if self.root is None:
             self.log_event("Open a folder first · press a", severity="warning")
@@ -923,6 +1593,15 @@ class FolioApp(App[None]):
         self._switch_group(1)
 
     def _folder_target_for_group_or_pin(self) -> str:
+        if self.view_mode == "explorer":
+            if self.explorer_finder_active:
+                hit = self._explorer_highlighted_hit()
+                if hit is not None:
+                    return hit.folder_path
+            sub = self._explorer_highlighted_folder()
+            if sub is not None:
+                return sub.path
+            return self.explorer_dir
         dock = self.query_one("#dock", QuickDock)
         if dock.has_focus:
             dock_path = dock.highlighted_path()
@@ -972,7 +1651,11 @@ class FolioApp(App[None]):
         if not os.path.isdir(bm.path):
             self.log_event(f"Pinned folder offline: {bm.path} · Ctrl+O to archive or remove", severity="error")
             return
+        if self.view_mode == "explorer":
+            self._cancel_explorer_find()
+            self.view_mode = "workbench"
         self.load_folder(bm.path)
+        self.query_one("#tree", FolioTree).focus()
 
     def action_pin_toggle(self) -> None:
         target = self._folder_target_for_group_or_pin()
@@ -1364,6 +2047,16 @@ class FolioApp(App[None]):
         self.refresh_surfaces()
 
     def action_rescan(self) -> None:
+        if self.view_mode == "explorer":
+            if not self.explorer_dir:
+                return
+            sub = self._explorer_highlighted_folder()
+            self._explorer_load_dir(self.explorer_dir, select_child=sub.path if sub else "")
+            if self.explorer_finder_active and self.explorer_find_query:
+                self._start_explorer_find(self.explorer_find_query)
+            else:
+                self.log_event(f"Refreshed {self.explorer_dir}")
+            return
         if self.root is None:
             self.log_event("Open a folder before rescanning", severity="warning")
             return
@@ -1389,8 +2082,12 @@ class FolioApp(App[None]):
         idx = SORT_MODES.index(self.sort_mode) if self.sort_mode in SORT_MODES else -1
         self.sort_mode = SORT_MODES[(idx + 1) % len(SORT_MODES)]
         self._save_pref("sort_mode", self.sort_mode)
-        self.query_one("#tree", FolioTree).rebuild(preserve=True)
-        self.refresh_surfaces()
+        if self.view_mode == "explorer" and self.explorer_dir:
+            sub = self._explorer_highlighted_folder()
+            self._explorer_load_dir(self.explorer_dir, select_child=sub.path if sub else "")
+        else:
+            self.query_one("#tree", FolioTree).rebuild(preserve=True)
+            self.refresh_surfaces()
         self.log_event(f"Order: {SORT_LABELS[self.sort_mode]}")
 
     def action_cycle_bars(self) -> None:
@@ -1415,6 +2112,9 @@ class FolioApp(App[None]):
         self.refresh_surfaces()
         if self.log_open:
             self.event_log.history.focus()
+        elif self.view_mode == "explorer":
+            target = "#explorer-right" if self.explorer_finder_active else "#explorer-center"
+            self.query_one(target).focus()
         else:
             self.query_one("#tree", FolioTree).focus()
 
@@ -1426,6 +2126,8 @@ class FolioApp(App[None]):
         cur = self.selected_entry()
         if cur is not None:
             return cur.path if cur.kind == "folder" else str(Path(cur.path).parent)
+        if self.view_mode == "explorer" and self.explorer_dir:
+            return self.explorer_dir
         return self.root.path if self.root is not None else None
 
     def action_quit_cd(self) -> None:
@@ -1443,6 +2145,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="folio", description="Keyboard-first terminal file & folder workbench.")
     parser.add_argument("path", nargs="?", default="", help="Initial folder to open")
     parser.add_argument("--empty", action="store_true", help="Launch with no folder open")
+    parser.add_argument("--explore", action="store_true", help="Launch directly in Miller Explorer mode")
     parser.add_argument("--palette", default=None, choices=PALETTE_ORDER, help="Override saved palette")
     parser.add_argument("--bars", default=None, choices=BAR_FORMS, help="Override saved bar style")
     parser.add_argument("--cd-file", default="", help="Write target directory on Q (Quit & cd) for shell wrappers")
@@ -1455,6 +2158,7 @@ def main() -> None:
         bar_form=args.bars,
         ready_file=args.ready_file,
         cd_file=args.cd_file or None,
+        explore=args.explore,
     ).run()
     if isinstance(result, str) and result and not args.cd_file:
         print(result)
