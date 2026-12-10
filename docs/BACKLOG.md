@@ -43,7 +43,7 @@ Canonical backlog for `folio` (`jav201/folio`). Kept lean, ordered by value, and
 ### BL-04 · Engineering & Platform Carry-Overs
 - **Real Windows host smoke test:** Verify Win32 `CF_UNICODETEXT` clipboard, `explorer.exe /select`, `wt.exe -d`, and Windows Terminal glyph rendering on a real Windows box once Inc 3–4 land.
 - **Module size hygiene:** Consider splitting `apply_directory_update` out of `src/folio/scanner.py` (currently 350 lines) if scanner grows further.
-- **Legacy cleanup:** Once Inc 3–5 replace all capabilities of `/path/to/user/kimi/archive-survey` (`prototype.py`), confirm retiring `prototype.py` and the old `kimi/archive-survey` folder.
+- **Legacy cleanup:** Once Inc 3–5 replace all capabilities of `legacy baseline` (`prototype.py`), confirm retiring the legacy root `prototype.py` files and old prototype folder.
 
 ---
 
