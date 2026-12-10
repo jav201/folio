@@ -1,0 +1,789 @@
+"""FolioApp — Variant B (Folio Rail) layout + Corgi palette wired to real local folders."""
+from __future__ import annotations
+
+import argparse
+import os
+from datetime import datetime
+from pathlib import Path
+
+from rich.text import Text
+from textual.app import App, ComposeResult
+from textual.binding import Binding
+from textual.command import DiscoveryHit, Hit, Hits, Provider
+from textual.containers import Horizontal, Vertical
+from textual.events import Resize
+from textual.message import Message
+from textual.screen import ModalScreen
+from textual.theme import Theme
+from textual.widgets import Button, Footer, Input, OptionList, Static
+from textual.widgets.option_list import Option
+
+from folio.actions import (
+    ActionError,
+    copy_text_to_clipboard,
+    format_paths_for_clipboard,
+    open_file_in_os,
+    open_terminal_in_folder,
+    reveal_in_file_manager,
+)
+from folio.bookmarks import BookmarkStore
+from folio.models import SORT_LABELS, SORT_MODES, Entry, MarkedQueue, clip, fmt_bytes, norm_key
+from folio.preview import FilePreview, read_file_preview
+from folio.scanner import (
+    DirectoryMetadata,
+    MetadataScanner,
+    ScanFinished,
+    ScanUpdate,
+    apply_directory_update,
+    finalize_scan_tree,
+)
+from folio.themes import BAR_FORMS, PALETTE_ORDER, PALETTES
+from folio.widgets import DossierInspector, EventLog, FolioTree, QuickDock
+
+
+class ScanMessage(Message):
+    def __init__(self, update: ScanUpdate) -> None:
+        super().__init__()
+        self.update = update
+
+
+class AddFolderModal(ModalScreen[str | None]):
+    AUTO_FOCUS = "#folder-path"
+    BINDINGS = [Binding("escape", "close", "Cancel")]
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="modal-box"):
+            yield Static("OPEN LOCAL FOLDER", id="modal-title")
+            yield Static("Enter a local directory path to scan (read-only metadata).", id="modal-help")
+            yield Input(placeholder="/path/to/folder or D:\\Projects\\...", id="folder-path")
+            yield Static("", id="modal-error")
+            with Horizontal(id="modal-buttons"):
+                yield Button("Open folder", id="open-btn", variant="primary", compact=True)
+                yield Button("esc  Cancel", id="cancel-btn", compact=True)
+
+    def _submit(self) -> None:
+        raw = self.query_one("#folder-path", Input).value.strip().strip('"').strip("'")
+        err = self.query_one("#modal-error", Static)
+        if not raw:
+            err.update("Enter a folder path.")
+            return
+        candidate = Path(raw).expanduser()
+        if not candidate.exists() or not candidate.is_dir():
+            err.update(f"Folder not found: {raw}")
+            return
+        self.dismiss(str(candidate.resolve()))
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if event.input.id == "folder-path":
+            self._submit()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "open-btn":
+            self._submit()
+        else:
+            self.dismiss(None)
+
+    def action_close(self) -> None:
+        self.dismiss(None)
+
+
+class QuickJumpModal(ModalScreen[str | None]):
+    """Ctrl+O quick root switcher across pinned bookmarks and recent roots."""
+
+    AUTO_FOCUS = "#jump-list"
+    BINDINGS = [Binding("escape", "close", "Close"), Binding("a", "add_new", "Add folder")]
+
+    def compose(self) -> ComposeResult:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        options: list[Option] = []
+        seen: set[str] = set()
+        for idx, bm in enumerate(app.bookmarks.pins, start=1):
+            seen.add(norm_key(bm.path))
+            options.append(Option(f"[{idx}] ★ {bm.label}  ·  {bm.path}", id=f"path:{bm.path}"))
+        for rec in app.bookmarks.recents:
+            if norm_key(rec.path) not in seen:
+                seen.add(norm_key(rec.path))
+                options.append(Option(f"    · {rec.label}  ·  {rec.path}", id=f"path:{rec.path}"))
+        options.append(Option("+ Open another local folder… [a]", id="action:add"))
+        with Vertical(id="modal-box"):
+            yield Static("SWITCH FOLDER · PINNED & RECENTS", id="modal-title")
+            yield OptionList(*options, id="jump-list")
+            with Horizontal(id="modal-buttons"):
+                yield Button("a  Open folder…", id="add-btn", variant="primary", compact=True)
+                yield Button("esc  Close", id="close-btn", compact=True)
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        oid = str(event.option.id or "")
+        if oid == "action:add":
+            self.dismiss("__add__")
+        elif oid.startswith("path:"):
+            self.dismiss(oid[5:])
+        else:
+            self.dismiss(None)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "add-btn":
+            self.dismiss("__add__")
+        else:
+            self.dismiss(None)
+
+    def action_add_new(self) -> None:
+        self.dismiss("__add__")
+
+    def action_close(self) -> None:
+        self.dismiss(None)
+
+
+class HelpModal(ModalScreen[None]):
+    BINDINGS = [Binding("escape", "close", "Close"), Binding("question_mark", "close", "Close", show=False)]
+
+    def compose(self) -> ComposeResult:
+        keys = "\n".join([
+            "Navigation     ↑/↓ j/k Move · ←/→ Collapse/Expand · g/G Top/Bottom · Tab Panes",
+            "Quick Access   1-9 Pinned bookmarks · p Pin/Unpin folder · a Open folder · Ctrl+O Switch",
+            "Filter & Sort  / Instant filename filter · Esc Clear/Back · o Cycle sort order",
+            "Quick Actions  y Copy path(s) · e Open file · x Explorer/FM · ! Shell here",
+            "Queue & Ops    Space Mark across folders · X Clear queue · c Copy · m Move (Inc 4)",
+            "Appearance     t Palette (Corgi/Darkside/Ledger) · b Bar form · l Toggle log · r Rescan",
+            "System         Ctrl+P Command palette · ? Keys · q Quit",
+        ])
+        with Vertical(id="modal-box"):
+            yield Static("FOLIO · KEYMAP", id="modal-title")
+            yield Static(keys, id="help-body")
+            yield Button("esc  Close", id="close-btn", compact=True)
+
+    def on_button_pressed(self) -> None:
+        self.dismiss(None)
+
+    def action_close(self) -> None:
+        self.dismiss(None)
+
+
+class FolioCommands(Provider):
+    def _items(self) -> list[tuple[str, str, object]]:
+        app: FolioApp = self.screen.app  # type: ignore[assignment]
+        return [
+            ("Open local folder (a)", "Scan a folder into the workbench", app.action_add_folder),
+            ("Switch pinned / recent folder (Ctrl+O)", "Jump to any pinned or recent root", app.action_quick_jump),
+            ("Pin / unpin folder (p)", "Toggle selected or current folder in [1]-[9] dock", app.action_pin_toggle),
+            ("Instant filename filter (/)", "Focus instant filename/path filter", app.action_focus_filter),
+            ("Copy selected or marked path(s) (y)", "Write full paths to OS clipboard", app.action_copy_path),
+            ("Open file with OS default app (e)", "Launch selected item via OS handler", app.action_open_os),
+            ("Reveal in Explorer / file manager (x)", "Open folder or select file in OS FM", app.action_reveal_fm),
+            ("Open terminal here (!)", "Spawn a terminal in the selected folder", app.action_open_shell),
+            ("Rescan current folder (r)", "Refresh filesystem metadata", app.action_rescan),
+            ("Cycle sort order (o)", f"Current: {SORT_LABELS.get(app.sort_mode, 'NAME A-Z')}", app.action_cycle_sort),
+            ("Cycle bar style (b)", f"Current: {app.bar_form.upper()} (block/braille/line)", app.action_cycle_bars),
+            ("Cycle palette (t)", f"Current: {PALETTES[app.palette_name].label}", app.action_cycle_palette),
+            ("Clear marked queue (X)", f"{app.marked.count} item(s) marked", app.action_clear_marks),
+            ("Toggle event log (l)", "Expand or collapse bounded event history", app.action_toggle_log),
+            ("Keymap help (?)", "Show all keyboard shortcuts", app.action_help),
+        ]
+
+    async def discover(self) -> Hits:
+        for title, help_text, cb in self._items():
+            yield DiscoveryHit(title, cb, help=help_text)
+
+    async def search(self, query: str) -> Hits:
+        matcher = self.matcher(query)
+        for title, help_text, cb in self._items():
+            score = matcher.match(title)
+            if score > 0:
+                yield Hit(score, matcher.highlight(title), cb, help=help_text)
+
+
+class FolioApp(App[None]):
+    """Variant B (Folio Rail) layout + Corgi default palette over real local folders."""
+
+    AUTO_FOCUS = "#tree"
+    ENABLE_COMMAND_PALETTE = True
+    COMMANDS = App.COMMANDS | {FolioCommands}
+
+    CSS = """
+    Screen { background: $ground; color: $ink; }
+    ModalScreen { align: center middle; background: rgba(0, 0, 0, 0.75); }
+
+    #top-bar { height: 1; background: $elevated; color: $ink; padding: 0 1; }
+    #filter-row { height: 1; background: $panel; padding: 0 1; }
+    #filter-input { width: 1fr; height: 1; border: none; padding: 0 1; background: $panel; color: $ink; }
+    #filter-input:focus { background: $selected; border-left: heavy $accent; }
+    #filter-badge { width: auto; height: 1; padding: 0 1; color: $source; }
+
+    #workspace { height: 1fr; }
+    #dock { width: 22; height: 100%; background: $panel; border-right: tall $track; padding: 0 1; }
+    #dock:focus { border-left: heavy $accent; }
+    #tree { width: 1fr; height: 100%; background: $ground; padding: 0 1; }
+    #tree:focus { border-left: heavy $accent; }
+    #inspector { width: 42%; height: 100%; background: $panel; border-left: tall $track; padding: 0 1; }
+    #inspector:focus { border-left: heavy $accent; }
+
+    #event-log { height: 1; background: $panel; padding: 0 1; }
+    #event-latest { height: 1; }
+    #event-history { display: none; height: 1fr; background: $ground; scrollbar-size: 1 1; }
+    #event-history:focus { border-left: heavy $accent; }
+
+    Footer { height: 1; background: $elevated; color: $ink; }
+    Footer > .footer--key { background: $accent; color: $ground; text-style: bold; }
+    Footer > .footer--highlight { background: $selected; color: $accent; }
+
+    #modal-box { width: 78; max-width: 92%; height: auto; max-height: 90%; padding: 1 2; background: $panel; border: heavy $accent; }
+    #modal-title { text-style: bold; color: $accent; margin-bottom: 1; }
+    #modal-help { color: $dim; margin-bottom: 1; }
+    #modal-error { color: $alert; height: 1; margin-bottom: 1; }
+    #folder-path { height: 1; border: none; padding: 0 1; background: $ground; color: $ink; margin-bottom: 1; }
+    #folder-path:focus { background: $selected; border-left: heavy $accent; }
+    #jump-list { height: 8; margin-bottom: 1; background: $ground; border: tall $track; }
+    #jump-list:focus { border: tall $accent; }
+    #help-body { margin-bottom: 1; }
+    #modal-buttons { height: 1; }
+    #modal-buttons Button { margin-right: 2; }
+    Button { border: none; background: $elevated; color: $ink; }
+    Button.-primary { background: $track; color: $ink; }
+    Button:focus, Button.-primary:focus { background: $accent; color: $ground; text-style: bold; }
+
+    .hidden { display: none; }
+    """
+
+    BINDINGS = [
+        Binding("slash", "focus_filter", "Filter"),
+        Binding("y", "copy_path", "Path"),
+        Binding("p", "pin_toggle", "Pin"),
+        Binding("e", "open_os", "Open", show=False),
+        Binding("x", "reveal_fm", "Folder", show=False),
+        Binding("exclamation_mark", "open_shell", "Shell", show=False),
+        Binding("c", "copy_op", "Copy", show=False),
+        Binding("m", "move_op", "Move", show=False),
+        Binding("a", "add_folder", "Add", show=False),
+        Binding("ctrl+o", "quick_jump", "Roots", show=False),
+        Binding("r", "rescan", "Rescan", show=False),
+        Binding("o", "cycle_sort", "Order", show=False),
+        Binding("b", "cycle_bars", "Bars", show=False),
+        Binding("t", "cycle_palette", "Theme", show=False),
+        Binding("l", "toggle_log", "Log", show=False),
+        Binding("X", "clear_marks", "Clear marks", show=False),
+        Binding("question_mark", "help", "Keys", show=False),
+        Binding("1", "jump_pin(1)", "Pin 1", show=False),
+        Binding("2", "jump_pin(2)", "Pin 2", show=False),
+        Binding("3", "jump_pin(3)", "Pin 3", show=False),
+        Binding("4", "jump_pin(4)", "Pin 4", show=False),
+        Binding("5", "jump_pin(5)", "Pin 5", show=False),
+        Binding("6", "jump_pin(6)", "Pin 6", show=False),
+        Binding("7", "jump_pin(7)", "Pin 7", show=False),
+        Binding("8", "jump_pin(8)", "Pin 8", show=False),
+        Binding("9", "jump_pin(9)", "Pin 9", show=False),
+        Binding("escape", "escape_back", "Back", show=False),
+        Binding("q", "quit", "Quit"),
+    ]
+
+    def __init__(
+        self,
+        initial_path: str | Path | None = None,
+        *,
+        empty: bool = False,
+        palette_name: str = "corgi",
+        bar_form: str = "block",
+        bookmarks_path: str | Path | None = None,
+        ready_file: str = "",
+    ) -> None:
+        super().__init__()
+        if palette_name not in PALETTES:
+            raise ValueError(f"Unknown palette: {palette_name}")
+        if bar_form not in BAR_FORMS:
+            raise ValueError(f"Unknown bar form: {bar_form}")
+
+        self.palette_name = palette_name
+        self.bar_form = bar_form
+        self.bookmarks = BookmarkStore(storage_path=bookmarks_path)
+        self.marked = MarkedQueue()
+        self.root: Entry | None = None
+        self.nodes_by_key: dict[str, Entry] = {}
+        self.parents_by_key: dict[str, str | None] = {}
+        self.expanded: set[str] = set()
+        self.sort_mode = "name_asc"
+        self.filter_query = ""
+        self.narrow_show_inspector = False
+        self.log_open = False
+        self.scan_generation = 0
+        self.scan_running = False
+        self.scan_dirs = 0
+        self.scan_found = 0
+        self.scan_issues = 0
+        self.active_scanner: MetadataScanner | None = None
+        self._preview_cache: dict[tuple[str, float | None, int | None], FilePreview] = {}
+        self._initial_path = str(initial_path) if initial_path else ""
+        self._start_empty = empty
+        self._ready_file = Path(ready_file) if ready_file else None
+
+        for p in PALETTES.values():
+            t = p.tokens
+            self.register_theme(Theme(
+                name=p.name,
+                primary=t["accent"],
+                secondary=t["source"],
+                warning=t["warn"],
+                error=t["alert"],
+                success=t["ready"],
+                accent=t["accent"],
+                foreground=t["ink"],
+                background=t["ground"],
+                surface=t["panel"],
+                panel=t["panel"],
+                boost=t["selected"],
+                dark=p.dark,
+                variables=dict(t),
+            ))
+        self.theme = self.palette_name
+
+    @property
+    def pal(self) -> dict[str, str]:
+        return PALETTES[self.palette_name].tokens
+
+    def get_theme_variable_defaults(self) -> dict[str, str]:
+        return dict(PALETTES["corgi"].tokens)
+
+    def compose(self) -> ComposeResult:
+        yield Static(id="top-bar")
+        with Horizontal(id="filter-row"):
+            yield Input(placeholder="/ filter files & folders · Esc clears", id="filter-input")
+            yield Static(id="filter-badge")
+        with Horizontal(id="workspace"):
+            yield QuickDock(id="dock")
+            yield FolioTree(id="tree")
+            yield DossierInspector(id="inspector")
+        self.event_log = EventLog()
+        yield self.event_log
+        yield Footer()
+
+    def on_mount(self) -> None:
+        self.bookmarks.load()
+        if self.bookmarks.storage_error:
+            self.log_event(self.bookmarks.storage_error, severity="warning")
+
+        if not self._start_empty:
+            target = self._resolve_startup_folder()
+            if target is not None:
+                self.load_folder(target)
+            else:
+                self.log_event("No folder open · press a to add a folder")
+        self.call_after_refresh(self._after_mount_ready)
+
+    def _after_mount_ready(self) -> None:
+        self.refresh_surfaces()
+        self.query_one("#tree", FolioTree).focus()
+        if self._ready_file is not None and not self.scan_running:
+            self._signal_ready()
+
+    def _signal_ready(self) -> None:
+        if self._ready_file is not None:
+            self._ready_file.parent.mkdir(parents=True, exist_ok=True)
+            self._ready_file.write_text("ready", encoding="utf-8")
+            self._ready_file = None
+
+    def _resolve_startup_folder(self) -> str | None:
+        if self._initial_path:
+            p = Path(self._initial_path).expanduser()
+            if p.exists() and p.is_dir():
+                return str(p.resolve())
+            self.log_event(f"Startup folder not found: {self._initial_path}", severity="error")
+        if self.bookmarks.last_root:
+            last = Path(self.bookmarks.last_root)
+            if last.exists() and last.is_dir():
+                return str(last)
+        return os.getcwd()
+
+    def on_unmount(self) -> None:
+        if self.active_scanner is not None:
+            self.active_scanner.cancel()
+
+    def on_resize(self, _event: Resize) -> None:
+        self.call_after_refresh(self.refresh_surfaces)
+
+    def log_event(self, message: str, severity: str = "information") -> None:
+        self.event_log.record(message, severity=severity)
+
+    def load_folder(self, path: str | None) -> None:
+        if not path:
+            return
+        folder = Path(path).expanduser()
+        if not folder.exists() or not folder.is_dir():
+            self.log_event(f"Folder unavailable: {path}", severity="error")
+            return
+        resolved = str(folder.resolve())
+        if self.active_scanner is not None:
+            self.active_scanner.cancel()
+        self.scan_generation += 1
+        key = norm_key(resolved)
+        try:
+            st = folder.stat()
+            mtime, ctime = st.st_mtime, st.st_ctime
+        except OSError:
+            mtime = ctime = None
+
+        self.root = Entry(
+            uid=key,
+            name=folder.name or resolved,
+            kind="folder",
+            path=resolved,
+            files=0,
+            size=0,
+            modified=mtime,
+            created=ctime,
+            filetype="Folder",
+            state="partial",
+        )
+        self.nodes_by_key = {key: self.root}
+        self.parents_by_key = {key: None}
+        self.expanded = {key}
+        self.filter_query = ""
+        self.query_one("#filter-input", Input).value = ""
+        self.narrow_show_inspector = False
+        self.scan_running = True
+        self.scan_dirs = 0
+        self.scan_found = 1
+        self.scan_issues = 0
+        self._preview_cache.clear()
+        try:
+            self.bookmarks.record_recent(resolved)
+        except Exception as exc:
+            self.log_event(str(exc), severity="warning")
+
+        tree = self.query_one("#tree", FolioTree)
+        tree.cursor = 0
+        tree.rebuild(preserve=False)
+        self.refresh_surfaces()
+        self.log_event(f"Scanning {resolved} · read-only metadata")
+        self._start_scanner(resolved)
+
+    def _start_scanner(self, resolved: str) -> None:
+        scanner = MetadataScanner(resolved, self.scan_generation, lambda u: self.post_message(ScanMessage(u)))
+        self.active_scanner = scanner
+        self.run_worker(scanner.scan, name=f"scan-{self.scan_generation}", group="folio-scan", thread=True, exclusive=False)
+
+    def on_scan_message(self, message: ScanMessage) -> None:
+        update = message.update
+        if update.generation != self.scan_generation or self.root is None:
+            return
+        ev = update.event
+        if isinstance(ev, DirectoryMetadata):
+            stamp = datetime.fromtimestamp(ev.scanned_at).strftime("%H:%M:%S")
+            apply_directory_update(self.root, self.nodes_by_key, self.parents_by_key, ev, self.scan_generation, stamp)
+            self.scan_dirs = ev.scanned_directories
+            self.scan_found = ev.discovered_directories
+            self.scan_issues = ev.issues
+            self.query_one("#tree", FolioTree).rebuild(preserve=True)
+            self.refresh_surfaces()
+            return
+        if isinstance(ev, ScanFinished):
+            if not ev.cancelled:
+                finalize_scan_tree(self.nodes_by_key, self.scan_generation)
+            self.scan_running = False
+            self.active_scanner = None
+            self.scan_dirs = ev.scanned_directories
+            self.scan_found = ev.discovered_directories
+            self.scan_issues = ev.issues
+            self.query_one("#tree", FolioTree).rebuild(preserve=True)
+            self.refresh_surfaces()
+            if not ev.cancelled:
+                self.log_event(
+                    f"Ready · {self.root.files or 0:,} files · {fmt_bytes(self.root.size)} · {ev.issues} issues",
+                    severity="warning" if ev.issues else "information",
+                )
+            self._signal_ready()
+
+    def prioritize_selection(self) -> None:
+        if not self.scan_running or self.active_scanner is None or self.root is None:
+            return
+        cur = self.selected_entry()
+        if cur is None:
+            return
+        target = cur.path if cur.kind == "folder" else str(Path(cur.path).parent)
+        self.active_scanner.prioritize(target)
+
+    def selected_entry(self) -> Entry | None:
+        return self.query_one("#tree", FolioTree).current_entry()
+
+    def _preview_for(self, entry: Entry | None) -> FilePreview | None:
+        if entry is None or entry.kind != "file":
+            return None
+        cache_key = (entry.path, entry.modified, entry.size)
+        cached = self._preview_cache.get(cache_key)
+        if cached is not None:
+            return cached
+        preview = read_file_preview(entry.path, is_link=entry.is_link)
+        if len(self._preview_cache) > 64:
+            self._preview_cache.clear()
+        self._preview_cache[cache_key] = preview
+        return preview
+
+    def on_selection_changed(self) -> None:
+        self.prioritize_selection()
+        self.refresh_surfaces()
+
+    def refresh_surfaces(self) -> None:
+        w = self.size.width
+        pal = self.pal
+        wide_split = w >= 100
+        show_dock = w >= 106
+
+        dock = self.query_one("#dock", QuickDock)
+        tree = self.query_one("#tree", FolioTree)
+        insp = self.query_one("#inspector", DossierInspector)
+
+        dock.set_class(not show_dock, "hidden")
+        if wide_split:
+            tree.set_class(False, "hidden")
+            insp.set_class(False, "hidden")
+            insp.styles.width = "38%" if show_dock else "44%"
+        else:
+            tree.set_class(self.narrow_show_inspector, "hidden")
+            insp.set_class(not self.narrow_show_inspector, "hidden")
+            insp.styles.width = "100%"
+
+        self.event_log.styles.height = 7 if self.log_open else 1
+        self.event_log.history.display = self.log_open
+
+        cur = self.selected_entry()
+        # Top breadcrumb bar
+        top = Text(no_wrap=True, overflow="crop")
+        top.append("FOLIO  ", style=f"bold {pal['accent']}")
+        crumb = cur.path if cur is not None else (self.root.path if self.root is not None else "No folder open")
+        size_str = fmt_bytes(self.root.size, self.root.state) if self.root is not None else "—"
+        scan_chip = f" · scan {self.scan_dirs}/{self.scan_found}" if self.scan_running else ""
+        right = f"  {size_str} · {self.marked.count} marked{scan_chip}"
+        top.append(clip(crumb, max(10, w - len(right) - 9)).rstrip(), style=str(pal["ink"]))
+        if len(top) + len(right) < w:
+            top.append(" " * max(1, w - len(top) - len(right) - 2))
+            top.append(right, style=str(pal["source"]))
+        self.query_one("#top-bar", Static).update(top)
+
+        # Filter badge
+        badge = Text()
+        if self.filter_query.strip():
+            badge.append(f"FILTER: {len(tree.rows)} hits", style=f"bold {pal['accent']}")
+        else:
+            badge.append("NAME FILTER · ^P Palette", style=str(pal["dim"]))
+        self.query_one("#filter-badge", Static).update(badge)
+
+        dock.refresh()
+        tree.refresh()
+        insp.update_view(cur, self._preview_for(cur))
+
+    # --- Input & Actions ---
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        if event.input.id == "filter-input":
+            self.filter_query = event.value
+            self.query_one("#tree", FolioTree).rebuild(preserve=True)
+            self.refresh_surfaces()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if event.input.id == "filter-input":
+            self.query_one("#tree", FolioTree).focus()
+
+    def action_focus_filter(self) -> None:
+        self.query_one("#filter-input", Input).focus()
+
+    def action_open_inspector(self) -> None:
+        if self.size.width < 100:
+            self.narrow_show_inspector = not self.narrow_show_inspector
+            self.refresh_surfaces()
+            if self.narrow_show_inspector:
+                self.query_one("#inspector", DossierInspector).focus()
+        else:
+            self.query_one("#inspector", DossierInspector).focus()
+
+    def action_escape_back(self) -> None:
+        if isinstance(self.screen, ModalScreen):
+            return
+        if self.query_one("#filter-input", Input).has_focus:
+            self.query_one("#tree", FolioTree).focus()
+        elif self.log_open:
+            self.action_toggle_log()
+        elif self.narrow_show_inspector:
+            self.narrow_show_inspector = False
+            self.refresh_surfaces()
+            self.query_one("#tree", FolioTree).focus()
+        elif self.filter_query:
+            self.filter_query = ""
+            self.query_one("#filter-input", Input).value = ""
+            self.query_one("#tree", FolioTree).rebuild(preserve=True)
+            self.refresh_surfaces()
+        else:
+            self.query_one("#tree", FolioTree).focus()
+
+    def action_add_folder(self) -> None:
+        self.push_screen(AddFolderModal(), self.load_folder)
+
+    def action_quick_jump(self) -> None:
+        def _on_pick(choice: str | None) -> None:
+            if choice == "__add__":
+                self.action_add_folder()
+            elif choice:
+                self.load_folder(choice)
+
+        self.push_screen(QuickJumpModal(), _on_pick)
+
+    def action_jump_pin(self, slot: int) -> None:
+        bm = self.bookmarks.get_pin(slot)
+        if bm is None:
+            self.log_event(f"Pin slot [{slot}] is empty · press p to pin a folder", severity="warning")
+            return
+        self.load_folder(bm.path)
+
+    def action_pin_toggle(self) -> None:
+        cur = self.selected_entry()
+        target = cur.path if (cur is not None and cur.kind == "folder") else (self.root.path if self.root else "")
+        if not target:
+            self.log_event("Open a folder before pinning", severity="warning")
+            return
+        try:
+            if self.bookmarks.is_pinned(target):
+                self.bookmarks.unpin(target)
+                self.log_event(f"Unpinned {Path(target).name}")
+            else:
+                bm = self.bookmarks.pin(target)
+                self.log_event(f"Pinned [{len(self.bookmarks.pins)}] {bm.label}")
+        except (ValueError, Exception) as exc:
+            self.log_event(str(exc), severity="error")
+        self.refresh_surfaces()
+
+    def action_copy_path(self) -> None:
+        paths = self.marked.sorted_paths()
+        if not paths:
+            cur = self.selected_entry()
+            if cur is not None:
+                paths = [cur.path]
+        if not paths:
+            self.log_event("Nothing selected to copy", severity="warning")
+            return
+        payload = format_paths_for_clipboard(paths)
+        try:
+            res = copy_text_to_clipboard(payload)
+        except ActionError as exc:
+            self.log_event(f"Path copy failed · {exc}", severity="error")
+        else:
+            noun = "path" if len(paths) == 1 else "paths"
+            self.log_event(f"Copied {len(paths)} {noun} ({res.backend}) · no files changed")
+
+    def action_open_os(self) -> None:
+        cur = self.selected_entry()
+        if cur is None:
+            return
+        try:
+            res = open_file_in_os(cur.path)
+        except ActionError as exc:
+            self.log_event(str(exc), severity="error")
+        else:
+            self.log_event(res.message)
+
+    def action_reveal_fm(self) -> None:
+        cur = self.selected_entry()
+        if cur is None:
+            return
+        try:
+            res = reveal_in_file_manager(cur.path)
+        except ActionError as exc:
+            self.log_event(str(exc), severity="error")
+        else:
+            self.log_event(res.message)
+
+    def action_open_shell(self) -> None:
+        cur = self.selected_entry()
+        target = cur.path if cur is not None else (self.root.path if self.root else "")
+        if not target:
+            return
+        try:
+            res = open_terminal_in_folder(target)
+        except ActionError as exc:
+            self.log_event(str(exc), severity="error")
+        else:
+            self.log_event(res.message)
+
+    def action_copy_op(self) -> None:
+        count = self.marked.count or (1 if self.selected_entry() else 0)
+        self.log_event(f"Safe Copy review modal lands in Inc 4 · {count} item(s) ready", severity="warning")
+
+    def action_move_op(self) -> None:
+        count = self.marked.count or (1 if self.selected_entry() else 0)
+        self.log_event(f"Safe Move review modal lands in Inc 4 · {count} item(s) ready", severity="warning")
+
+    def action_clear_marks(self) -> None:
+        cleared = self.marked.clear()
+        self.log_event(f"Cleared {cleared} marked item(s)")
+        self.refresh_surfaces()
+
+    def action_rescan(self) -> None:
+        if self.root is None:
+            self.log_event("Open a folder before rescanning", severity="warning")
+            return
+        if self.scan_running:
+            self.prioritize_selection()
+            self.log_event("Scan running · prioritized current branch")
+            return
+        self.scan_generation += 1
+        self.scan_running = True
+        self.scan_dirs = 0
+        self.scan_found = 1
+        self.scan_issues = 0
+        for node in self.nodes_by_key.values():
+            if node.kind == "folder":
+                node.state = "stale" if node.has_complete else "partial"
+                node.issue = ""
+        self.query_one("#tree", FolioTree).rebuild(preserve=True)
+        self.refresh_surfaces()
+        self.log_event("Rescanning folder · keeping previous totals until updated")
+        self._start_scanner(self.root.path)
+
+    def action_cycle_sort(self) -> None:
+        idx = SORT_MODES.index(self.sort_mode) if self.sort_mode in SORT_MODES else -1
+        self.sort_mode = SORT_MODES[(idx + 1) % len(SORT_MODES)]
+        self.query_one("#tree", FolioTree).rebuild(preserve=True)
+        self.refresh_surfaces()
+        self.log_event(f"Order: {SORT_LABELS[self.sort_mode]}")
+
+    def action_cycle_bars(self) -> None:
+        idx = BAR_FORMS.index(self.bar_form)
+        self.bar_form = BAR_FORMS[(idx + 1) % len(BAR_FORMS)]
+        self.refresh_surfaces()
+        self.log_event(f"Bar style: {self.bar_form.upper()}")
+
+    def action_cycle_palette(self) -> None:
+        idx = PALETTE_ORDER.index(self.palette_name)
+        self.palette_name = PALETTE_ORDER[(idx + 1) % len(PALETTE_ORDER)]
+        self.theme = self.palette_name
+        self.event_log.retheme()
+        self.refresh_surfaces()
+        p = PALETTES[self.palette_name]
+        self.log_event(f"Palette: {p.label} · {p.note}")
+
+    def action_toggle_log(self) -> None:
+        self.log_open = not self.log_open
+        self.refresh_surfaces()
+        if self.log_open:
+            self.event_log.history.focus()
+        else:
+            self.query_one("#tree", FolioTree).focus()
+
+    def action_help(self) -> None:
+        self.push_screen(HelpModal())
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="folio", description="Keyboard-first terminal file & folder workbench.")
+    parser.add_argument("path", nargs="?", default="", help="Initial folder to open")
+    parser.add_argument("--empty", action="store_true", help="Launch with no folder open")
+    parser.add_argument("--palette", default="corgi", choices=PALETTE_ORDER)
+    parser.add_argument("--bars", default="block", choices=BAR_FORMS)
+    parser.add_argument("--ready-file", default="", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    FolioApp(
+        initial_path=args.path or None,
+        empty=args.empty,
+        palette_name=args.palette,
+        bar_form=args.bars,
+        ready_file=args.ready_file,
+    ).run()
+
+
+if __name__ == "__main__":
+    main()

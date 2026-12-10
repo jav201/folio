@@ -1,0 +1,163 @@
+"""Bounded, streaming read-only file previewer (text head/tail + binary hex/strings)."""
+from __future__ import annotations
+
+import os
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+from folio.scanner import native_path
+
+HEAD_BYTES = 16 * 1024
+TAIL_BYTES = 8 * 1024
+HEX_BYTES = 128
+MAX_HEAD_LINES = 10
+MAX_TAIL_LINES = 6
+MAX_LINE_LEN = 120
+_PRINTABLE_ASCII_RE = re.compile(rb"[ -~]{4,40}")
+
+
+@dataclass(frozen=True, slots=True)
+class FilePreview:
+    kind: str  # "text" | "binary" | "empty" | "encrypted" | "link" | "error"
+    encoding: str
+    head_lines: tuple[str, ...] = ()
+    tail_lines: tuple[str, ...] = ()
+    hex_lines: tuple[str, ...] = ()
+    strings: tuple[str, ...] = ()
+    note: str = ""
+    truncated: bool = False
+
+
+def _is_binary_sample(sample: bytes) -> bool:
+    if not sample:
+        return False
+    if b"\x00" in sample:
+        return True
+    non_text = sum(1 for b in sample if b < 9 or (13 < b < 32) or b == 127)
+    return (non_text / len(sample)) > 0.25
+
+
+def _format_hex_lines(data: bytes, base_offset: int = 0, width: int = 8) -> tuple[str, ...]:
+    lines: list[str] = []
+    for off in range(0, len(data), width):
+        chunk = data[off : off + width]
+        hex_part = " ".join(f"{b:02X}" for b in chunk).ljust(width * 3 - 1)
+        ascii_part = "".join(chr(b) if 32 <= b < 127 else "." for b in chunk)
+        lines.append(f"{base_offset + off:06X}  {hex_part}  {ascii_part}")
+    return tuple(lines)
+
+
+def _extract_strings(sample: bytes, limit: int = 6) -> tuple[str, ...]:
+    found: list[str] = []
+    seen: set[str] = set()
+    for match in _PRINTABLE_ASCII_RE.finditer(sample):
+        word = match.group(0).decode("ascii", errors="ignore").strip()
+        if len(word) >= 4 and word not in seen:
+            seen.add(word)
+            found.append(word)
+            if len(found) >= limit:
+                break
+    return tuple(found)
+
+
+def _decode_text(raw: bytes) -> tuple[str, str]:
+    try:
+        return raw.decode("utf-8"), "UTF-8"
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", errors="replace"), "CP1252 (fallback)"
+
+
+def _clean_lines(text: str) -> list[str]:
+    cleaned: list[str] = []
+    for line in text.splitlines():
+        safe = line.replace("\t", "  ")
+        cleaned.append(safe[:MAX_LINE_LEN])
+    return cleaned
+
+
+def read_file_preview(path: str | Path, *, is_link: bool = False) -> FilePreview:
+    """Read a bounded head/tail or binary hex preview without loading full files into RAM."""
+    if is_link:
+        return FilePreview(kind="link", encoding="—", note="Symbolic link / reparse point · not followed")
+
+    raw_path = str(path)
+    try:
+        st = os.lstat(native_path(raw_path))
+    except PermissionError as exc:
+        return FilePreview(kind="error", encoding="—", note=f"Access denied: {exc}")
+    except OSError as exc:
+        return FilePreview(kind="error", encoding="—", note=f"Unavailable: {exc}")
+
+    if os.path.islink(raw_path):
+        return FilePreview(kind="link", encoding="—", note="Symbolic link · not followed")
+
+    size = st.st_size
+    if size == 0:
+        return FilePreview(kind="empty", encoding="UTF-8", note="Empty file (0 bytes)")
+
+    try:
+        with open(native_path(raw_path), "rb") as fh:
+            head_raw = fh.read(HEAD_BYTES)
+            tail_raw = b""
+            truncated = size > HEAD_BYTES
+            if truncated:
+                seek_pos = max(0, size - TAIL_BYTES)
+                fh.seek(seek_pos)
+                tail_raw = fh.read(TAIL_BYTES)
+    except PermissionError as exc:
+        return FilePreview(kind="error", encoding="—", note=f"Access denied: {exc}")
+    except OSError as exc:
+        return FilePreview(kind="error", encoding="—", note=f"Read failed: {exc}")
+
+    # Honest encrypted PDF check
+    if head_raw.startswith(b"%PDF-") and (b"/Encrypt" in head_raw or b"/Encrypt" in tail_raw):
+        return FilePreview(
+            kind="encrypted",
+            encoding="PDF",
+            note="Encrypted PDF · password required (content not decoded)",
+        )
+
+    probe = head_raw[:4096]
+    if _is_binary_sample(probe):
+        hex_lines = _format_hex_lines(head_raw[:HEX_BYTES], base_offset=0, width=8)
+        strings = _extract_strings(head_raw[:4096])
+        return FilePreview(
+            kind="binary",
+            encoding="Binary",
+            hex_lines=hex_lines,
+            strings=strings,
+            note=f"Bounded hex dump (first {min(size, HEX_BYTES)} of {size:,} B)",
+            truncated=size > HEX_BYTES,
+        )
+
+    head_text, enc = _decode_text(head_raw)
+    head_lines_all = _clean_lines(head_text)
+    numbered_head = tuple(
+        f"{idx + 1:>4}  {line}" for idx, line in enumerate(head_lines_all[:MAX_HEAD_LINES])
+    )
+
+    tail_lines: tuple[str, ...] = ()
+    if truncated and tail_raw:
+        tail_text, _ = _decode_text(tail_raw)
+        t_all = _clean_lines(tail_text)
+        # Drop first partial line if we sought mid-line
+        if len(t_all) > 1:
+            t_all = t_all[1:]
+        tail_lines = tuple(f"  ·   {line}" for line in t_all[-MAX_TAIL_LINES:])
+    elif len(head_lines_all) > MAX_HEAD_LINES:
+        remaining = head_lines_all[MAX_HEAD_LINES:]
+        start_no = len(head_lines_all) - min(MAX_TAIL_LINES, len(remaining)) + 1
+        tail_lines = tuple(
+            f"{start_no + idx:>4}  {line}" for idx, line in enumerate(remaining[-MAX_TAIL_LINES:])
+        )
+
+    note = f"{enc} · {size:,} B" + (" · bounded head/tail" if truncated else "")
+    return FilePreview(
+        kind="text",
+        encoding=enc,
+        head_lines=numbered_head,
+        tail_lines=tail_lines,
+        note=note,
+        truncated=truncated,
+    )

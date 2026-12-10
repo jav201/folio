@@ -1,0 +1,136 @@
+"""Textual Pilot end-to-end tests for FolioApp (Variant B Folio Rail + Corgi palette)."""
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+import folio.app as app_mod
+from folio.actions import ActionResult
+from folio.app import FolioApp, HelpModal, QuickJumpModal
+from folio.widgets import FolioTree
+
+
+def _build_workspace(tmp_path: Path) -> tuple[Path, Path]:
+    proj_a = tmp_path / "EV_MOTOR_2026"
+    cal = proj_a / "calibration"
+    fw = proj_a / "firmware"
+    cal.mkdir(parents=True)
+    fw.mkdir(parents=True)
+    (cal / "torque_map.a2l").write_text("ASAP2_VERSION 1 71\nTORQUE_LIM_MAX 240\n", encoding="utf-8")
+    (cal / "baseline.csv").write_text("rpm,torque\n1500,240\n", encoding="utf-8")
+    (fw / "ecu.bin").write_bytes(b"MZ\x90\x00\x00\x00TORQUE_FW_V4\x00\xff\xfe")
+
+    proj_b = tmp_path / "ARCHIVE_2026"
+    proj_b.mkdir()
+    (proj_b / "release_notes.md").write_text("# Release Notes\nAll checks passed.\n", encoding="utf-8")
+    return proj_a, proj_b
+
+
+@pytest.mark.asyncio
+async def test_folio_app_screen_economy_and_navigation_over_real_folder(tmp_path: Path):
+    proj_a, _ = _build_workspace(tmp_path)
+    bm_file = tmp_path / "bookmarks.json"
+
+    for size in ((120, 34), (80, 24)):
+        app = FolioApp(initial_path=proj_a, bookmarks_path=bm_file)
+        async with app.run_test(size=size, notifications=False) as pilot:
+            await pilot.pause()
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            await pilot.pause()
+
+            ws_h = app.query_one("#workspace").region.height
+            overhead_pct = (size[1] - ws_h) / size[1] * 100
+            assert overhead_pct <= 20.0, f"Overhead {overhead_pct:.1f}% exceeded 20% budget at {size}"
+            assert app.root is not None
+            assert app.root.files == 3
+            assert app.query_one("#tree", FolioTree).has_focus
+
+
+@pytest.mark.asyncio
+async def test_instant_filter_pin_jump_mark_and_copy_path(tmp_path: Path, monkeypatch):
+    proj_a, proj_b = _build_workspace(tmp_path)
+    bm_file = tmp_path / "bookmarks.json"
+    copied: list[str] = []
+
+    def fake_copy(text: str, **_kwargs):
+        copied.append(text)
+        return ActionResult(True, "Copied", backend="mock")
+
+    monkeypatch.setattr(app_mod, "copy_text_to_clipboard", fake_copy)
+
+    app = FolioApp(initial_path=proj_a, bookmarks_path=bm_file)
+    async with app.run_test(size=(120, 34), notifications=False) as pilot:
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        # Pin active root proj_a -> slot [1]
+        await pilot.press("p")
+        await pilot.pause()
+        assert len(app.bookmarks.pins) == 1
+        assert app.bookmarks.get_pin(1).label == "EV_MOTOR_2026"
+
+        # Instant `/` filter narrows to torque_map.a2l (auto-expanding calibration/)
+        await pilot.press("slash")
+        await pilot.pause()
+        app.query_one("#filter-input").value = "torque"
+        await pilot.pause()
+        await pilot.press("enter")
+        await pilot.pause()
+        tree = app.query_one("#tree", FolioTree)
+        names = [e.name for e, _, _ in tree.rows]
+        assert "torque_map.a2l" in names
+        assert "baseline.csv" not in names
+
+        # Move to torque_map.a2l, mark it, and copy path via `y`
+        for idx, (e, _, _) in enumerate(tree.rows):
+            if e.name == "torque_map.a2l":
+                tree.cursor = idx
+                break
+        await pilot.press("space")
+        await pilot.pause()
+        assert app.marked.count == 1
+
+        await pilot.press("y")
+        await pilot.pause()
+        assert len(copied) == 1
+        assert copied[0].endswith("torque_map.a2l")
+
+        # Switch to proj_b — cross-folder MarkedQueue preserves torque_map.a2l!
+        app.load_folder(str(proj_b))
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert app.root is not None and app.root.name == "ARCHIVE_2026"
+        assert app.marked.count == 1
+
+        # Press `1` to jump straight back to pinned slot [1] (EV_MOTOR_2026)
+        await pilot.press("1")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert app.root is not None and app.root.name == "EV_MOTOR_2026"
+
+        # Cycle sort, bars, palette, log drawer, help modal, Ctrl+O modal
+        await pilot.press("o", "b", "t", "l")
+        await pilot.pause()
+        assert app.sort_mode == "name_desc"
+        assert app.bar_form == "braille"
+        assert app.palette_name == "darkside"
+        assert app.log_open is True
+
+        await pilot.press("escape")
+        await pilot.pause()
+        assert app.log_open is False
+
+        await pilot.press("question_mark")
+        await pilot.pause()
+        assert isinstance(app.screen, HelpModal)
+        await pilot.press("escape")
+        await pilot.pause()
+
+        await pilot.press("ctrl+o")
+        await pilot.pause()
+        assert isinstance(app.screen, QuickJumpModal)
+        await pilot.press("escape")
+        await pilot.pause()

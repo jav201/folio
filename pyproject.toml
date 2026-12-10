@@ -19,7 +19,7 @@ dev = [
 ]
 
 [project.scripts]
-folio = "prototype:main"
+folio = "folio.app:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
