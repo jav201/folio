@@ -61,3 +61,12 @@ Every variant (`A`, `B`, `C`) is captured at pinned sizes **`120×34`** (referen
 4. `operation` — Safe Copy/Move pre-flight modal over 3 marked files with 1 collision (`KEEP BOTH`).
 
 Coordinates not captured here (`empty` first-run, `scanning` mid-flight, `settings`, `expanded log`) are marked **unvalidated** and will be verified in their owning increments.
+
+## 5. Round 1 Operator Verdict (2026-12-09)
+
+- **Selected recombination:** **Variant B (`Folio Rail`) layout** + **Variant A (`Corgi`) color palette**.
+- **Commitments locked for implementation:**
+  - Layout: 1-row full-path breadcrumb + 1-row instant `/` filter bar; persistent 22-col left Quick-Access Dock (`PINNED FOLDERS [1]–[9]`, `RECENT ROOTS`, cross-folder `MARKED QUEUE`, auto-hides `<106` cols); adaptive non-wrapping center file table; right Live Dossier Inspector with 2×3 quick-action chips + streaming head/tail/hex preview; 1-row bounded `l LOG` + crisp `Footer`.
+  - Palette: **Corgi** dark default (`#0D0D0D` ground, `#1A1A1A` panel, `#FF8A3D` functional orange accent, `#5CB8E4` data/source), with Darkside and Ledger switchable via `t`.
+  - Density bars: `block` (`█▉▊░`) default from Variant B, cycleable (`block` / `braille` / `line`) via `b`.
+
