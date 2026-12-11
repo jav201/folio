@@ -298,7 +298,10 @@ class KeyLegendBar(Static):
         pal = app.pal
         w = max(40, self.size.width)
         out = Text(no_wrap=True, overflow="crop")
-        focused = app.focused
+        try:
+            focused = app.focused
+        except Exception:
+            focused = None
         fid = getattr(focused, "id", "") if focused is not None else ""
 
         if getattr(app, "view_mode", "workbench") == "explorer":

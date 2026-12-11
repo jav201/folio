@@ -410,3 +410,10 @@ async def test_explorer_rapid_cursor_glide_debounces_intermediate_disk_reads(tmp
         # Debounce skipped intermediate uncached files instead of reading all 6
         assert len(reads) < 6
         assert reads[-1] == "f05.txt"
+
+
+def test_on_descendant_focus_is_safe_when_screen_stack_is_empty(tmp_path: Path):
+    """Guard against Windows/Textual teardown ScreenStackError in on_descendant_focus."""
+    app = FolioApp(initial_path=tmp_path, bookmarks_path=tmp_path / "bm.json", explore=True)
+    # Before run / after screen stack pops, self.focused raises ScreenStackError — must not raise
+    app.on_descendant_focus()

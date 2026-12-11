@@ -1841,7 +1841,13 @@ class FolioApp(App[None]):
             pass
 
     def on_descendant_focus(self) -> None:
-        fid = getattr(self.focused, "id", "") if self.focused is not None else ""
+        if not self.is_running:
+            return
+        try:
+            focused = self.focused
+        except Exception:
+            return
+        fid = getattr(focused, "id", "") if focused is not None else ""
         if self.view_mode == "explorer":
             if fid == "explorer-right":
                 self._explorer_last_focus_pane = "right"
@@ -1852,7 +1858,10 @@ class FolioApp(App[None]):
             if self.is_big_screen and fid in {"explorer-parent", "explorer-center", "explorer-right"}:
                 self._refresh_explorer_dossier()
             elif self.is_big_screen and fid == "inspector":
-                self.query_one("#explorer-right", ExplorerFilesFinderPane).refresh()
+                try:
+                    self.query_one("#explorer-right", ExplorerFilesFinderPane).refresh()
+                except Exception:
+                    return
         self.refresh_key_legend()
 
     def on_descendant_blur(self) -> None:
