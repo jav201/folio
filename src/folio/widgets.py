@@ -12,6 +12,7 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import RichLog, Static
 
+from folio.explorer import EXPLORER_SORT_LABELS
 from folio.models import (
     SORT_LABELS,
     Entry,
@@ -129,8 +130,7 @@ class QuickDock(Static):
         if not os.path.isdir(value):
             app.log_event(f"Folder offline: {value} · Ctrl+O to archive or remove", severity="error")
             return
-        app.load_folder(value)
-        app.query_one("#tree", FolioTree).focus()
+        app.open_folder_in_active_pane(value)
 
     def on_click(self, event: events.Click) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
@@ -161,6 +161,10 @@ class QuickDock(Static):
         w = max(16, self.content_size.width or (self.size.width - 2))
         out = Text(no_wrap=True, overflow="crop")
         active_key = norm_key(app.root.path) if app.root is not None else ""
+        dual_open = bool(getattr(app, "dual_open", False))
+        dual_active = str(getattr(app, "dual_active_pane", "A"))
+        pane_b_path = str(getattr(app, "pane_b_dir", "") or "")
+        pane_b_key = norm_key(pane_b_path) if (dual_open and pane_b_path) else ""
         focused = self.has_focus
 
         groups = app.bookmarks.groups()
@@ -184,12 +188,18 @@ class QuickDock(Static):
         line_y += 1
 
         # Line 1: Always-visible compact key cue (never hides [/], ^G, or a)
-        out.append("[/]", style=f"bold {pal['accent']}")
-        out.append(" grp ", style=str(pal["dim"]))
-        out.append("^G", style=f"bold {pal['accent']}")
-        out.append(" set ", style=str(pal["dim"]))
-        out.append("a", style=f"bold {pal['accent']}")
-        out.append(" open\n", style=str(pal["dim"]))
+        if dual_open:
+            out.append("[/]", style=f"bold {pal['accent']}")
+            out.append(" grp ", style=str(pal["dim"]))
+            out.append("1-9", style=f"bold {pal['accent']}")
+            out.append(f"→Pane {dual_active}\n", style=str(pal["dim"]))
+        else:
+            out.append("[/]", style=f"bold {pal['accent']}")
+            out.append(" grp ", style=str(pal["dim"]))
+            out.append("^G", style=f"bold {pal['accent']}")
+            out.append(" set ", style=str(pal["dim"]))
+            out.append("a", style=f"bold {pal['accent']}")
+            out.append(" open\n", style=str(pal["dim"]))
         line_y += 1
 
         # Blank line
@@ -201,19 +211,35 @@ class QuickDock(Static):
         if grp_pins:
             for idx, bm in enumerate(grp_pins, start=1):
                 is_sel = focused and item_cursor == self.cursor
-                is_active = bool(active_key) and norm_key(bm.path) == active_key
+                bm_key = norm_key(bm.path)
+                in_a = bool(active_key) and bm_key == active_key
+                in_b = bool(pane_b_key) and bm_key == pane_b_key
+                is_active = (in_b if (dual_open and dual_active == "B") else in_a)
+                pane_tag = ""
+                if dual_open:
+                    if in_a and in_b:
+                        pane_tag = " [AB]"
+                    elif in_a:
+                        pane_tag = " [A]"
+                    elif in_b:
+                        pane_tag = " [B]"
                 offline = not os.path.isdir(bm.path)
                 self._row_items.append(("pin", bm.path, line_y))
                 prefix = "▸" if is_sel else " "
+                lbl_w = max(5, w - 6 - len(pane_tag))
                 if offline:
                     style = f"bold {pal['alert']} on {pal['selected']}" if is_sel else str(pal["alert"])
                     out.append(f"{prefix}[{idx}] {clip(bm.label, w - 8).rstrip()} !\n", style=style)
                 elif is_sel or is_active:
                     style = f"bold {pal['accent']} on {pal['selected']}"
-                    out.append(f"{prefix}[{idx}] {clip(bm.label, w - 6).rstrip()}\n", style=style)
+                    out.append(f"{prefix}[{idx}] {clip(bm.label, lbl_w).rstrip()}{pane_tag}\n", style=style)
                 else:
                     out.append(f"{prefix}[{idx}]", style=f"bold {pal['accent']}")
-                    out.append(f" {clip(bm.label, w - 6).rstrip()}\n", style=str(pal["ink"]))
+                    out.append(f" {clip(bm.label, lbl_w).rstrip()}", style=str(pal["ink"]))
+                    if pane_tag:
+                        tag_col = pal["accent"] if ((in_a and dual_active == "A") or (in_b and dual_active == "B")) else pal["ready"]
+                        out.append(pane_tag, style=f"bold {tag_col}")
+                    out.append("\n")
                 item_cursor += 1
                 line_y += 1
         else:
@@ -282,9 +308,17 @@ class QuickDock(Static):
             if mq.count > 4:
                 out.append(f"  +{mq.count - 4} more\n", style=str(pal["dim"]))
             out.append(clip(f"  {fmt_bytes(mq.total_bytes())} · c/m/z/s", w).rstrip() + "\n", style=str(pal["source"]))
+            if dual_open:
+                other = "B" if dual_active == "A" else "A"
+                out.append(clip(f"  → Target: Pane {other}", w).rstrip() + "\n", style=f"bold {pal['ready']}")
             out.append(clip("  y Paths · X Clear", w).rstrip(), style=str(pal["dim"]))
         else:
-            out.append("  Space marks items\n  across folders", style=str(pal["dim"]))
+            if dual_open:
+                other = "B" if dual_active == "A" else "A"
+                out.append(clip(f"  → Target: Pane {other}", w).rstrip() + "\n", style=f"bold {pal['ready']}")
+                out.append("  Space marks items", style=str(pal["dim"]))
+            else:
+                out.append("  Space marks items\n  across folders", style=str(pal["dim"]))
         return out
 
 
@@ -304,10 +338,16 @@ class KeyLegendBar(Static):
             focused = None
         fid = getattr(focused, "id", "") if focused is not None else ""
 
+        dual_open = bool(getattr(app, "dual_open", False))
+        dual_active = str(getattr(app, "dual_active_pane", "A"))
+        dual_other = "B" if dual_active == "A" else "A"
+
         if fid != "filter-input" and fid != "dock":
             visual_active = False
             try:
-                if getattr(app, "view_mode", "workbench") == "explorer":
+                if dual_open and getattr(app, "pane_b_visual_anchor", None) is not None:
+                    visual_active = True
+                elif getattr(app, "view_mode", "workbench") == "explorer":
                     visual_active = getattr(app, "explorer_visual_anchor", None) is not None
                 else:
                     visual_active = app.query_one("#tree", FolioTree).visual_anchor is not None
@@ -322,8 +362,8 @@ class KeyLegendBar(Static):
                     ("↑↓", "Sweep"),
                     ("v", "Keep"),
                     ("Esc", "Exit"),
-                    ("c", "Copy"),
-                    ("m", "Move"),
+                    ("c", f"Copy->{dual_other}" if dual_open else "Copy"),
+                    ("m", f"Move->{dual_other}" if dual_open else "Move"),
                     ("z", "Zip"),
                     ("X", "Clear"),
                 ]
@@ -338,9 +378,35 @@ class KeyLegendBar(Static):
                 return out
 
             if marked_n > 0:
-                out.append(f" {marked_n} MARKED ", style=f"bold {pal['ground']} on {pal['ready']}")
+                if dual_open:
+                    badge_txt = f" {marked_n} MARKED -> PANE {dual_other} " if w >= 112 else f" {marked_n} MARKED->{dual_other} "
+                else:
+                    badge_txt = f" {marked_n} MARKED "
+                out.append(badge_txt, style=f"bold {pal['ground']} on {pal['ready']}")
                 out.append(" ", style=f"{pal['dim']} on {pal['elevated']}")
-                if w >= 112:
+                if dual_open and w >= 112:
+                    mpairs = [
+                        ("c", f"Copy->{dual_other}"),
+                        ("m", f"Move->{dual_other}"),
+                        ("z", "Zip"),
+                        ("D", "Trash"),
+                        ("y", "Paths"),
+                        ("s", "Tool"),
+                        ("\\", f"Pane {dual_other}"),
+                        ("X", "Clear"),
+                    ]
+                    if w >= 145:
+                        mpairs.extend([("v", "Range"), ("S", "Split")])
+                elif dual_open:
+                    mpairs = [
+                        ("c", "Copy"),
+                        ("m", "Move"),
+                        ("z", "Zip"),
+                        ("D", "Trash"),
+                        ("\\", dual_other),
+                        ("X", "Clear"),
+                    ]
+                elif w >= 112:
                     mpairs = [
                         ("c", "Copy"),
                         ("m", "Move"),
@@ -454,6 +520,42 @@ class KeyLegendBar(Static):
                 ("Esc", "Tree"),
                 ("^F", "Content search"),
             ]
+        elif dual_open:
+            if w >= 112:
+                pairs = [
+                    ("\\", f"Pane {dual_other}"),
+                    ("S", "Unsplit"),
+                    ("c", f"Copy->{dual_other}"),
+                    ("m", f"Move->{dual_other}"),
+                    ("n/N", "New"),
+                    ("Spc", "Mark"),
+                    ("o", "Sort"),
+                    ("1-9", "Pins"),
+                    ("?", "Keys"),
+                    ("q", "Quit"),
+                ]
+                if w >= 145:
+                    pairs.insert(-2, ("s", "Tools"))
+                    pairs.insert(-2, (":", "PS"))
+            elif w >= 92:
+                pairs = [
+                    ("\\", f"Pane {dual_other}"),
+                    ("S", "Split"),
+                    ("c", f"Cp->{dual_other}"),
+                    ("m", f"Mv->{dual_other}"),
+                    ("Spc", "Mark"),
+                    ("?", "Keys"),
+                    ("q", "Quit"),
+                ]
+            else:
+                pairs = [
+                    ("\\", dual_other),
+                    ("S", "Split"),
+                    ("c", "Copy"),
+                    ("m", "Move"),
+                    ("?", "Keys"),
+                    ("q", "Quit"),
+                ]
         elif w >= 112:
             pairs = [
                 ("f", "Expl"),
@@ -470,6 +572,8 @@ class KeyLegendBar(Static):
             ]
             if w >= 145:
                 pairs.insert(-3, ("Spc", "Mark"))
+                if w >= 148:
+                    pairs.insert(-3, ("S", "Split"))
                 pairs.insert(-3, ("w", "Mode"))
                 pairs.insert(-3, ("l", "Console"))
         elif w >= 92:
@@ -717,10 +821,11 @@ class FolioTree(Static):
 
     def on_click(self, event: events.Click) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
-        if not self.rows or event.y < 1:
+        header_rows = 2 if getattr(app, "dual_open", False) else 1
+        if not self.rows or event.y < header_rows:
             self.focus()
             return
-        row_idx = self._offset + (event.y - 1)
+        row_idx = self._offset + (event.y - header_rows)
         if row_idx < 0 or row_idx >= len(self.rows):
             self.focus()
             return
@@ -765,6 +870,22 @@ class FolioTree(Static):
             out.append("  Press Ctrl+O to switch pinned/recent folders.", style=str(pal["dim"]))
             return out
 
+        dual_open = bool(getattr(app, "dual_open", False))
+        if dual_open:
+            is_active = str(getattr(app, "dual_active_pane", "A")) == "A"
+            role_txt = " PANE A · ACTIVE " if is_active else " PANE A · → TARGET "
+            role_style = f"bold {pal['ground']} on {pal['accent']}" if is_active else f"bold {pal['ground']} on {pal['ready']}"
+            right_hint = "Alt+↓ / \\ Pane B" if (is_active and w >= 72) else ("\\ Pane B" if is_active else "\\ Focus A")
+            out.append(role_txt, style=role_style)
+            path_budget = max(8, w - len(role_txt) - len(right_hint) - 3)
+            shown_path = tail_clip(app.root.path, path_budget)
+            out.append(f" {shown_path}", style=f"bold {pal['ink']}" if is_active else str(pal["dim"]))
+            used = len(role_txt) + 1 + len(shown_path)
+            if w - used >= len(right_hint) + 1:
+                out.append(" " * (w - used - len(right_hint)))
+                out.append(right_hint, style=str(pal["source"] if is_active else pal["dim"]))
+            out.append("\n")
+
         show_hits = app.content_search_active and bool(app.content_query)
         if w < 44:
             col_mode = "tiny"
@@ -799,7 +920,8 @@ class FolioTree(Static):
             out.append("  Press Esc to clear the active filter.", style=str(pal["dim"]))
             return out
 
-        visible = h - 1
+        header_rows = 2 if dual_open else 1
+        visible = max(1, h - header_rows)
         if self.cursor < self._offset:
             self._offset = self.cursor
         if self.cursor >= self._offset + visible:
@@ -869,6 +991,228 @@ class FolioTree(Static):
         return out
 
 
+class SecondaryFolderPane(Static):
+    """Stacked Bottom Pane B for Option A Dual-Folder Split (fast 1-level listing + full multi-select)."""
+
+    can_focus = True
+    BINDINGS = [
+        Binding("up", "prev_row", "Up", show=False),
+        Binding("k", "prev_row", "Up", show=False),
+        Binding("down", "next_row", "Down", show=False),
+        Binding("j", "next_row", "Down", show=False),
+        Binding("shift+up", "range_up", "Range mark up", show=False),
+        Binding("shift+down", "range_down", "Range mark down", show=False),
+        Binding("pageup", "page_up", "Page up", show=False),
+        Binding("pagedown", "page_down", "Page down", show=False),
+        Binding("g", "first_row", "Top", show=False),
+        Binding("home", "first_row", "Top", show=False),
+        Binding("G", "last_row", "Bottom", show=False),
+        Binding("end", "last_row", "Bottom", show=False),
+        Binding("enter", "open_or_drill", "Open/Drill", show=False),
+        Binding("right", "drill_in", "Drill in", show=False),
+        Binding("left", "parent_dir", "Parent dir", show=False),
+        Binding("h", "parent_dir", "Parent dir", show=False),
+        Binding("u", "parent_dir", "Parent dir", show=False),
+        Binding("space", "toggle_mark", "Mark", show=False),
+        Binding("v", "toggle_visual", "Visual range", show=False),
+        Binding("ctrl+a", "select_all", "Select all", show=False),
+    ]
+
+    def __init__(self, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self._offset: int = 0
+        self._sort_hit_cols: tuple[int, int] = (-1, -1)
+
+    def action_prev_row(self) -> None:
+        self.app.pane_b_move(-1)  # type: ignore[attr-defined]
+
+    def action_next_row(self) -> None:
+        self.app.pane_b_move(1)  # type: ignore[attr-defined]
+
+    def action_page_up(self) -> None:
+        step = max(4, (self.size.height or 12) - 2)
+        self.app.pane_b_move(-step)  # type: ignore[attr-defined]
+
+    def action_page_down(self) -> None:
+        step = max(4, (self.size.height or 12) - 2)
+        self.app.pane_b_move(step)  # type: ignore[attr-defined]
+
+    def action_first_row(self) -> None:
+        self.app.pane_b_set_cursor(0)  # type: ignore[attr-defined]
+
+    def action_last_row(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        total = len(app.pane_b_listing.folders) + len(app.pane_b_listing.files)
+        if total > 0:
+            app.pane_b_set_cursor(total - 1)
+
+    def action_range_up(self) -> None:
+        self.app.pane_b_range_step(-1)  # type: ignore[attr-defined]
+
+    def action_range_down(self) -> None:
+        self.app.pane_b_range_step(1)  # type: ignore[attr-defined]
+
+    def action_open_or_drill(self) -> None:
+        self.app.pane_b_drill_in(inspect_files=True)  # type: ignore[attr-defined]
+
+    def action_drill_in(self) -> None:
+        self.app.pane_b_drill_in(inspect_files=False)  # type: ignore[attr-defined]
+
+    def action_parent_dir(self) -> None:
+        self.app.pane_b_glide_up()  # type: ignore[attr-defined]
+
+    def action_toggle_mark(self) -> None:
+        self.app.pane_b_toggle_mark(advance=True)  # type: ignore[attr-defined]
+
+    def action_toggle_visual(self) -> None:
+        self.app.pane_b_toggle_visual()  # type: ignore[attr-defined]
+
+    def action_select_all(self) -> None:
+        self.app.pane_b_select_all()  # type: ignore[attr-defined]
+
+    def on_click(self, event: events.Click) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        self.focus()
+        if event.y == 1:
+            lo, hi = self._sort_hit_cols
+            if lo >= 0 and lo <= event.x <= hi:
+                app.pane_b_cycle_sort()
+            return
+        if event.y < 2:
+            return
+        row_idx = self._offset + (event.y - 2)
+        app.pane_b_click_select(row_idx, ctrl=event.ctrl, shift=event.shift, double=(event.chain >= 2))
+
+    def render(self) -> Text:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        pal = app.pal
+        w = max(24, self.size.width)
+        h = max(3, self.size.height)
+        out = Text(no_wrap=True, overflow="crop")
+        self._sort_hit_cols = (-1, -1)
+
+        is_active = app.dual_active_pane == "B"
+        role_txt = " PANE B · ACTIVE " if is_active else " PANE B · → TARGET "
+        role_style = f"bold {pal['ground']} on {pal['accent']}" if is_active else f"bold {pal['ground']} on {pal['ready']}"
+        right_hint = "Alt+↑ / \\ Pane A" if (is_active and w >= 72) else ("\\ Pane A" if is_active else "\\ Focus B")
+        dir_path = app.pane_b_dir or "No folder open"
+        out.append(role_txt, style=role_style)
+        path_budget = max(8, w - len(role_txt) - len(right_hint) - 3)
+        shown_path = tail_clip(dir_path, path_budget)
+        out.append(f" {shown_path}", style=f"bold {pal['ink']}" if is_active else str(pal["dim"]))
+        used = len(role_txt) + 1 + len(shown_path)
+        if w - used >= len(right_hint) + 1:
+            out.append(" " * (w - used - len(right_hint)))
+            out.append(right_hint, style=str(pal["source"] if is_active else pal["dim"]))
+        out.append("\n")
+
+        # Line 1: Column header with clickable sort pill
+        show_mtime = w >= 66
+        show_type = w >= 42
+        if show_mtime:
+            hdr_right = f"{'TYPE':<6}  {'SIZE':>9}  {'MODIFIED':<11}"
+        elif show_type:
+            hdr_right = f"{'TYPE':<6}  {'SIZE':>9}"
+        else:
+            hdr_right = f"{'SIZE':>9}"
+
+        vis_tag = " · VISUAL" if app.pane_b_visual_anchor is not None else ""
+        sort_lbl = f"o {EXPLORER_SORT_LABELS.get(app.pane_b_sort, 'A-Z')}"
+        base_left = f"  NAME{vis_tag}"
+        if len(base_left) + 3 + len(sort_lbl) + len(hdr_right) + 2 <= w:
+            out.append(base_left + " · ", style=f"bold {pal['dim']}")
+            s_start = len(base_left) + 3
+            self._sort_hit_cols = (s_start, s_start + len(sort_lbl) - 1)
+            out.append(sort_lbl, style=f"bold {pal['source'] if is_active else pal['dim']}")
+            hdr_left_len = s_start + len(sort_lbl)
+        else:
+            lbl = base_left if len(base_left) + len(hdr_right) + 2 <= w else "  NAME"
+            out.append(lbl, style=f"bold {pal['dim']}")
+            hdr_left_len = len(lbl)
+        out.append(" " * max(1, w - hdr_left_len - len(hdr_right)))
+        out.append(hdr_right + "\n", style=f"bold {pal['dim']}")
+
+        listing = app.pane_b_listing
+        if listing.error:
+            out.append(f"  ! {clip(listing.error, max(10, w - 4)).rstrip()}", style=f"bold {pal['alert']}")
+            return out
+
+        total = len(listing.folders) + len(listing.files)
+        if total == 0:
+            out.append(
+                clip("  Empty folder · n New file · N New folder · Backspace Up", w).rstrip(),
+                style=str(pal["dim"]),
+            )
+            return out
+
+        visible = max(1, h - 2)
+        cursor = max(0, min(app.pane_b_cursor, total - 1))
+        if cursor < self._offset:
+            self._offset = cursor
+        if cursor >= self._offset + visible:
+            self._offset = cursor - visible + 1
+        self._offset = min(self._offset, max(0, total - visible))
+
+        pin_keys = {norm_key(b.path) for b in app.bookmarks.pins}
+        n_folders = len(listing.folders)
+        end_idx = min(total, self._offset + visible)
+        for idx in range(self._offset, end_idx):
+            is_dir = idx < n_folders
+            selected = idx == cursor
+            if is_dir:
+                fld = listing.folders[idx]
+                item_path = fld.path
+                item_name = fld.name
+                is_pinned = norm_key(item_path) in pin_keys
+                type_str = "Folder"
+                size_str = "—"
+                mtime_val = fld.modified
+                exp = "▸ "
+                pin_tag = " ★" if is_pinned else ""
+            else:
+                fl = listing.files[idx - n_folders]
+                item_path = fl.path
+                item_name = fl.name
+                type_str = clip("LINK" if fl.is_link else fl.ext, 6)
+                size_str = fmt_bytes(fl.size)
+                mtime_val = fl.modified
+                exp = "  "
+                pin_tag = ""
+
+            is_marked = app.marked.contains(item_path)
+            ptr = "▸ " if selected else "  "
+            mk = "* " if is_marked else "  "
+            prefix = ptr + mk + exp
+            name_w = max(8, w - len(prefix) - len(hdr_right) - 2 - len(pin_tag))
+
+            row = Text(no_wrap=True, overflow="crop")
+            row.append(ptr, style=str(pal["accent"] if (selected and is_active) else pal["dim"]))
+            row.append(mk, style=f"bold {pal['accent']}" if is_marked else str(pal["dim"]))
+            row.append(exp, style=str(pal["accent"] if (selected and is_active) else (pal["source"] if is_dir else pal["dim"])))
+            row.append(
+                clip(item_name, name_w),
+                style=f"bold {pal['accent']}" if (is_marked and not selected) else (str(pal["source"]) if (is_dir and not selected) else ""),
+            )
+            if pin_tag:
+                row.append(pin_tag, style=f"bold {pal['accent']}")
+            row.append("  ")
+
+            if show_mtime:
+                row.append(f"{type_str:<6}  {size_str:>9}  {clip(fmt_time(mtime_val), 11)}")
+            elif show_type:
+                row.append(f"{type_str:<6}  {size_str:>9}")
+            else:
+                row.append(f"{size_str:>9}")
+
+            if selected:
+                fg = str(pal["accent"] if (is_active and self.has_focus) else pal["ink"])
+                row.stylize(f"bold {fg} on {pal['selected']}")
+            out.append_text(row)
+            if idx < end_idx - 1:
+                out.append("\n")
+        return out
+
+
 class DossierInspector(VerticalScroll):
     """Right Live Dossier Inspector: 2x3 action chips, folder profile, streaming file preview."""
 
@@ -885,6 +1229,9 @@ class DossierInspector(VerticalScroll):
 
     def action_explorer_back(self) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
+        if getattr(app, "dual_open", False) and getattr(app, "dual_active_pane", "A") == "B":
+            app.query_one("#pane-b", SecondaryFolderPane).focus()
+            return
         if app.view_mode == "explorer":
             target = (
                 "#explorer-right"
@@ -913,6 +1260,7 @@ class DossierInspector(VerticalScroll):
         preview: FilePreview | None = None,
         pending: bool = False,
         is_finder: bool = False,
+        pane_badge: str = "",
     ) -> None:
         self.query_one("#inspector-body", Static).update(
             self._build_explorer_text(
@@ -927,6 +1275,7 @@ class DossierInspector(VerticalScroll):
                 preview=preview,
                 pending=pending,
                 is_finder=is_finder,
+                pane_badge=pane_badge,
             )
         )
 
@@ -991,6 +1340,7 @@ class DossierInspector(VerticalScroll):
         preview: FilePreview | None,
         pending: bool,
         is_finder: bool,
+        pane_badge: str = "",
     ) -> Text:
         app: FolioApp = self.app  # type: ignore[assignment]
         pal = app.pal
@@ -999,11 +1349,11 @@ class DossierInspector(VerticalScroll):
         out = Text()
 
         if not path:
-            out.append("Select a folder or file in Explorer to preview.\n", style=str(pal["dim"]))
+            out.append("Select a folder or file to preview.\n", style=str(pal["dim"]))
             return out
 
-        badge = "HIT DOSSIER" if is_finder else "LIVE DOSSIER"
-        out.append(f"{badge}", style=f"bold {pal['dim']}")
+        badge = pane_badge or ("HIT DOSSIER" if is_finder else "LIVE DOSSIER")
+        out.append(f"{badge}", style=f"bold {pal['accent'] if pane_badge else pal['dim']}")
         if pinned_group:
             out.append(f"  ★ {clip(pinned_group, 14).rstrip()}", style=f"bold {pal['accent']}")
         out.append("\n")
@@ -1014,7 +1364,23 @@ class DossierInspector(VerticalScroll):
         out.append(clip(tail_clip(path, w), w).rstrip() + "\n", style=str(pal["dim"]))
 
         out.append("\n")
-        if w >= 68:
+        if pane_badge:
+            if w >= 68:
+                chips = [("e", "Open"), ("y", "Path"), ("c", "Copy"), ("m", "Move"), ("z", "Zip"), ("!", "Sh")]
+                for k, lbl in chips:
+                    out.append(f"[{k}]", style=f"bold {pal['ground']} on {pal['accent']}")
+                    out.append(f" {lbl} ", style=str(pal["ink"]))
+                out.append("\n")
+            else:
+                for chip_row in (
+                    [("e", "Open  "), ("y", "Path  "), ("c", "Copy  ")],
+                    [("m", "Move  "), ("z", "Zip   "), ("!", "Shell ")],
+                ):
+                    for k, lbl in chip_row:
+                        out.append(f"[{k}]", style=f"bold {pal['ground']} on {pal['accent']}")
+                        out.append(f" {lbl} ", style=str(pal["ink"]))
+                    out.append("\n")
+        elif w >= 68:
             chips = [("↵", "Work"), ("p", "Pin"), ("^G", "Grp"), ("y", "Path"), ("e", "Open"), ("!", "Sh")]
             for k, lbl in chips:
                 out.append(f"[{k}]", style=f"bold {pal['ground']} on {pal['accent']}")
@@ -1058,7 +1424,16 @@ class DossierInspector(VerticalScroll):
                     out.append("  Empty folder\n", style=str(pal["dim"]))
             else:
                 out.append("  Instant preview · no recursive scan needed\n", style=str(pal["dim"]))
-            out.append("\n  Press Enter to open full recursive survey in Workbench\n", style=str(pal["dim"]))
+            if pane_badge:
+                pane_a = app._pane_a_dir() if hasattr(app, "_pane_a_dir") else ""
+                a_lbl = os.path.basename(pane_a.rstrip(os.sep)) or pane_a
+                if a_lbl:
+                    out.append(
+                        "\n" + clip(f"Target: → Pane A ({a_lbl})", w).rstrip() + "\n",
+                        style=f"bold {pal['ready']}",
+                    )
+            else:
+                out.append("\n  Press Enter to open full recursive survey in Workbench\n", style=str(pal["dim"]))
             return out
 
         if pending:
@@ -1132,13 +1507,20 @@ class DossierInspector(VerticalScroll):
             else:
                 out.append("  No direct children\n", style=str(pal["dim"]))
             out.append(f"\nSurvey: {entry.state.upper()} · {entry.scanned_at}\n", style=str(pal["dim"]))
-            top_dests = app.bookmarks.recent_destinations(group=app.active_group, limit=1)
-            if top_dests:
-                td = top_dests[0]
+            if getattr(app, "dual_open", False) and getattr(app, "pane_b_dir", ""):
+                b_lbl = os.path.basename(app.pane_b_dir.rstrip(os.sep)) or app.pane_b_dir
                 out.append(
-                    clip(f"Target: → {td.label} ({td.uses}× recent)", w).rstrip() + "\n",
-                    style=str(pal["ready"]),
+                    clip(f"Target: → Pane B ({b_lbl})", w).rstrip() + "\n",
+                    style=f"bold {pal['ready']}",
                 )
+            else:
+                top_dests = app.bookmarks.recent_destinations(group=app.active_group, limit=1)
+                if top_dests:
+                    td = top_dests[0]
+                    out.append(
+                        clip(f"Target: → {td.label} ({td.uses}× recent)", w).rstrip() + "\n",
+                        style=str(pal["ready"]),
+                    )
             return out
 
         # File match evidence section (when Ctrl+F content search found hits here)

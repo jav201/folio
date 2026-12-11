@@ -106,7 +106,15 @@ from folio.tools import (
     run_tool_capture,
     run_tool_detached,
 )
-from folio.widgets import CockpitConsole, DossierInspector, EventLog, FolioTree, KeyLegendBar, QuickDock
+from folio.widgets import (
+    CockpitConsole,
+    DossierInspector,
+    EventLog,
+    FolioTree,
+    KeyLegendBar,
+    QuickDock,
+    SecondaryFolderPane,
+)
 
 LAYOUT_MODES = ("auto", "big", "compact")
 BIG_SCREEN_AUTO_WIDTH = 145
@@ -213,6 +221,8 @@ class FolioCommands(Provider):
         app: FolioApp = self.screen.app  # type: ignore[assignment]
         return [
             ("Toggle Explorer / Miller Crawler (f)", f"Current mode: {app.view_mode.upper()}", app.action_toggle_explorer),
+            ("Toggle Dual-Folder Split (S)", f"Stacked Pane A / Pane B ({'ON' if app.dual_open else 'OFF'})", app.action_toggle_dual_split),
+            ("Switch Active Dual Pane (\\ / Alt+↑↓)", f"Active pane: Pane {app.dual_active_pane}", app.action_switch_dual_pane),
             ("Cycle drives & root anchors (d)", "Jump across ~, drives, or mounts in Explorer", app.action_explorer_cycle_anchor),
             ("Toggle Explorer Finder scope (Alt+F)", f"Current scope: {app.explorer_find_scope.upper()}", app.action_explorer_toggle_find_scope),
             ("Toggle Explorer Finder Fast / Deep cap (Alt+D)", f"Current budget: {'DEEP' if app.explorer_find_deep else 'FAST'}", app.action_explorer_toggle_deep),
@@ -286,8 +296,14 @@ class FolioApp(App[None]):
     #workspace { height: 1fr; }
     #dock { width: 25; height: 100%; background: $panel; border-right: tall $track; padding: 0 1; }
     #dock:focus { border-left: heavy $accent; }
-    #tree { width: 1fr; height: 100%; background: $ground; padding: 0 1; }
+    #center-stack { width: 1fr; height: 100%; }
+    #tree { width: 100%; height: 1fr; background: $ground; padding: 0 1; }
     #tree:focus { border-left: heavy $accent; }
+    #tree.dual-top { height: 52%; border-bottom: tall $accent; }
+    #explorer-row { width: 100%; height: 1fr; }
+    #explorer-row.dual-top { height: 52%; border-bottom: tall $accent; }
+    #pane-b { width: 100%; height: 1fr; background: $panel; padding: 0 1; }
+    #pane-b:focus { border-left: heavy $accent; }
     #inspector { width: 42%; height: 100%; background: $panel; border-left: tall $track; padding: 0 1; }
     #inspector.explorer-dossier { background: $ground; }
     #inspector:focus { border-left: heavy $accent; }
@@ -353,6 +369,10 @@ class FolioApp(App[None]):
 
     BINDINGS = [
         Binding("f", "toggle_explorer", "Explore", show=False),
+        Binding("S", "toggle_dual_split", "Dual split", show=False),
+        Binding("backslash", "switch_dual_pane", "Switch Pane A/B", show=False),
+        Binding("alt+down", "focus_pane_b", "Focus Pane B", show=False),
+        Binding("alt+up", "focus_pane_a", "Focus Pane A", show=False),
         Binding("d", "explorer_cycle_anchor", "Drives", show=False),
         Binding("alt+f", "explorer_toggle_find_scope", "Find scope", show=False),
         Binding("alt+d", "explorer_toggle_deep", "Deep find", show=False),
@@ -432,6 +452,7 @@ class FolioApp(App[None]):
         saved_sort = self.bookmarks.get_pref("sort_mode", "name_asc")
         saved_exp_fsort = self.bookmarks.get_pref("explorer_folder_sort", "name_asc")
         saved_exp_filesort = self.bookmarks.get_pref("explorer_file_sort", "name_asc")
+        saved_pane_b_sort = self.bookmarks.get_pref("dual_pane_b_sort", "name_asc")
         saved_layout = self.bookmarks.get_pref("layout_mode", "auto")
 
         self.palette_name = palette_name if palette_name is not None else (saved_pal if saved_pal in PALETTES else "corgi")
@@ -513,6 +534,19 @@ class FolioApp(App[None]):
         self._explorer_visual_preexisting: set[str] = set()
         self._pending_workbench_select_path: str = ""
 
+        # Option A Stacked Dual-Folder Split (Pane B) state
+        self.dual_open: bool = False
+        self.dual_active_pane: str = "A"  # "A" | "B"
+        self.pane_b_dir: str = ""
+        self.pane_b_listing: DirListing = DirListing(path="", folders=(), files=())
+        self.pane_b_cursor: int = 0
+        self.pane_b_sort: str = saved_pane_b_sort if saved_pane_b_sort in EXPLORER_FILE_SORTS else "name_asc"
+        self.pane_b_mark_anchor: int | None = None
+        self.pane_b_visual_anchor: int | None = None
+        self._pane_b_visual_span_paths: set[str] = set()
+        self._pane_b_visual_preexisting: set[str] = set()
+        self._pane_b_folder_cache: dict[str, DirListing] = {}
+
         for p in PALETTES.values():
             t = p.tokens
             self.register_theme(Theme(
@@ -549,7 +583,7 @@ class FolioApp(App[None]):
     @property
     def is_cockpit_open(self) -> bool:
         h = self.size.height or 0
-        return self.is_big_screen and h >= COCKPIT_MIN_HEIGHT and self.cockpit_console_open
+        return (not self.dual_open) and self.is_big_screen and h >= COCKPIT_MIN_HEIGHT and self.cockpit_console_open
 
     def get_theme_variable_defaults(self) -> dict[str, str]:
         return dict(PALETTES["corgi"].tokens)
@@ -561,10 +595,13 @@ class FolioApp(App[None]):
             yield Static(id="filter-badge")
         with Horizontal(id="workspace"):
             yield QuickDock(id="dock")
-            yield FolioTree(id="tree")
-            yield MillerParentPane(id="explorer-parent", classes="hidden")
-            yield MillerCurrentPane(id="explorer-center", classes="hidden")
-            yield ExplorerFilesFinderPane(id="explorer-right", classes="hidden")
+            with Vertical(id="center-stack"):
+                yield FolioTree(id="tree")
+                with Horizontal(id="explorer-row", classes="hidden"):
+                    yield MillerParentPane(id="explorer-parent", classes="hidden")
+                    yield MillerCurrentPane(id="explorer-center", classes="hidden")
+                    yield ExplorerFilesFinderPane(id="explorer-right", classes="hidden")
+                yield SecondaryFolderPane(id="pane-b", classes="hidden")
             yield DossierInspector(id="inspector")
         self.event_log = EventLog()
         yield self.event_log
@@ -774,10 +811,454 @@ class FolioApp(App[None]):
         target = cur.path if cur.kind == "folder" else str(Path(cur.path).parent)
         self.active_scanner.prioritize(target)
 
+    def _pane_a_dir(self) -> str:
+        if self.view_mode == "explorer":
+            return self.explorer_dir or ""
+        return self.root.path if self.root is not None else ""
+
+    def _is_pane_b_active(self) -> bool:
+        return self.dual_open and self.dual_active_pane == "B"
+
     def selected_entry(self) -> Entry | None:
+        if self._is_pane_b_active():
+            return self._pane_b_selected_entry()
         if self.view_mode == "explorer":
             return self._explorer_selected_entry()
         return self.query_one("#tree", FolioTree).current_entry()
+
+    # --- Option A Stacked Dual-Folder Split (Pane B) Controller ---
+
+    def _pane_b_entries(self) -> list[Entry]:
+        entries: list[Entry] = [
+            Entry(
+                uid=norm_key(f.path),
+                name=f.name,
+                kind="folder",
+                path=f.path,
+                modified=f.modified,
+                filetype="Folder",
+                is_link=f.is_link,
+            )
+            for f in self.pane_b_listing.folders
+        ]
+        entries.extend(
+            Entry(
+                uid=norm_key(fl.path),
+                name=fl.name,
+                kind="file",
+                path=fl.path,
+                size=fl.size,
+                modified=fl.modified,
+                filetype="LINK" if fl.is_link else fl.ext,
+                is_link=fl.is_link,
+            )
+            for fl in self.pane_b_listing.files
+        )
+        return entries
+
+    def _pane_b_selected_entry(self) -> Entry | None:
+        entries = self._pane_b_entries()
+        if not entries:
+            return None
+        idx = max(0, min(self.pane_b_cursor, len(entries) - 1))
+        return entries[idx]
+
+    def _pane_b_clear_visual(self) -> None:
+        self.pane_b_visual_anchor = None
+        self._pane_b_visual_span_paths.clear()
+        self._pane_b_visual_preexisting.clear()
+
+    def _pane_b_apply_visual_span(self) -> None:
+        if self.pane_b_visual_anchor is None:
+            return
+        entries = self._pane_b_entries()
+        if not entries:
+            return
+        root_ref = self.pane_b_dir or os.getcwd()
+        lo = max(0, min(self.pane_b_visual_anchor, self.pane_b_cursor))
+        hi = min(len(entries) - 1, max(self.pane_b_visual_anchor, self.pane_b_cursor))
+        new_entries = entries[lo : hi + 1]
+        new_paths = {e.path for e in new_entries}
+        drop_paths = [
+            p for p in self._pane_b_visual_span_paths
+            if p not in new_paths and norm_key(p) not in self._pane_b_visual_preexisting
+        ]
+        if drop_paths:
+            self.marked.unmark_many(drop_paths)
+        if new_entries:
+            self.marked.mark_many(new_entries, root_ref)
+        self._pane_b_visual_span_paths = new_paths
+
+    def _seed_pane_b_path(self) -> str:
+        pane_a = self._pane_a_dir()
+        pane_a_key = norm_key(pane_a) if pane_a else ""
+        if self.pane_b_dir and os.path.isdir(self.pane_b_dir):
+            return self.pane_b_dir
+        saved = self.bookmarks.get_pref("dual_pane_b_path", "")
+        if saved and os.path.isdir(saved) and norm_key(saved) != pane_a_key:
+            return str(Path(saved).resolve())
+        for bm in self.bookmarks.pins_in_group(self.active_group):
+            if os.path.isdir(bm.path) and norm_key(bm.path) != pane_a_key:
+                return bm.path
+        for bm in self.bookmarks.pins:
+            if os.path.isdir(bm.path) and norm_key(bm.path) != pane_a_key:
+                return bm.path
+        cur_a = self._explorer_selected_entry() if self.view_mode == "explorer" else self.query_one("#tree", FolioTree).current_entry()
+        if cur_a is not None and cur_a.kind == "folder" and os.path.isdir(cur_a.path) and norm_key(cur_a.path) != pane_a_key:
+            return cur_a.path
+        if pane_a:
+            pdir = parent_directory(pane_a)
+            if pdir and os.path.isdir(pdir) and norm_key(pdir) != pane_a_key:
+                return pdir
+            if os.path.isdir(pane_a):
+                return pane_a
+        return os.getcwd()
+
+    def pane_b_load_dir(self, path: str, *, select_child: str = "", refresh: bool = True) -> None:
+        if not path:
+            return
+        folder = Path(path).expanduser()
+        if not folder.exists() or not folder.is_dir():
+            self.log_event(f"Pane B folder unavailable: {path}", severity="error")
+            return
+        resolved = str(folder.resolve())
+        self._pane_b_clear_visual()
+        self.pane_b_mark_anchor = None
+        self.pane_b_dir = resolved
+        self._pane_b_folder_cache.clear()
+        self._save_pref("dual_pane_b_path", resolved)
+        try:
+            self.bookmarks.record_recent(resolved)
+        except Exception:
+            pass
+        self.pane_b_listing = list_directory_split(
+            resolved,
+            show_hidden=self.explorer_show_hidden,
+            sort_mode=self.pane_b_sort,
+            pinned_keys=self._explorer_pinned_keys(),
+        )
+        entries = self._pane_b_entries()
+        self.pane_b_cursor = 0
+        if select_child and entries:
+            want = norm_key(select_child)
+            for idx, entry in enumerate(entries):
+                if norm_key(entry.path) == want:
+                    self.pane_b_cursor = idx
+                    break
+        try:
+            if not select_child:
+                self.query_one("#pane-b", SecondaryFolderPane)._offset = 0
+        except Exception:
+            pass
+        if refresh:
+            self.refresh_surfaces()
+
+    def pane_b_refresh(self, *, preserve_path: str = "", refresh: bool = True) -> None:
+        if not self.pane_b_dir:
+            return
+        if not os.path.isdir(self.pane_b_dir):
+            pdir = parent_directory(self.pane_b_dir)
+            if pdir and os.path.isdir(pdir):
+                self.pane_b_load_dir(pdir, refresh=refresh)
+            return
+        keep = preserve_path
+        if not keep:
+            cur = self._pane_b_selected_entry()
+            if cur is not None:
+                keep = cur.path
+        self._pane_b_folder_cache.clear()
+        self.pane_b_listing = list_directory_split(
+            self.pane_b_dir,
+            show_hidden=self.explorer_show_hidden,
+            sort_mode=self.pane_b_sort,
+            pinned_keys=self._explorer_pinned_keys(),
+        )
+        entries = self._pane_b_entries()
+        if not entries:
+            self.pane_b_cursor = 0
+        elif keep:
+            want = norm_key(keep)
+            found = next((i for i, e in enumerate(entries) if norm_key(e.path) == want), None)
+            self.pane_b_cursor = found if found is not None else min(self.pane_b_cursor, len(entries) - 1)
+        else:
+            self.pane_b_cursor = min(self.pane_b_cursor, len(entries) - 1)
+        if refresh:
+            self.refresh_surfaces()
+
+    def pane_b_move(self, delta: int) -> None:
+        total = len(self.pane_b_listing.folders) + len(self.pane_b_listing.files)
+        if total <= 0:
+            return
+        new_idx = max(0, min(self.pane_b_cursor + delta, total - 1))
+        if new_idx == self.pane_b_cursor:
+            return
+        self.pane_b_cursor = new_idx
+        if self.pane_b_visual_anchor is not None:
+            self._pane_b_apply_visual_span()
+        self.refresh_surfaces()
+
+    def pane_b_set_cursor(self, idx: int) -> None:
+        total = len(self.pane_b_listing.folders) + len(self.pane_b_listing.files)
+        if total <= 0:
+            return
+        self.pane_b_cursor = max(0, min(idx, total - 1))
+        if self.pane_b_visual_anchor is not None:
+            self._pane_b_apply_visual_span()
+        self.refresh_surfaces()
+
+    def pane_b_drill_in(self, *, inspect_files: bool = True) -> None:
+        cur = self._pane_b_selected_entry()
+        if cur is None:
+            return
+        if cur.kind == "folder":
+            self.pane_b_load_dir(cur.path)
+            return
+        if inspect_files or self.size.width >= 100:
+            self.action_open_inspector()
+
+    def pane_b_glide_up(self) -> None:
+        if not self.pane_b_dir:
+            return
+        pdir = parent_directory(self.pane_b_dir)
+        if pdir is None:
+            self.log_event("Pane B is already at filesystem root")
+            return
+        prev = self.pane_b_dir
+        self.pane_b_load_dir(pdir, select_child=prev)
+
+    def pane_b_cycle_sort(self) -> None:
+        idx = EXPLORER_FILE_SORTS.index(self.pane_b_sort) if self.pane_b_sort in EXPLORER_FILE_SORTS else -1
+        self.pane_b_sort = EXPLORER_FILE_SORTS[(idx + 1) % len(EXPLORER_FILE_SORTS)]
+        self._save_pref("dual_pane_b_sort", self.pane_b_sort)
+        self.pane_b_refresh(refresh=True)
+        self.log_event(f"Pane B order: {EXPLORER_SORT_LONG_LABELS[self.pane_b_sort]}")
+
+    def pane_b_toggle_mark(self, *, advance: bool = True) -> None:
+        entries = self._pane_b_entries()
+        if not entries:
+            return
+        self._pane_b_clear_visual()
+        cur = max(0, min(self.pane_b_cursor, len(entries) - 1))
+        entry = entries[cur]
+        root_ref = self.pane_b_dir or os.getcwd()
+        now_marked = self.marked.toggle(entry, root_ref)
+        self.pane_b_mark_anchor = cur
+        if advance and cur < len(entries) - 1:
+            self.pane_b_cursor = cur + 1
+        verb = "Marked" if now_marked else "Unmarked"
+        self.log_event(f"{verb} {entry.name} · {self.marked.count} in queue")
+        self.refresh_surfaces()
+
+    def pane_b_range_step(self, delta: int) -> None:
+        entries = self._pane_b_entries()
+        if not entries:
+            return
+        self._pane_b_clear_visual()
+        cur = max(0, min(self.pane_b_cursor, len(entries) - 1))
+        nxt = max(0, min(cur + delta, len(entries) - 1))
+        root_ref = self.pane_b_dir or os.getcwd()
+        batch = [entries[cur]] if cur == nxt else [entries[cur], entries[nxt]]
+        self.marked.mark_many(batch, root_ref)
+        if self.pane_b_mark_anchor is None:
+            self.pane_b_mark_anchor = cur
+        self.pane_b_cursor = nxt
+        self.log_event(f"Range selected · {self.marked.count} in queue")
+        self.refresh_surfaces()
+
+    def pane_b_toggle_visual(self) -> None:
+        entries = self._pane_b_entries()
+        if not entries:
+            return
+        if self.pane_b_visual_anchor is not None:
+            self._pane_b_clear_visual()
+            self.log_event(f"Visual range locked · {self.marked.count} in queue")
+            self.refresh_surfaces()
+            return
+        cur = max(0, min(self.pane_b_cursor, len(entries) - 1))
+        self.pane_b_visual_anchor = cur
+        self.pane_b_mark_anchor = cur
+        self._pane_b_visual_preexisting = {norm_key(it.path) for it in self.marked.items()}
+        self._pane_b_visual_span_paths = set()
+        self._pane_b_apply_visual_span()
+        self.log_event("Visual range mode · ↑↓ sweep · v keep · Esc exit")
+        self.refresh_surfaces()
+
+    def pane_b_select_all(self) -> None:
+        entries = self._pane_b_entries()
+        if not entries:
+            return
+        self._pane_b_clear_visual()
+        root_ref = self.pane_b_dir or os.getcwd()
+        marked_now, count = self.marked.toggle_all(entries, root_ref)
+        verb = "Marked" if marked_now else "Unmarked"
+        self.log_event(f"{verb} all {count} item(s) in Pane B · {self.marked.count} in queue")
+        self.refresh_surfaces()
+
+    def pane_b_click_select(
+        self,
+        idx: int,
+        *,
+        ctrl: bool = False,
+        shift: bool = False,
+        double: bool = False,
+    ) -> None:
+        entries = self._pane_b_entries()
+        if not entries:
+            return
+        if idx < 0 or idx >= len(entries):
+            return
+        self._pane_b_clear_visual()
+        root_ref = self.pane_b_dir or os.getcwd()
+        if shift:
+            anchor = self.pane_b_mark_anchor if self.pane_b_mark_anchor is not None else self.pane_b_cursor
+            lo, hi = min(anchor, idx), max(anchor, idx)
+            batch = entries[lo : hi + 1]
+            self.marked.mark_many(batch, root_ref)
+            self.pane_b_cursor = idx
+            self.log_event(f"Range marked {len(batch)} item(s) · {self.marked.count} in queue")
+            self.refresh_surfaces()
+            return
+        self.pane_b_cursor = idx
+        self.pane_b_mark_anchor = idx
+        if ctrl:
+            now_marked = self.marked.toggle(entries[idx], root_ref)
+            verb = "Marked" if now_marked else "Unmarked"
+            self.log_event(f"{verb} {entries[idx].name} · {self.marked.count} in queue")
+            self.refresh_surfaces()
+            return
+        if double and entries[idx].kind == "folder":
+            self.pane_b_load_dir(entries[idx].path)
+            return
+        self.refresh_surfaces()
+
+    def _refresh_pane_b_dossier(self, insp: DossierInspector) -> None:
+        cur = self._pane_b_selected_entry()
+        if cur is None:
+            if not self.pane_b_dir:
+                insp.update_explorer_view(
+                    name="",
+                    path="",
+                    is_dir=True,
+                    size=None,
+                    modified=None,
+                    filetype="Folder",
+                    pane_badge="PANE B DOSSIER",
+                )
+                return
+            p = Path(self.pane_b_dir)
+            insp.update_explorer_view(
+                name=p.name or self.pane_b_dir,
+                path=self.pane_b_dir,
+                is_dir=True,
+                size=None,
+                modified=None,
+                filetype="Folder",
+                pinned_group=self._pinned_group_for_path(self.pane_b_dir),
+                listing=self.pane_b_listing,
+                pane_badge="PANE B DOSSIER",
+            )
+            return
+        grp = self._pinned_group_for_path(cur.path if cur.kind == "folder" else self.pane_b_dir)
+        if cur.kind == "folder":
+            ckey = norm_key(cur.path)
+            listing = self._pane_b_folder_cache.get(ckey)
+            if listing is None:
+                listing = list_directory_split(
+                    cur.path,
+                    show_hidden=self.explorer_show_hidden,
+                    sort_mode=self.pane_b_sort,
+                    pinned_keys=self._explorer_pinned_keys(),
+                )
+                if len(self._pane_b_folder_cache) >= 32:
+                    self._pane_b_folder_cache.clear()
+                self._pane_b_folder_cache[ckey] = listing
+            insp.update_explorer_view(
+                name=cur.name,
+                path=cur.path,
+                is_dir=True,
+                size=None,
+                modified=cur.modified,
+                filetype="Folder",
+                pinned_group=grp,
+                listing=listing,
+                pane_badge="PANE B DOSSIER",
+            )
+            return
+        insp.update_explorer_view(
+            name=cur.name,
+            path=cur.path,
+            is_dir=False,
+            size=cur.size,
+            modified=cur.modified,
+            filetype=cur.filetype,
+            pinned_group=grp,
+            preview=self._preview_for(cur),
+            pending=False,
+            pane_badge="PANE B DOSSIER",
+        )
+
+    def _focus_pane_a_widget(self) -> None:
+        if self.view_mode == "explorer":
+            target = "#explorer-right" if (self.explorer_finder_active or self._explorer_last_focus_pane == "right") else "#explorer-center"
+            self.query_one(target).focus()
+        else:
+            self.query_one("#tree", FolioTree).focus()
+
+    def open_folder_in_active_pane(self, path: str) -> None:
+        if not path or not os.path.isdir(path):
+            self.log_event(f"Folder unavailable: {path}", severity="error")
+            return
+        if self._is_pane_b_active():
+            self.pane_b_load_dir(path)
+            self.query_one("#pane-b", SecondaryFolderPane).focus()
+            self.log_event(f"Pane B: {path}")
+            return
+        self.load_folder(path)
+        self.query_one("#tree", FolioTree).focus()
+
+    def action_toggle_dual_split(self) -> None:
+        if isinstance(self.screen, ModalScreen) or isinstance(self.focused, Input):
+            return
+        if self.dual_open:
+            self._pane_b_clear_visual()
+            self.dual_open = False
+            self.dual_active_pane = "A"
+            self.refresh_surfaces()
+            self._focus_pane_a_widget()
+            self.log_event("Dual-folder split OFF · single-pane layout restored")
+            return
+        seed = self._seed_pane_b_path()
+        self.dual_open = True
+        self.dual_active_pane = "A"
+        self.pane_b_load_dir(seed, refresh=False)
+        self.refresh_surfaces()
+        self._focus_pane_a_widget()
+        self.log_event(f"Dual-folder split ON · Pane B: {self.pane_b_dir} · \\ or Alt+↑↓ switches panes")
+
+    def action_switch_dual_pane(self) -> None:
+        if isinstance(self.screen, ModalScreen) or isinstance(self.focused, Input):
+            return
+        if not self.dual_open:
+            self.log_event("Dual split is off · press S to open Pane B")
+            return
+        if self.dual_active_pane == "A":
+            self.action_focus_pane_b()
+        else:
+            self.action_focus_pane_a()
+
+    def action_focus_pane_b(self) -> None:
+        if isinstance(self.screen, ModalScreen) or isinstance(self.focused, Input) or not self.dual_open:
+            return
+        self.dual_active_pane = "B"
+        self.refresh_surfaces()
+        self.query_one("#pane-b", SecondaryFolderPane).focus()
+
+    def action_focus_pane_a(self) -> None:
+        if isinstance(self.screen, ModalScreen) or isinstance(self.focused, Input) or not self.dual_open:
+            return
+        self.dual_active_pane = "A"
+        self.refresh_surfaces()
+        self._focus_pane_a_widget()
 
     # --- Option 3 Miller Explorer & Root Finder Engine Wiring ---
 
@@ -1467,6 +1948,8 @@ class FolioApp(App[None]):
                 self.query_one("#tree", FolioTree).clear_visual_mode()
             except Exception:
                 pass
+            self._pane_b_clear_visual()
+            self.dual_active_pane = "A"
             if not self.explorer_dir:
                 seed = self.root.path if self.root is not None else os.getcwd()
                 self._seed_explorer_from_path(seed, prefer_parent=True)
@@ -1483,6 +1966,8 @@ class FolioApp(App[None]):
             self._cancel_explorer_find()
             self._cancel_explorer_preview()
             self._explorer_clear_visual()
+            self._pane_b_clear_visual()
+            self.dual_active_pane = "A"
             self.view_mode = "workbench"
             with inp.prevent(Input.Changed):
                 inp.value = self.content_query if self.search_input_mode == "content" else self.filter_query
@@ -1918,7 +2403,10 @@ class FolioApp(App[None]):
         cockpit_on = self.is_cockpit_open
 
         dock = self.query_one("#dock", QuickDock)
+        center_stack = self.query_one("#center-stack", Vertical)
+        explorer_row = self.query_one("#explorer-row", Horizontal)
         tree = self.query_one("#tree", FolioTree)
+        pane_b = self.query_one("#pane-b", SecondaryFolderPane)
         insp = self.query_one("#inspector", DossierInspector)
         exp_parent = self.query_one("#explorer-parent", MillerParentPane)
         exp_center = self.query_one("#explorer-center", MillerCurrentPane)
@@ -1926,7 +2414,12 @@ class FolioApp(App[None]):
 
         if self.view_mode == "explorer":
             dock.set_class(True, "hidden")
+            center_stack.set_class(False, "hidden")
             tree.set_class(True, "hidden")
+            tree.set_class(False, "dual-top")
+            explorer_row.set_class(False, "hidden")
+            explorer_row.set_class(self.dual_open, "dual-top")
+            pane_b.set_class(not self.dual_open, "hidden")
             insp.set_class(not big, "hidden")
             insp.set_class(big, "explorer-dossier")
             if self.explorer_finder_active:
@@ -1934,7 +2427,7 @@ class FolioApp(App[None]):
                 exp_center.set_class(True, "hidden")
                 exp_right.set_class(False, "hidden")
                 if big:
-                    exp_parent.styles.width = "16%"
+                    exp_parent.styles.width = "26%"
                     exp_right.styles.width = "1fr"
                     insp.styles.width = "39%"
                 else:
@@ -1945,8 +2438,8 @@ class FolioApp(App[None]):
                 exp_center.set_class(narrow_explorer and self.explorer_narrow_show_files, "hidden")
                 exp_right.set_class(narrow_explorer and not self.explorer_narrow_show_files, "hidden")
                 if big:
-                    exp_parent.styles.width = "14%" if w >= 180 else "13%"
-                    exp_center.styles.width = "20%"
+                    exp_parent.styles.width = "21%" if w >= 180 else "19%"
+                    exp_center.styles.width = "30%" if w >= 180 else "29%"
                     exp_right.styles.width = "1fr"
                     insp.styles.width = "34%" if w >= 180 else "32%"
                 else:
@@ -1954,6 +2447,8 @@ class FolioApp(App[None]):
                     exp_center.styles.width = "100%" if narrow_explorer else "34%"
                     exp_right.styles.width = "1fr"
         else:
+            explorer_row.set_class(True, "hidden")
+            explorer_row.set_class(False, "dual-top")
             exp_parent.set_class(True, "hidden")
             exp_center.set_class(True, "hidden")
             exp_right.set_class(True, "hidden")
@@ -1961,11 +2456,17 @@ class FolioApp(App[None]):
             dock.set_class(not show_dock, "hidden")
             dock.styles.width = 28 if big else 25
             if wide_split:
+                center_stack.set_class(False, "hidden")
                 tree.set_class(False, "hidden")
+                tree.set_class(self.dual_open, "dual-top")
+                pane_b.set_class(not self.dual_open, "hidden")
                 insp.set_class(False, "hidden")
                 insp.styles.width = "40%" if big else ("38%" if show_dock else "44%")
             else:
+                center_stack.set_class(self.narrow_show_inspector, "hidden")
                 tree.set_class(self.narrow_show_inspector, "hidden")
+                tree.set_class(self.dual_open and not self.narrow_show_inspector, "dual-top")
+                pane_b.set_class((not self.dual_open) or self.narrow_show_inspector, "hidden")
                 insp.set_class(not self.narrow_show_inspector, "hidden")
                 insp.styles.width = "100%"
 
@@ -1992,8 +2493,15 @@ class FolioApp(App[None]):
             elif w >= BIG_SCREEN_AUTO_WIDTH and self.layout_mode == "compact":
                 top.append(" ")
                 top.append(" COMPACT ", style=f"{pal['dim']} on {pal['panel']}")
-            sub = self._explorer_highlighted_folder()
-            crumb = sub.path if sub is not None else (self.explorer_dir or "No folder")
+            if self.dual_open:
+                top.append(" ")
+                top.append(" DUAL ", style=f"bold {pal['ground']} on {pal['ready']}")
+            if self._is_pane_b_active():
+                cur_b = self._pane_b_selected_entry()
+                crumb = cur_b.path if cur_b is not None else (self.pane_b_dir or "No folder")
+            else:
+                sub = self._explorer_highlighted_folder()
+                crumb = sub.path if sub is not None else (self.explorer_dir or "No folder")
             right = (
                 f"  Grp: {self.active_group.upper()} · {self.marked.count} marked"
                 if not narrow_explorer
@@ -2018,8 +2526,13 @@ class FolioApp(App[None]):
             exp_parent.refresh()
             exp_center.refresh()
             exp_right.refresh()
+            if self.dual_open:
+                pane_b.refresh()
             if big:
-                self._refresh_explorer_dossier()
+                if self._is_pane_b_active():
+                    self._refresh_pane_b_dossier(insp)
+                else:
+                    self._refresh_explorer_dossier()
             self.refresh_key_legend()
             return
 
@@ -2032,8 +2545,14 @@ class FolioApp(App[None]):
         elif w >= BIG_SCREEN_AUTO_WIDTH and self.layout_mode == "compact":
             top.append(" ")
             top.append(" COMPACT ", style=f"{pal['dim']} on {pal['panel']}")
+        if self.dual_open:
+            top.append(" ")
+            top.append(" DUAL ", style=f"bold {pal['ground']} on {pal['ready']}")
         cur = self.selected_entry()
-        crumb = cur.path if cur is not None else (self.root.path if self.root is not None else "No folder open")
+        if self._is_pane_b_active():
+            crumb = cur.path if cur is not None else (self.pane_b_dir or "No folder open")
+        else:
+            crumb = cur.path if cur is not None else (self.root.path if self.root is not None else "No folder open")
         size_str = fmt_bytes(self.root.size, self.root.state) if self.root is not None else "—"
         scan_chip = f" · scan {self.scan_dirs}/{self.scan_found}" if self.scan_running else ""
         right = f"  {size_str} · {self.marked.count} marked{scan_chip}"
@@ -2060,7 +2579,12 @@ class FolioApp(App[None]):
 
         dock.refresh()
         tree.refresh()
-        insp.update_view(cur, self._preview_for(cur))
+        if self.dual_open:
+            pane_b.refresh()
+        if self._is_pane_b_active():
+            self._refresh_pane_b_dossier(insp)
+        else:
+            insp.update_view(cur, self._preview_for(cur))
         self.refresh_key_legend()
 
     def refresh_key_legend(self) -> None:
@@ -2077,6 +2601,21 @@ class FolioApp(App[None]):
         except Exception:
             return
         fid = getattr(focused, "id", "") if focused is not None else ""
+        if self.dual_open:
+            if fid == "pane-b":
+                if self.dual_active_pane != "B":
+                    self.dual_active_pane = "B"
+                    self.refresh_surfaces()
+                    return
+                try:
+                    self.query_one("#pane-b", SecondaryFolderPane).refresh()
+                except Exception:
+                    pass
+            elif fid in {"tree", "explorer-parent", "explorer-center", "explorer-right"}:
+                if self.dual_active_pane != "A":
+                    self.dual_active_pane = "A"
+                    self.refresh_surfaces()
+                    return
         if self.view_mode == "explorer":
             if fid == "explorer-right":
                 self._explorer_last_focus_pane = "right"
@@ -2236,17 +2775,28 @@ class FolioApp(App[None]):
     def action_escape_back(self) -> None:
         if isinstance(self.screen, ModalScreen):
             return
+        if self.dual_open and self.pane_b_visual_anchor is not None:
+            self._pane_b_clear_visual()
+            self.log_event(f"Exited visual mode · {self.marked.count} in queue")
+            self.refresh_surfaces()
+            return
         if self.view_mode == "explorer":
             if self.explorer_visual_anchor is not None:
                 self._explorer_clear_visual()
                 self.log_event(f"Exited visual mode · {self.marked.count} in queue")
                 self.refresh_surfaces()
             elif self.query_one("#filter-input", Input).has_focus:
-                target = "#explorer-right" if self.explorer_finder_active else "#explorer-center"
-                self.query_one(target).focus()
+                if self._is_pane_b_active():
+                    self.query_one("#pane-b", SecondaryFolderPane).focus()
+                else:
+                    target = "#explorer-right" if self.explorer_finder_active else "#explorer-center"
+                    self.query_one(target).focus()
             elif self.query_one("#inspector", DossierInspector).has_focus:
-                target = "#explorer-right" if (self.explorer_finder_active or self._explorer_last_focus_pane == "right") else "#explorer-center"
-                self.query_one(target).focus()
+                if self._is_pane_b_active():
+                    self.query_one("#pane-b", SecondaryFolderPane).focus()
+                else:
+                    target = "#explorer-right" if (self.explorer_finder_active or self._explorer_last_focus_pane == "right") else "#explorer-center"
+                    self.query_one(target).focus()
             elif self.log_open:
                 self.action_toggle_log()
             elif self.explorer_finder_active:
@@ -2254,6 +2804,8 @@ class FolioApp(App[None]):
                 self.query_one("#explorer-center", MillerCurrentPane).focus()
             elif self.explorer_narrow_show_files:
                 self.explorer_focus_center()
+            elif self._is_pane_b_active():
+                self.query_one("#pane-b", SecondaryFolderPane).focus()
             else:
                 self.query_one("#explorer-center", MillerCurrentPane).focus()
             return
@@ -2263,13 +2815,21 @@ class FolioApp(App[None]):
             self.log_event(f"Exited visual mode · {self.marked.count} in queue")
             self.refresh_surfaces()
         elif self.query_one("#filter-input", Input).has_focus:
-            self.query_one("#tree", FolioTree).focus()
+            if self._is_pane_b_active():
+                self.query_one("#pane-b", SecondaryFolderPane).focus()
+            else:
+                self.query_one("#tree", FolioTree).focus()
         elif self.log_open:
             self.action_toggle_log()
         elif self.narrow_show_inspector:
             self.narrow_show_inspector = False
             self.refresh_surfaces()
-            self.query_one("#tree", FolioTree).focus()
+            if self._is_pane_b_active():
+                self.query_one("#pane-b", SecondaryFolderPane).focus()
+            else:
+                self.query_one("#tree", FolioTree).focus()
+        elif self.query_one("#inspector", DossierInspector).has_focus and self._is_pane_b_active():
+            self.query_one("#pane-b", SecondaryFolderPane).focus()
         elif self.filter_query or self.content_search_active or self.search_input_mode == "content":
             self._clear_content_search(reset_sort=True)
             self.filter_query = ""
@@ -2280,6 +2840,8 @@ class FolioApp(App[None]):
             inp.placeholder = "/ filter files & folders · Esc clears"
             self.query_one("#tree", FolioTree).rebuild(preserve=True)
             self.refresh_surfaces()
+        elif self._is_pane_b_active():
+            self.query_one("#pane-b", SecondaryFolderPane).focus()
         else:
             self.query_one("#tree", FolioTree).focus()
 
@@ -2287,7 +2849,11 @@ class FolioApp(App[None]):
         def _on_pick(path: str | None) -> None:
             if not path:
                 return
-            if self.view_mode == "explorer":
+            if self._is_pane_b_active():
+                self.pane_b_load_dir(path)
+                self.query_one("#pane-b", SecondaryFolderPane).focus()
+                self.log_event(f"Pane B: {path}")
+            elif self.view_mode == "explorer":
                 self.explorer_jump_to_dir(path)
             else:
                 self.load_folder(path)
@@ -2296,6 +2862,9 @@ class FolioApp(App[None]):
 
     def action_parent_folder(self) -> None:
         if isinstance(self.focused, Input):
+            return
+        if self._is_pane_b_active():
+            self.pane_b_glide_up()
             return
         if self.view_mode == "explorer":
             self.explorer_glide_up()
@@ -2329,7 +2898,7 @@ class FolioApp(App[None]):
             elif choice.startswith("__rename_group__:"):
                 self.action_rename_group(choice.split(":", 1)[1])
             else:
-                self.load_folder(choice)
+                self.open_folder_in_active_pane(choice)
 
         self.push_screen(FuzzyWorkspaceHubModal(), _on_pick)
 
@@ -2425,6 +2994,16 @@ class FolioApp(App[None]):
         self._switch_group(1)
 
     def _folder_target_for_group_or_pin(self) -> str:
+        dock = self.query_one("#dock", QuickDock)
+        if dock.has_focus:
+            dock_path = dock.highlighted_path()
+            if dock_path:
+                return dock_path
+        if self._is_pane_b_active():
+            cur_b = self._pane_b_selected_entry()
+            if cur_b is not None and cur_b.kind == "folder":
+                return cur_b.path
+            return self.pane_b_dir
         if self.view_mode == "explorer":
             if self.explorer_finder_active:
                 hit = self._explorer_highlighted_hit()
@@ -2434,11 +3013,6 @@ class FolioApp(App[None]):
             if sub is not None:
                 return sub.path
             return self.explorer_dir
-        dock = self.query_one("#dock", QuickDock)
-        if dock.has_focus:
-            dock_path = dock.highlighted_path()
-            if dock_path:
-                return dock_path
         cur = self.selected_entry()
         if cur is not None and cur.kind == "folder":
             return cur.path
@@ -2485,6 +3059,11 @@ class FolioApp(App[None]):
             return
         if not os.path.isdir(bm.path):
             self.log_event(f"Pinned folder offline: {bm.path} · Ctrl+O to archive or remove", severity="error")
+            return
+        if self._is_pane_b_active():
+            self.pane_b_load_dir(bm.path)
+            self.query_one("#pane-b", SecondaryFolderPane).focus()
+            self.log_event(f"Pane B <- [{slot}] {bm.label}")
             return
         if self.view_mode == "explorer":
             self._cancel_explorer_find()
@@ -2556,7 +3135,8 @@ class FolioApp(App[None]):
 
     def action_open_shell(self) -> None:
         cur = self.selected_entry()
-        target = cur.path if cur is not None else (self.root.path if self.root else "")
+        fallback = self.pane_b_dir if self._is_pane_b_active() else (self.root.path if self.root else "")
+        target = cur.path if cur is not None else fallback
         if not target:
             return
         try:
@@ -2576,6 +3156,10 @@ class FolioApp(App[None]):
             t_path = cur.path
             t_kind = cur.kind
             t_dir = cur.path if cur.kind == "folder" else str(Path(cur.path).parent)
+        elif self._is_pane_b_active() and self.pane_b_dir:
+            t_path = self.pane_b_dir
+            t_kind = "folder"
+            t_dir = self.pane_b_dir
         elif self.root is not None:
             t_path = self.root.path
             t_kind = "folder"
@@ -2680,9 +3264,18 @@ class FolioApp(App[None]):
             self.action_rescan()
 
     def _is_active_workbench_root(self, entry: Entry) -> bool:
+        if self._is_pane_b_active():
+            return False
         return self.view_mode == "workbench" and self.root is not None and entry.uid == self.root.uid
 
     def _default_destination(self) -> str:
+        if self.dual_open:
+            if self.dual_active_pane == "A" and self.pane_b_dir and os.path.isdir(self.pane_b_dir):
+                return self.pane_b_dir
+            if self.dual_active_pane == "B":
+                pane_a = self._pane_a_dir()
+                if pane_a and os.path.isdir(pane_a):
+                    return pane_a
         cur_root = norm_key(self.root.path) if self.root is not None else ""
         for rd in self.bookmarks.recent_destinations(group=self.active_group, limit=3):
             if os.path.isdir(rd.path) and norm_key(rd.path) != cur_root:
@@ -2744,7 +3337,11 @@ class FolioApp(App[None]):
 
         # Empty marked queue + selected .zip file -> safe extract modal
         if not sources and cur is not None and cur.kind == "file" and Path(cur.path).suffix.lower() == ".zip":
-            default_extract = str(Path(cur.path).parent / Path(cur.path).stem)
+            if self.dual_open:
+                opp = self._default_destination()
+                default_extract = str(Path(opp) / Path(cur.path).stem) if opp else str(Path(cur.path).parent / Path(cur.path).stem)
+            else:
+                default_extract = str(Path(cur.path).parent / Path(cur.path).stem)
 
             def _on_extract(outcome: ExtractOutcome | None) -> None:
                 if outcome is None:
@@ -2776,14 +3373,19 @@ class FolioApp(App[None]):
 
         if len(sources) == 1:
             base_stem = Path(sources[0]).stem or Path(sources[0]).name or "archive"
+        elif self._is_pane_b_active() and self.pane_b_dir:
+            base_stem = (Path(self.pane_b_dir).name or "folio_pack") + "_pack"
         else:
             base_stem = (self.root.name if self.root is not None else "folio_pack") + "_pack"
         default_name = f"{base_stem}.zip"
-        default_dest = (
-            str(Path(cur.path).parent)
-            if (cur is not None and cur.kind == "file")
-            else (self.root.path if self.root is not None else self._default_destination())
-        )
+        if self.dual_open:
+            default_dest = self._default_destination()
+        else:
+            default_dest = (
+                str(Path(cur.path).parent)
+                if (cur is not None and cur.kind == "file")
+                else (self.root.path if self.root is not None else self._default_destination())
+            )
 
         def _on_zip(outcome: ZipOutcome | None) -> None:
             if outcome is None:
@@ -2862,6 +3464,8 @@ class FolioApp(App[None]):
                 if self.marked.contains(cur.path):
                     self.marked.discard(cur.path)
                 self.log_event(f"Renamed {cur.name} -> {new_path.name}")
+                if self._is_pane_b_active():
+                    self.pane_b_refresh(preserve_path=str(new_path), refresh=False)
                 self.action_rescan()
 
         self.push_screen(
@@ -2870,6 +3474,8 @@ class FolioApp(App[None]):
         )
 
     def _target_parent_for_create(self, *, kind: str) -> str | None:
+        if self._is_pane_b_active():
+            return self.pane_b_dir or None
         if self.view_mode == "explorer":
             if self.explorer_finder_active:
                 hit = self._explorer_highlighted_hit()
@@ -2907,11 +3513,18 @@ class FolioApp(App[None]):
                 self.log_event(str(exc), severity="error")
             else:
                 self.log_event(f"Created file {created.name}")
-                if self.view_mode == "explorer":
+                if self._is_pane_b_active():
+                    self.pane_b_refresh(preserve_path=str(created), refresh=True)
+                    pane_a = self._pane_a_dir()
+                    if pane_a and norm_key(parent).startswith(norm_key(pane_a)):
+                        self.action_rescan()
+                elif self.view_mode == "explorer":
                     self._explorer_folder_cache.clear()
                     self._explorer_dossier_sig = None
                     if not self.explorer_finder_active:
                         self._explorer_sync_right_listing(preserve_file=str(created))
+                        if self.dual_open and self.pane_b_dir:
+                            self.pane_b_refresh(refresh=False)
                         self.refresh_surfaces()
                     else:
                         self.action_rescan()
@@ -2946,10 +3559,17 @@ class FolioApp(App[None]):
                 self.log_event(str(exc), severity="error")
             else:
                 self.log_event(f"Created folder {created.name}")
-                if self.view_mode == "explorer":
+                if self._is_pane_b_active():
+                    self.pane_b_refresh(preserve_path=str(created), refresh=True)
+                    pane_a = self._pane_a_dir()
+                    if pane_a and norm_key(parent).startswith(norm_key(pane_a)):
+                        self.action_rescan()
+                elif self.view_mode == "explorer":
                     self._explorer_folder_cache.clear()
                     self._explorer_dossier_sig = None
                     if not self.explorer_finder_active and self.explorer_dir and norm_key(parent) == norm_key(self.explorer_dir):
+                        if self.dual_open and self.pane_b_dir:
+                            self.pane_b_refresh(refresh=False)
                         self._explorer_load_dir(self.explorer_dir, select_child=str(created))
                     else:
                         self.action_rescan()
@@ -2971,6 +3591,7 @@ class FolioApp(App[None]):
 
     def action_clear_marks(self) -> None:
         self._explorer_clear_visual()
+        self._pane_b_clear_visual()
         try:
             self.query_one("#tree", FolioTree).clear_visual_mode()
         except Exception:
@@ -2980,8 +3601,12 @@ class FolioApp(App[None]):
         self.refresh_surfaces()
 
     def action_rescan(self) -> None:
+        if self.dual_open and self.pane_b_dir:
+            self.pane_b_refresh(refresh=False)
         if self.view_mode == "explorer":
             if not self.explorer_dir:
+                if self.dual_open:
+                    self.refresh_surfaces()
                 return
             self._explorer_folder_cache.clear()
             self._preview_cache.clear()
@@ -2994,10 +3619,15 @@ class FolioApp(App[None]):
                 self.log_event(f"Refreshed {self.explorer_dir}")
             return
         if self.root is None:
+            if self.dual_open:
+                self.refresh_surfaces()
+                return
             self.log_event("Open a folder before rescanning", severity="warning")
             return
         if self.scan_running:
             self.prioritize_selection()
+            if self.dual_open:
+                self.refresh_surfaces()
             self.log_event("Scan running · prioritized current branch")
             return
         self.scan_generation += 1
@@ -3015,6 +3645,9 @@ class FolioApp(App[None]):
         self._start_scanner(self.root.path)
 
     def action_cycle_sort(self) -> None:
+        if self._is_pane_b_active():
+            self.pane_b_cycle_sort()
+            return
         if self.view_mode == "explorer":
             if self.explorer_finder_active:
                 self.explorer_cycle_find_sort()
@@ -3085,7 +3718,7 @@ class FolioApp(App[None]):
             self.log_event(f"Layout mode: {self.layout_mode.upper()} (active: {active_tag})")
 
     def action_toggle_log(self) -> None:
-        if self.is_big_screen and (self.size.height or 0) >= COCKPIT_MIN_HEIGHT:
+        if (not self.dual_open) and self.is_big_screen and (self.size.height or 0) >= COCKPIT_MIN_HEIGHT:
             self.cockpit_console_open = not self.cockpit_console_open
             self.refresh_surfaces()
             state_msg = "Cockpit console expanded" if self.cockpit_console_open else "Cockpit console collapsed (l to restore)"
@@ -3095,6 +3728,8 @@ class FolioApp(App[None]):
         self.refresh_surfaces()
         if self.log_open:
             self.event_log.history.focus()
+        elif self._is_pane_b_active():
+            self.query_one("#pane-b", SecondaryFolderPane).focus()
         elif self.view_mode == "explorer":
             target = "#explorer-right" if self.explorer_finder_active else "#explorer-center"
             self.query_one(target).focus()
@@ -3109,6 +3744,8 @@ class FolioApp(App[None]):
         cur = self.selected_entry()
         if cur is not None:
             return cur.path if cur.kind == "folder" else str(Path(cur.path).parent)
+        if self._is_pane_b_active() and self.pane_b_dir:
+            return self.pane_b_dir
         if self.view_mode == "explorer" and self.explorer_dir:
             return self.explorer_dir
         return self.root.path if self.root is not None else None
