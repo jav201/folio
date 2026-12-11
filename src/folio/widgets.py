@@ -439,7 +439,46 @@ class KeyLegendBar(Static):
                     out.append(f" {lbl}", style=lbl_style)
                 return out
 
-        if getattr(app, "view_mode", "workbench") == "explorer":
+        if fid != "filter-input" and fid != "dock" and fid == "pane-b":
+            if w >= 112:
+                pairs = [
+                    ("\\", f"Pane {dual_other}"),
+                    ("S", "Unsplit"),
+                    ("c", f"Copy->{dual_other}"),
+                    ("m", f"Move->{dual_other}"),
+                    ("Del", "Trash"),
+                    ("n/N", "New"),
+                    ("Spc", "Mark"),
+                    ("o", "Sort"),
+                    ("?", "Keys"),
+                    ("q", "Quit"),
+                ]
+                if w >= 145:
+                    pairs.insert(-2, ("1-9", "Pins"))
+                    pairs.insert(-2, ("s", "Tools"))
+                    pairs.insert(-2, (":", "PS"))
+            elif w >= 92:
+                pairs = [
+                    ("\\", f"Pane {dual_other}"),
+                    ("S", "Split"),
+                    ("c", f"Cp->{dual_other}"),
+                    ("m", f"Mv->{dual_other}"),
+                    ("Del", "Trash"),
+                    ("Spc", "Mark"),
+                    ("?", "Keys"),
+                    ("q", "Quit"),
+                ]
+            else:
+                pairs = [
+                    ("\\", dual_other),
+                    ("S", "Split"),
+                    ("c", "Copy"),
+                    ("m", "Move"),
+                    ("Del", "Del"),
+                    ("?", "Keys"),
+                    ("q", "Quit"),
+                ]
+        elif getattr(app, "view_mode", "workbench") == "explorer":
             if fid == "filter-input":
                 pairs = [
                     ("↵", "Find"),
@@ -448,51 +487,103 @@ class KeyLegendBar(Static):
                     ("Alt+H", "Hidden"),
                 ]
             elif getattr(app, "explorer_finder_active", False) and w >= 104:
-                pairs = [
-                    ("f", "Work"),
-                    ("/", "Find"),
-                    ("p", "Pin"),
-                    ("^G", "Grp"),
-                    ("g", "Reveal"),
-                    ("o", "Sort"),
-                    ("↵", "Open"),
-                    ("Alt+F", "Scope"),
-                    ("Esc", "Clear"),
-                    ("?", "Keys"),
-                    ("q", "Quit"),
-                ]
-                if w >= 145:
-                    pairs.insert(-2, ("Spc", "Mark"))
-                    pairs.insert(-2, ("w", "Mode"))
-                    pairs.insert(-2, ("l", "Console"))
+                if dual_open:
+                    pairs = [
+                        ("f", "Work"),
+                        ("\\", f"Pane {dual_other}"),
+                        ("S", "Split"),
+                        ("/", "Find"),
+                        ("p", "Pin"),
+                        ("g", "Reveal"),
+                        ("o", "Sort"),
+                        ("↵", "Open"),
+                        ("Esc", "Clear"),
+                        ("?", "Keys"),
+                        ("q", "Quit"),
+                    ]
+                    if w >= 145:
+                        pairs.insert(-2, ("Spc", "Mark"))
+                        pairs.insert(-2, ("Del", "Trash"))
+                        pairs.insert(-2, ("Alt+F", "Scope"))
+                else:
+                    pairs = [
+                        ("f", "Work"),
+                        ("/", "Find"),
+                        ("p", "Pin"),
+                        ("^G", "Grp"),
+                        ("g", "Reveal"),
+                        ("o", "Sort"),
+                        ("↵", "Open"),
+                        ("Alt+F", "Scope"),
+                        ("Esc", "Clear"),
+                        ("?", "Keys"),
+                        ("q", "Quit"),
+                    ]
+                    if w >= 145:
+                        pairs.insert(-2, ("Spc", "Mark"))
+                        if w >= 148:
+                            pairs.insert(-2, ("S", "Split"))
+                        pairs.insert(-2, ("w", "Mode"))
+                        pairs.insert(-2, ("l", "Console"))
             elif w >= 104:
-                pairs = [
-                    ("f", "Work"),
-                    ("/", "Find"),
-                    ("p", "Pin"),
-                    ("^G", "Grp"),
-                    ("[/]", "Grp"),
-                    ("o", "Sort"),
-                    ("↵", "Open"),
-                    ("Tab", "Pane"),
-                    ("d", "Drives"),
-                    ("?", "Keys"),
-                    ("q", "Quit"),
-                ]
-                if w >= 145:
-                    pairs.insert(-2, ("Spc", "Mark"))
-                    pairs.insert(-2, ("w", "Mode"))
-                    pairs.insert(-2, ("l", "Console"))
+                if dual_open:
+                    pairs = [
+                        ("f", "Work"),
+                        ("\\", f"Pane {dual_other}"),
+                        ("S", "Split"),
+                        ("/", "Find"),
+                        ("p", "Pin"),
+                        ("o", "Sort"),
+                        ("↵", "Open"),
+                        ("Tab", "Pane"),
+                        ("?", "Keys"),
+                        ("q", "Quit"),
+                    ]
+                    if w >= 145:
+                        pairs.insert(-2, ("Spc", "Mark"))
+                        pairs.insert(-2, ("Del", "Trash"))
+                        pairs.insert(-2, ("d", "Drives"))
+                else:
+                    pairs = [
+                        ("f", "Work"),
+                        ("/", "Find"),
+                        ("p", "Pin"),
+                        ("^G", "Grp"),
+                        ("[/]", "Grp"),
+                        ("o", "Sort"),
+                        ("↵", "Open"),
+                        ("Tab", "Pane"),
+                        ("d", "Drives"),
+                        ("?", "Keys"),
+                        ("q", "Quit"),
+                    ]
+                    if w >= 145:
+                        pairs.insert(-2, ("Spc", "Mark"))
+                        if w >= 148:
+                            pairs.insert(-2, ("S", "Split"))
+                        pairs.insert(-2, ("w", "Mode"))
+                        pairs.insert(-2, ("l", "Console"))
             else:
-                pairs = [
-                    ("f", "Work"),
-                    ("/", "Find"),
-                    ("p", "Pin"),
-                    ("^G", "Grp"),
-                    ("↵", "Open"),
-                    ("Tab", "Pane"),
-                    ("q", "Quit"),
-                ]
+                if dual_open:
+                    pairs = [
+                        ("f", "Work"),
+                        ("\\", dual_other),
+                        ("S", "Split"),
+                        ("p", "Pin"),
+                        ("↵", "Open"),
+                        ("Tab", "Pane"),
+                        ("q", "Quit"),
+                    ]
+                else:
+                    pairs = [
+                        ("f", "Work"),
+                        ("/", "Find"),
+                        ("p", "Pin"),
+                        ("^G", "Grp"),
+                        ("↵", "Open"),
+                        ("Tab", "Pane"),
+                        ("q", "Quit"),
+                    ]
         elif fid == "dock":
             if w >= 96:
                 pairs = [
@@ -527,14 +618,15 @@ class KeyLegendBar(Static):
                     ("S", "Unsplit"),
                     ("c", f"Copy->{dual_other}"),
                     ("m", f"Move->{dual_other}"),
+                    ("Del", "Trash"),
                     ("n/N", "New"),
                     ("Spc", "Mark"),
                     ("o", "Sort"),
-                    ("1-9", "Pins"),
                     ("?", "Keys"),
                     ("q", "Quit"),
                 ]
                 if w >= 145:
+                    pairs.insert(-2, ("1-9", "Pins"))
                     pairs.insert(-2, ("s", "Tools"))
                     pairs.insert(-2, (":", "PS"))
             elif w >= 92:
@@ -543,6 +635,7 @@ class KeyLegendBar(Static):
                     ("S", "Split"),
                     ("c", f"Cp->{dual_other}"),
                     ("m", f"Mv->{dual_other}"),
+                    ("Del", "Trash"),
                     ("Spc", "Mark"),
                     ("?", "Keys"),
                     ("q", "Quit"),
@@ -553,6 +646,7 @@ class KeyLegendBar(Static):
                     ("S", "Split"),
                     ("c", "Copy"),
                     ("m", "Move"),
+                    ("Del", "Del"),
                     ("?", "Keys"),
                     ("q", "Quit"),
                 ]
@@ -574,6 +668,8 @@ class KeyLegendBar(Static):
                 pairs.insert(-3, ("Spc", "Mark"))
                 if w >= 148:
                     pairs.insert(-3, ("S", "Split"))
+                if w >= 162:
+                    pairs.insert(-3, ("Del", "Trash"))
                 pairs.insert(-3, ("w", "Mode"))
                 pairs.insert(-3, ("l", "Console"))
         elif w >= 92:
@@ -1366,22 +1462,22 @@ class DossierInspector(VerticalScroll):
         out.append("\n")
         if pane_badge:
             if w >= 68:
-                chips = [("e", "Open"), ("y", "Path"), ("c", "Copy"), ("m", "Move"), ("z", "Zip"), ("!", "Sh")]
+                chips = [("e", "Open"), ("y", "Path"), ("c", "Copy"), ("m", "Move"), ("z", "Zip"), ("D", "Del"), ("!", "Sh")]
                 for k, lbl in chips:
                     out.append(f"[{k}]", style=f"bold {pal['ground']} on {pal['accent']}")
                     out.append(f" {lbl} ", style=str(pal["ink"]))
                 out.append("\n")
             else:
                 for chip_row in (
-                    [("e", "Open  "), ("y", "Path  "), ("c", "Copy  ")],
-                    [("m", "Move  "), ("z", "Zip   "), ("!", "Shell ")],
+                    [("e", "Open  "), ("c", "Copy  "), ("m", "Move  ")],
+                    [("z", "Zip   "), ("D", "Del   "), ("y", "Path  ")],
                 ):
                     for k, lbl in chip_row:
                         out.append(f"[{k}]", style=f"bold {pal['ground']} on {pal['accent']}")
                         out.append(f" {lbl} ", style=str(pal["ink"]))
                     out.append("\n")
         elif w >= 68:
-            chips = [("↵", "Work"), ("p", "Pin"), ("^G", "Grp"), ("y", "Path"), ("e", "Open"), ("!", "Sh")]
+            chips = [("↵", "Work"), ("p", "Pin"), ("^G", "Grp"), ("y", "Path"), ("D", "Del"), ("e", "Open"), ("!", "Sh")]
             for k, lbl in chips:
                 out.append(f"[{k}]", style=f"bold {pal['ground']} on {pal['accent']}")
                 out.append(f" {lbl} ", style=str(pal["ink"]))
@@ -1458,12 +1554,17 @@ class DossierInspector(VerticalScroll):
         out.append(clip(meta_line, w).rstrip() + "\n", style=str(pal["source"]))
         out.append(clip(entry.path, w).rstrip() + "\n", style=str(pal["dim"]))
 
-        # Balanced 2x3 Quick-Action Chip Deck (1-row only when w >= 68 so chips never wrap)
+        # Balanced Quick-Action Chip Deck (1-row only when w >= 68 so chips never wrap)
         out.append("\n")
         row1 = [("e", "Open    "), ("x", "Explorer"), ("y", "CopyPath")]
-        row2 = [("c", "Copy    "), ("m", "Move    "), ("!", "Shell   ")]
-        if w >= 68:
-            for k, lbl in (("e", "Open"), ("x", "FM"), ("y", "Path"), ("c", "Copy"), ("m", "Move"), ("z", "Zip"), ("!", "Sh")):
+        row2 = [("c", "Copy    "), ("m", "Move    "), ("D", "Delete  ")]
+        if w >= 74:
+            for k, lbl in (("e", "Open"), ("x", "FM"), ("y", "Path"), ("c", "Copy"), ("m", "Move"), ("z", "Zip"), ("D", "Del"), ("!", "Sh")):
+                out.append(f"[{k}]", style=f"bold {pal['ground']} on {pal['accent']}")
+                out.append(f" {lbl} ", style=str(pal["ink"]))
+            out.append("\n")
+        elif w >= 68:
+            for k, lbl in (("e", "Open"), ("y", "Path"), ("c", "Copy"), ("m", "Move"), ("z", "Zip"), ("D", "Del"), ("!", "Sh")):
                 out.append(f"[{k}]", style=f"bold {pal['ground']} on {pal['accent']}")
                 out.append(f" {lbl} ", style=str(pal["ink"]))
             out.append("\n")

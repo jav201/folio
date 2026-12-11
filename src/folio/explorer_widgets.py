@@ -324,7 +324,15 @@ class MillerCurrentPane(Static):
             if x_pos < w:
                 out.append(" ")
                 x_pos += 1
-        if w - x_pos >= 8:
+        dual_open = bool(getattr(app, "dual_open", False))
+        if dual_open:
+            is_a = str(getattr(app, "dual_active_pane", "A")) == "A"
+            role_chip = " PANE A " if w >= 30 else " A "
+            role_style = f"bold {pal['ground']} on {pal['accent']}" if is_a else f"bold {pal['ground']} on {pal['ready']}"
+            if w - x_pos >= len(role_chip) + 1:
+                out.append(" " * (w - x_pos - len(role_chip)))
+                out.append(role_chip, style=role_style)
+        elif w - x_pos >= 8:
             out.append("d cycle", style=str(pal["dim"]))
         out.append("\n")
 
@@ -566,24 +574,37 @@ class ExplorerFilesFinderPane(Static):
                 parts.append("Alt+D deep")
             status_tail = f" · {' · '.join(parts)}" if parts else ""
         hdr_color = pal["warn"] if (app.explorer_find_running or app.explorer_find_stop_reason) else pal["source"]
+        dual_open = bool(getattr(app, "dual_open", False))
+        role_used = 0
+        if dual_open:
+            is_a = str(getattr(app, "dual_active_pane", "A")) == "A"
+            role_txt = (
+                (" PANE A · ACTIVE " if is_a else " PANE A · → TARGET ")
+                if w >= 58
+                else (" A·ACT " if is_a else " A→TGT ")
+            )
+            role_style = f"bold {pal['ground']} on {pal['accent']}" if is_a else f"bold {pal['ground']} on {pal['ready']}"
+            out.append(role_txt, style=role_style)
+            out.append(" ")
+            role_used = len(role_txt) + 1
         if w >= 54:
             prefix_txt = f"FIND RESULTS{mode_tag} "
             out.append(prefix_txt, style=f"bold {pal['accent']}")
             meta = clip(
                 f"under {root_lbl} · {len(hits)} hits · {app.explorer_find_dirs} dirs{status_tail}",
-                max(10, w - len(prefix_txt) - len(sort_pill) - 2),
+                max(10, w - role_used - len(prefix_txt) - len(sort_pill) - 2),
             ).rstrip()
             out.append(meta, style=str(hdr_color))
-            used_l0 = len(prefix_txt) + len(meta)
+            used_l0 = role_used + len(prefix_txt) + len(meta)
         else:
             prefix_txt = "FIND "
             out.append(prefix_txt, style=f"bold {pal['accent']}")
             meta = clip(
                 f"{len(hits)} hits ({app.explorer_find_dirs} dirs){status_tail}",
-                max(10, w - len(prefix_txt) - len(sort_pill) - 2),
+                max(10, w - role_used - len(prefix_txt) - len(sort_pill) - 2),
             ).rstrip()
             out.append(meta, style=str(hdr_color))
-            used_l0 = len(prefix_txt) + len(meta)
+            used_l0 = role_used + len(prefix_txt) + len(meta)
         if w - used_l0 >= len(sort_pill) + 1:
             pad_l0 = w - used_l0 - len(sort_pill)
             out.append(" " * pad_l0)
@@ -676,17 +697,31 @@ class ExplorerFilesFinderPane(Static):
         sort_lbl = EXPLORER_SORT_LABELS.get(fsort, "A-Z")
         sort_pill = f"o {sort_lbl}"
 
+        dual_open = bool(getattr(app, "dual_open", False))
+        role_used = 0
+        if dual_open:
+            is_a = str(getattr(app, "dual_active_pane", "A")) == "A"
+            role_txt = (
+                (" PANE A · ACTIVE " if is_a else " PANE A · → TARGET ")
+                if w >= 58
+                else (" A·ACT " if is_a else " A→TGT ")
+            )
+            role_style = f"bold {pal['ground']} on {pal['accent']}" if is_a else f"bold {pal['ground']} on {pal['ready']}"
+            out.append(role_txt, style=role_style)
+            out.append(" ")
+            role_used = len(role_txt) + 1
+
         out.append("FILES IN: ", style=f"bold {pal['dim']}")
         vis_tag = " [VIS]" if (getattr(app, "explorer_visual_pane", "") == "right" and getattr(app, "explorer_visual_anchor", None) is not None) else ""
         cnt_txt = f" ({len(files)}){vis_tag}"
         grp_txt = f" ★ {clip(grp, 9).rstrip()}" if grp else ""
-        name_budget = max(8, w - 10 - len(cnt_txt) - len(grp_txt) - len(sort_pill) - 2)
+        name_budget = max(8, w - role_used - 10 - len(cnt_txt) - len(grp_txt) - len(sort_pill) - 2)
         name_clip = clip(target_name, name_budget).rstrip()
         out.append(name_clip, style=f"bold {pal['ink']}")
         out.append(cnt_txt, style=str(pal["source"]))
         if grp_txt:
             out.append(grp_txt, style=f"bold {pal['accent']}" if grp == app.active_group else str(pal["source"]))
-        used_l0 = 10 + len(name_clip) + len(cnt_txt) + len(grp_txt)
+        used_l0 = role_used + 10 + len(name_clip) + len(cnt_txt) + len(grp_txt)
         if w - used_l0 >= len(sort_pill) + 1:
             pad_l0 = w - used_l0 - len(sort_pill)
             out.append(" " * pad_l0)

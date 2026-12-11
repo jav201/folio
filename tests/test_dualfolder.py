@@ -2,11 +2,15 @@
 from __future__ import annotations
 
 from pathlib import Path
+import shutil
 
 import pytest
 
 from folio.app import FolioApp
-from folio.op_modals import NamePromptModal, OperationReviewModal, ZipCreateModal
+from folio.explorer_widgets import ExplorerFilesFinderPane, MillerCurrentPane
+from folio.fileops import TrashOutcome
+import folio.op_modals as op_modals
+from folio.op_modals import NamePromptModal, OperationReviewModal, TrashConfirmModal, ZipCreateModal
 from folio.widgets import CockpitConsole, DossierInspector, FolioTree, KeyLegendBar, QuickDock, SecondaryFolderPane
 
 
@@ -422,3 +426,314 @@ async def test_dual_pane_empty_pane_b_safety_and_persistence_across_restart(tmp_
         await pilot2.press("S")
         await pilot2.pause()
         assert Path(app2.pane_b_dir).resolve() == empty_dir.resolve()
+
+
+@pytest.mark.asyncio
+async def test_dual_split_in_explorer_mode_banners_and_bidirectional_copy(tmp_path: Path):
+    dir_a, dir_b, _dir_c = _make_dual_fixture(tmp_path)
+    sub_a = dir_a / "sub_a"
+    sub_a.mkdir()
+    (sub_a / "exp_file.txt").write_text("from explorer sub_a\n", encoding="utf-8")
+
+    bm = tmp_path / "bookmarks.json"
+    app = FolioApp(initial_path=dir_a, bookmarks_path=bm, explore=True)
+    app.bookmarks.pin(str(dir_b))
+
+    async with app.run_test(size=(200, 52), notifications=False) as pilot:
+        await pilot.pause()
+        await pilot.pause()
+
+        exp_row = app.query_one("#explorer-row")
+        exp_center = app.query_one("#explorer-center", MillerCurrentPane)
+        exp_right = app.query_one("#explorer-right", ExplorerFilesFinderPane)
+        pane_b = app.query_one("#pane-b", SecondaryFolderPane)
+        cockpit = app.query_one("#cockpit-console", CockpitConsole)
+
+        assert not cockpit.has_class("hidden")
+        assert "Split" in app.query_one("#key-legend", KeyLegendBar).render().plain
+
+        # Open Dual Split inside Explorer mode
+        await pilot.press("S")
+        await pilot.pause()
+
+        assert app.dual_open is True
+        assert app.dual_active_pane == "A"
+        assert exp_row.has_class("dual-top")
+        assert not pane_b.has_class("hidden")
+        assert cockpit.has_class("hidden")
+        assert "PANE A" in exp_center.render().plain
+        assert "PANE A · ACTIVE" in exp_right.render().plain
+        assert "PANE B · → TARGET" in pane_b.render().plain
+        legend_a = " ".join(app.query_one("#key-legend", KeyLegendBar).render().plain.split())
+        assert "Pane B" in legend_a
+        assert "Split" in legend_a
+
+        # Highlighted folder in Explorer is 'sub_a' (leaf with exp_file.txt) -> right focuses #explorer-right
+        await pilot.press("right")
+        await pilot.pause()
+        assert exp_right.has_focus
+
+        # Explorer -> Pane B Copy auto-targets dir_b and refreshes Pane B live
+        await pilot.press("c")
+        await pilot.pause()
+        assert isinstance(app.screen, OperationReviewModal)
+        assert Path(app.screen.query_one("#op-dest").value).resolve() == dir_b.resolve()
+        await pilot.click("#op-commit")
+        await _wait_scan(app, pilot)
+        assert (dir_b / "exp_file.txt").is_file()
+        assert "exp_file.txt" in {f.name for f in app.pane_b_listing.files}
+
+        # Switch to Pane B (\) -> Explorer flips to TARGET, Pane B flips to ACTIVE, Live Dossier updates
+        await pilot.press("backslash")
+        await pilot.pause()
+        assert app.dual_active_pane == "B"
+        assert pane_b.has_focus
+        assert "PANE A · → TARGET" in exp_right.render().plain
+        assert "PANE B · ACTIVE" in pane_b.render().plain
+        dossier_txt = str(app.query_one("#inspector-body").render())
+        assert "PANE B DOSSIER" in dossier_txt
+        assert "Target: → Pane A (sub_a)" in dossier_txt
+        legend_b = " ".join(app.query_one("#key-legend", KeyLegendBar).render().plain.split())
+        assert "Pane A" in legend_b
+        assert "Copy->A" in legend_b
+
+        # Pane B -> Explorer Copy auto-targets visible Explorer folder (sub_a) and refreshes #explorer-right live!
+        entries_b = app._pane_b_entries()
+        dest_idx = next(i for i, e in enumerate(entries_b) if e.name == "dest_note.txt")
+        app.pane_b_set_cursor(dest_idx)
+        await pilot.pause()
+        await pilot.press("c")
+        await pilot.pause()
+        assert isinstance(app.screen, OperationReviewModal)
+        assert Path(app.screen.query_one("#op-dest").value).resolve() == sub_a.resolve()
+        await pilot.click("#op-commit")
+        await _wait_scan(app, pilot)
+        assert (sub_a / "dest_note.txt").is_file()
+        assert "dest_note.txt" in {f.name for f in app.explorer_right_listing.files}
+
+
+@pytest.mark.asyncio
+async def test_dual_split_with_root_finder_and_narrow_explorer(tmp_path: Path):
+    dir_a, dir_b, _dir_c = _make_dual_fixture(tmp_path)
+    sub_a = dir_a / "sub_a"
+    sub_a.mkdir()
+    (sub_a / "needle_report.txt").write_text("finder target\n", encoding="utf-8")
+
+    bm = tmp_path / "bookmarks.json"
+    app = FolioApp(initial_path=dir_a, bookmarks_path=bm, explore=True)
+    app.bookmarks.pin(str(dir_b))
+
+    async with app.run_test(size=(150, 44), notifications=False) as pilot:
+        await pilot.pause()
+        await pilot.press("S")
+        await pilot.pause()
+
+        # Run Root Finder while Dual Split is ON
+        await pilot.press("slash")
+        await pilot.pause()
+        app.query_one("#filter-input").value = "needle_report"
+        await pilot.press("enter")
+        await pilot.pause(0.15)
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        exp_right = app.query_one("#explorer-right", ExplorerFilesFinderPane)
+        right_txt = exp_right.render().plain
+        assert "FIND RESULTS" in right_txt
+        assert ("PANE A · ACTIVE" in right_txt) or ("A·ACT" in right_txt)
+
+        # Copying from Root Finder hit auto-targets Pane B
+        await pilot.press("c")
+        await pilot.pause()
+        assert isinstance(app.screen, OperationReviewModal)
+        assert Path(app.screen.query_one("#op-dest").value).resolve() == dir_b.resolve()
+        await pilot.press("escape")
+        await pilot.pause()
+
+        # Backslash jumps cleanly to Pane B even while Root Finder is open
+        await pilot.press("backslash")
+        await pilot.pause()
+        assert app.dual_active_pane == "B"
+        assert app.query_one("#pane-b", SecondaryFolderPane).has_focus
+
+    # Narrow terminal (80x24): Tab toggles Explorer panes when Pane A active, does NOT hijack Pane B
+    bm2 = tmp_path / "bookmarks_narrow.json"
+    app2 = FolioApp(initial_path=dir_a, bookmarks_path=bm2, explore=True)
+    app2.bookmarks.pin(str(dir_b))
+    async with app2.run_test(size=(80, 24), notifications=False) as pilot2:
+        await pilot2.pause()
+        await pilot2.press("S")
+        await pilot2.pause()
+        assert app2.dual_open is True
+        assert app2.explorer_narrow_show_files is False
+
+        await pilot2.press("tab")
+        await pilot2.pause()
+        assert app2.explorer_narrow_show_files is True
+
+        await pilot2.press("backslash")
+        await pilot2.pause()
+        assert app2.dual_active_pane == "B"
+        assert app2.query_one("#pane-b", SecondaryFolderPane).has_focus
+
+        # Pressing Tab in narrow Pane B must NOT flip explorer_narrow_show_files
+        await pilot2.press("tab")
+        await pilot2.pause()
+        assert app2.explorer_narrow_show_files is True
+
+
+def _install_isolated_trash(monkeypatch, trash_bin: Path) -> None:
+    trash_bin.mkdir(parents=True, exist_ok=True)
+
+    def _fake_send_to_trash(paths):
+        trashed = []
+        failed = []
+        for raw in paths:
+            p = Path(raw)
+            if not p.exists() and not p.is_symlink():
+                failed.append((raw, "missing"))
+                continue
+            dst = trash_bin / p.name
+            idx = 1
+            while dst.exists():
+                dst = trash_bin / f"{p.stem}_{idx}{p.suffix}"
+                idx += 1
+            shutil.move(str(p), str(dst))
+            trashed.append(raw)
+        return TrashOutcome(tuple(trashed), tuple(failed), "test-trash")
+
+    monkeypatch.setattr(op_modals, "send_to_trash", _fake_send_to_trash)
+
+
+@pytest.mark.asyncio
+async def test_delete_adjacent_key_confirmation_and_double_tap_safety(tmp_path: Path, monkeypatch):
+    dir_a, _dir_b, _dir_c = _make_dual_fixture(tmp_path)
+    _install_isolated_trash(monkeypatch, tmp_path / "trash_bin")
+    bm = tmp_path / "bookmarks.json"
+    app = FolioApp(initial_path=dir_a, bookmarks_path=bm)
+
+    async with app.run_test(size=(150, 44), notifications=False) as pilot:
+        await _wait_scan(app, pilot)
+        tree = app.query_one("#tree", FolioTree)
+
+        # 1. D -> f (adjacent QWERTY key!) moves alpha.txt to Trash
+        tree.cursor = next(i for i, (e, _, _) in enumerate(tree.rows) if e.name == "alpha.txt")
+        app.refresh_surfaces()
+        await pilot.press("D")
+        await pilot.pause()
+        assert isinstance(app.screen, TrashConfirmModal)
+        await pilot.press("f")
+        await _wait_scan(app, pilot)
+        assert not (dir_a / "alpha.txt").exists()
+        assert (tmp_path / "trash_bin" / "alpha.txt").is_file()
+
+        # 2. Delete key -> Enter moves beta.txt to Trash
+        tree.cursor = next(i for i, (e, _, _) in enumerate(tree.rows) if e.name == "beta.txt")
+        app.refresh_surfaces()
+        await pilot.press("delete")
+        await pilot.pause()
+        assert isinstance(app.screen, TrashConfirmModal)
+        await pilot.press("enter")
+        await _wait_scan(app, pilot)
+        assert not (dir_a / "beta.txt").exists()
+        assert (tmp_path / "trash_bin" / "beta.txt").is_file()
+
+        # 3. Double-tap safety: D -> D / delete / space must NEVER delete; n cancels cleanly
+        tree.cursor = next(i for i, (e, _, _) in enumerate(tree.rows) if e.name == "gamma.txt")
+        app.refresh_surfaces()
+        await pilot.press("D")
+        await pilot.pause()
+        assert isinstance(app.screen, TrashConfirmModal)
+        await pilot.press("D")
+        await pilot.press("d")
+        await pilot.press("delete")
+        await pilot.press("space")
+        await pilot.pause()
+        assert isinstance(app.screen, TrashConfirmModal)
+        assert (dir_a / "gamma.txt").is_file()
+
+        await pilot.press("n")
+        await pilot.pause()
+        assert not isinstance(app.screen, TrashConfirmModal)
+        assert (dir_a / "gamma.txt").is_file()
+
+        # 4. Input safety: pressing Delete while typing in #filter-input must NOT open TrashConfirmModal
+        await pilot.press("slash")
+        await pilot.pause()
+        await pilot.press("delete")
+        await pilot.pause()
+        assert not isinstance(app.screen, TrashConfirmModal)
+        assert (dir_a / "gamma.txt").is_file()
+
+
+@pytest.mark.asyncio
+async def test_delete_across_pane_b_and_explorer_files_and_marked_batch(tmp_path: Path, monkeypatch):
+    dir_a, dir_b, _dir_c = _make_dual_fixture(tmp_path)
+    leaf_dir = tmp_path / "leaf_only"
+    leaf_dir.mkdir()
+    (leaf_dir / "keep_me.txt").write_text("keep\n", encoding="utf-8")
+    (leaf_dir / "remove_me.txt").write_text("bye\n", encoding="utf-8")
+
+    _install_isolated_trash(monkeypatch, tmp_path / "trash_bin")
+    bm = tmp_path / "bookmarks.json"
+    app = FolioApp(initial_path=dir_a, bookmarks_path=bm)
+    app.bookmarks.pin(str(dir_b))
+
+    async with app.run_test(size=(150, 44), notifications=False) as pilot:
+        await _wait_scan(app, pilot)
+        await pilot.press("S")
+        await pilot.press("backslash")
+        await pilot.pause()
+
+        # 1. Batch Delete in Pane B: mark report_01.csv & report_02.csv -> Delete -> f
+        entries_b = app._pane_b_entries()
+        idx_r1 = next(i for i, e in enumerate(entries_b) if e.name == "report_01.csv")
+        app.pane_b_set_cursor(idx_r1)
+        await pilot.press("space")
+        await pilot.press("space")
+        await pilot.pause()
+        assert app.marked.count == 2
+
+        await pilot.press("delete")
+        await pilot.pause()
+        assert isinstance(app.screen, TrashConfirmModal)
+        assert len(app.screen.source_paths) == 2
+        await pilot.press("f")
+        await _wait_scan(app, pilot)
+
+        assert not (dir_b / "report_01.csv").exists()
+        assert not (dir_b / "report_02.csv").exists()
+        assert app.marked.count == 0
+        remaining_b = {f.name for f in app.pane_b_listing.files}
+        assert "report_01.csv" not in remaining_b
+        assert "report_02.csv" not in remaining_b
+
+    # 2. Explorer mode leaf folder safety + Files pane Delete -> f
+    app2 = FolioApp(initial_path=leaf_dir, bookmarks_path=tmp_path / "bm_exp.json", explore=True)
+    async with app2.run_test(size=(150, 44), notifications=False) as pilot2:
+        await pilot2.pause()
+        # On leaf folder with 0 subfolders, pressing Delete while focused on #explorer-center must refuse trashing leaf_dir itself
+        assert app2.query_one("#explorer-center", MillerCurrentPane).has_focus
+        await pilot2.press("delete")
+        await pilot2.pause()
+        assert not isinstance(app2.screen, TrashConfirmModal)
+        assert leaf_dir.is_dir()
+
+        # Step right into #explorer-right (Files pane), select remove_me.txt, press D -> f
+        await pilot2.press("right")
+        await pilot2.pause()
+        assert app2.query_one("#explorer-right", ExplorerFilesFinderPane).has_focus
+        idx_rm = next(i for i, f in enumerate(app2.explorer_right_listing.files) if f.name == "remove_me.txt")
+        app2.explorer_set_right_cursor(idx_rm)
+        await pilot2.pause()
+
+        await pilot2.press("D")
+        await pilot2.pause()
+        assert isinstance(app2.screen, TrashConfirmModal)
+        await pilot2.press("f")
+        await _wait_scan(app2, pilot2)
+
+        assert not (leaf_dir / "remove_me.txt").exists()
+        assert (leaf_dir / "keep_me.txt").is_file()
+        assert "remove_me.txt" not in {f.name for f in app2.explorer_right_listing.files}
+

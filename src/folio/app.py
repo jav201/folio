@@ -249,7 +249,7 @@ class FolioCommands(Provider):
             ("Copy marked / selected (c)", "Open pre-flight Copy review dialog", app.action_copy_op),
             ("Move marked / selected (m)", "Open pre-flight Move review dialog", app.action_move_op),
             ("Zip marked / Extract .zip (z)", "Bundle items into .zip or safely extract selected .zip", app.action_zip_op),
-            ("Move to OS Trash / Recycle Bin (D)", "Reversible OS trash with pre-flight confirmation", app.action_trash_op),
+            ("Delete / Move to OS Trash (D / Del)", "Reversible OS Recycle Bin / Trash · confirm with f / y / Enter", app.action_trash_op),
             ("Rename selected item (R)", "Safely rename file or folder in place", app.action_rename_item),
             ("New file — exact literal extension (n)", "Create empty file using exact typed name/extension", app.action_new_file),
             ("New folder (N)", "Create a new subfolder in active location", app.action_new_folder),
@@ -390,6 +390,7 @@ class FolioApp(App[None]):
         Binding("m", "move_op", "Move", show=False),
         Binding("z", "zip_op", "Zip", show=False),
         Binding("D", "trash_op", "Trash", show=False),
+        Binding("delete", "trash_op", "Delete / Trash", show=False),
         Binding("R", "rename_item", "Rename", show=False),
         Binding("n", "new_file", "New file", show=False),
         Binding("N", "new_folder", "New folder", show=False),
@@ -671,6 +672,7 @@ class FolioApp(App[None]):
             and self.view_mode == "explorer"
             and self.size.width < 96
             and not self.explorer_finder_active
+            and not self._is_pane_b_active()
             and not isinstance(self.screen, ModalScreen)
             and not isinstance(self.focused, Input)
         ):
@@ -813,7 +815,12 @@ class FolioApp(App[None]):
 
     def _pane_a_dir(self) -> str:
         if self.view_mode == "explorer":
-            return self.explorer_dir or ""
+            if self.explorer_finder_active:
+                hit = self._explorer_highlighted_hit()
+                if hit is not None and hit.folder_path:
+                    return hit.folder_path
+                return self.explorer_find_root or self.explorer_dir or ""
+            return self.explorer_right_listing.path or self.explorer_dir or ""
         return self.root.path if self.root is not None else ""
 
     def _is_pane_b_active(self) -> bool:
@@ -3413,18 +3420,34 @@ class FolioApp(App[None]):
         self.push_screen(ZipCreateModal(sources, default_name, default_dest), _on_zip)
 
     def action_trash_op(self) -> None:
+        if isinstance(self.screen, ModalScreen) or isinstance(self.focused, Input):
+            return
         sources = self.marked.sorted_paths()
         if not sources:
             cur = self.selected_entry()
             if cur is not None and not self._is_active_workbench_root(cur):
+                if (
+                    not self._is_pane_b_active()
+                    and self.view_mode == "explorer"
+                    and not self.explorer_finder_active
+                    and self.explorer_dir
+                    and norm_key(cur.path) == norm_key(self.explorer_dir)
+                ):
+                    self.log_event("Select a file or subfolder to delete (Tab -> Files pane)", severity="warning")
+                    return
                 sources = [cur.path]
         if not sources:
-            self.log_event("Select a file/subfolder or mark items before moving to Trash", severity="warning")
+            self.log_event("Select a file/subfolder or mark items before deleting", severity="warning")
             return
-        if self.view_mode == "workbench" and self.root is not None:
+        if self.view_mode == "workbench" and self.root is not None and not self._is_pane_b_active():
             root_key = norm_key(self.root.path)
             if any(norm_key(p) == root_key for p in sources):
                 self.log_event("Refusing to trash the active workspace root directly", severity="error")
+                return
+        if self._is_pane_b_active() and self.pane_b_dir:
+            b_key = norm_key(self.pane_b_dir)
+            if any(norm_key(p) == b_key for p in sources):
+                self.log_event("Refusing to trash Pane B's active directory directly", severity="error")
                 return
 
         def _on_trash(outcome: TrashOutcome | None) -> None:
@@ -3611,8 +3634,14 @@ class FolioApp(App[None]):
             self._explorer_folder_cache.clear()
             self._preview_cache.clear()
             self._explorer_dossier_sig = None
+            prev_last_focus = self._explorer_last_focus_pane
+            prev_right_idx = self.explorer_right_cursor
             sub = self._explorer_highlighted_folder()
-            self._explorer_load_dir(self.explorer_dir, select_child=sub.path if sub else "")
+            self._explorer_load_dir(self.explorer_dir, select_child=sub.path if sub else "", refresh=False)
+            self._explorer_last_focus_pane = prev_last_focus
+            if not self.explorer_finder_active and self.explorer_right_listing.files:
+                self.explorer_right_cursor = max(0, min(prev_right_idx, len(self.explorer_right_listing.files) - 1))
+            self.refresh_surfaces()
             if self.explorer_finder_active and self.explorer_find_query:
                 self._start_explorer_find(self.explorer_find_query)
             else:

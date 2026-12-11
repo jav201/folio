@@ -1084,11 +1084,22 @@ class ZipExtractModal(ModalScreen[ExtractOutcome | None]):
 
 
 class TrashConfirmModal(ModalScreen[TrashOutcome | None]):
-    """Pre-flight confirmation for moving selected/marked items to OS Recycle Bin / Trash."""
+    """Pre-flight confirmation for moving selected/marked items to OS Recycle Bin / Trash.
 
+    Ergonomic adjacent-key confirmation prevents accidental double-tap deletion:
+    - Trigger with `D` -> confirm with adjacent `f` (or `y` / `Enter` / `Alt+D`)
+    - Trigger with `Delete` -> confirm with nearby `Enter` (or `f` / `y`)
+    - Pressing `D`, `Delete`, or `Space` again does nothing; `Esc` or `n` cancels.
+    """
+
+    AUTO_FOCUS = "#op-scroll"
     BINDINGS = [
         Binding("escape", "cancel", "Cancel"),
-        Binding("alt+d", "commit", "Move to Trash"),
+        Binding("n", "cancel", "Cancel", show=False),
+        Binding("f", "commit", "Confirm Trash"),
+        Binding("y", "commit", "Confirm Trash", show=False),
+        Binding("enter", "commit", "Confirm Trash", show=False),
+        Binding("alt+d", "commit", "Confirm Trash", show=False),
     ]
 
     def __init__(self, source_paths: list[str]) -> None:
@@ -1098,13 +1109,17 @@ class TrashConfirmModal(ModalScreen[TrashOutcome | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="op-dialog"):
-            yield Static("TRASH · MOVE TO OS RECYCLE BIN / TRASH", id="op-title", markup=False)
-            yield Static(f"{len(self.source_paths)} item(s) · reversible via OS Trash (never permanent rm)", id="op-summary", markup=False)
+            yield Static("DELETE · MOVE TO OS RECYCLE BIN / TRASH", id="op-title", markup=False)
+            yield Static(
+                f"{len(self.source_paths)} item(s) · press f / y / Enter to confirm · Esc / n to cancel",
+                id="op-summary",
+                markup=False,
+            )
             with VerticalScroll(id="op-scroll"):
                 yield Static("", id="op-body", markup=False)
             with Horizontal(id="op-buttons"):
-                yield Button("Alt+D  Move to Trash", id="op-commit", variant="primary", compact=True)
-                yield Button("esc  Cancel", id="op-cancel", compact=True)
+                yield Button("f / ↵  Confirm Trash", id="op-commit", variant="primary", compact=True)
+                yield Button("Esc / n  Cancel", id="op-cancel", compact=True)
 
     def on_mount(self) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
@@ -1117,10 +1132,11 @@ class TrashConfirmModal(ModalScreen[TrashOutcome | None]):
             body.append(f"  ! [{kind}] ", style=f"bold {pal['warn']}")
             body.append(f"{p.name}\n", style=str(pal["ink"]))
             body.append(f"    {raw}\n", style=str(pal["dim"]))
-        body.append("\nSAFETY NOTE\n", style=f"bold {pal['source']}")
+        body.append("\nCONFIRM & SAFETY\n", style=f"bold {pal['source']}")
         body.append(
+            "  ✓ Press f (next to D), y, or Enter to confirm · Esc / n cancels.\n"
             "  ✓ Uses Windows Recycle Bin (FOF_ALLOWUNDO) / Linux Trash (gio / XDG).\n"
-            "  ✓ Permanent deletion is never performed by folio.\n",
+            "  ✓ Permanent rm is never performed by folio.\n",
             style=str(pal["ready"]),
         )
         self.query_one("#op-body", Static).update(body)
