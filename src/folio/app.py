@@ -738,8 +738,8 @@ class FolioApp(App[None]):
             tree.rebuild(preserve=True)
             if self._pending_workbench_select_path:
                 want_key = norm_key(self._pending_workbench_select_path)
-                for idx, row in enumerate(tree.rows):
-                    if norm_key(row.entry.path) == want_key:
+                for idx, (entry, _depth, _sib_max) in enumerate(tree.rows):
+                    if norm_key(entry.path) == want_key:
                         tree.cursor = idx
                         break
                 self._pending_workbench_select_path = ""
@@ -2429,8 +2429,11 @@ class FolioApp(App[None]):
         )
         self.log_event(f"{res.tool_label} · {summary}", severity=sev)
         self.push_screen(CommandOutputModal(res))
-        if ok and self.root is not None:
+        if ok and (self.root is not None or self.view_mode == "explorer"):
             self.action_rescan()
+
+    def _is_active_workbench_root(self, entry: Entry) -> bool:
+        return self.view_mode == "workbench" and self.root is not None and entry.uid == self.root.uid
 
     def _default_destination(self) -> str:
         cur_root = norm_key(self.root.path) if self.root is not None else ""
@@ -2449,7 +2452,7 @@ class FolioApp(App[None]):
         sources = self.marked.sorted_paths()
         if not sources:
             cur = self.selected_entry()
-            if cur is not None and (self.root is None or cur.uid != self.root.uid):
+            if cur is not None and not self._is_active_workbench_root(cur):
                 sources = [cur.path]
         if not sources:
             self.log_event(f"Select or mark items before {verb.lower()}", severity="warning")
@@ -2564,12 +2567,12 @@ class FolioApp(App[None]):
         sources = self.marked.sorted_paths()
         if not sources:
             cur = self.selected_entry()
-            if cur is not None and (self.root is None or cur.uid != self.root.uid):
+            if cur is not None and not self._is_active_workbench_root(cur):
                 sources = [cur.path]
         if not sources:
             self.log_event("Select a file/subfolder or mark items before moving to Trash", severity="warning")
             return
-        if self.root is not None:
+        if self.view_mode == "workbench" and self.root is not None:
             root_key = norm_key(self.root.path)
             if any(norm_key(p) == root_key for p in sources):
                 self.log_event("Refusing to trash the active workspace root directly", severity="error")
@@ -2597,7 +2600,7 @@ class FolioApp(App[None]):
 
     def action_rename_item(self) -> None:
         cur = self.selected_entry()
-        if cur is None or (self.root is not None and cur.uid == self.root.uid):
+        if cur is None or self._is_active_workbench_root(cur):
             self.log_event("Select a file or subfolder to rename", severity="warning")
             return
 

@@ -655,6 +655,25 @@ class DossierInspector(VerticalScroll):
     """Right Live Dossier Inspector: 2x3 action chips, folder profile, streaming file preview."""
 
     can_focus = True
+    BINDINGS = [
+        Binding("enter", "explorer_open", "Open in Workbench", show=False),
+        Binding("left", "explorer_back", "Back to Explorer pane", show=False),
+    ]
+
+    def action_explorer_open(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        if app.view_mode == "explorer":
+            app.explorer_open_in_workbench()
+
+    def action_explorer_back(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        if app.view_mode == "explorer":
+            target = (
+                "#explorer-right"
+                if (app.explorer_finder_active or app._explorer_last_focus_pane == "right")
+                else "#explorer-center"
+            )
+            app.query_one(target).focus()
 
     def compose(self) -> ComposeResult:
         yield Static(id="inspector-body")
