@@ -304,6 +304,75 @@ class KeyLegendBar(Static):
             focused = None
         fid = getattr(focused, "id", "") if focused is not None else ""
 
+        if fid != "filter-input" and fid != "dock":
+            visual_active = False
+            try:
+                if getattr(app, "view_mode", "workbench") == "explorer":
+                    visual_active = getattr(app, "explorer_visual_anchor", None) is not None
+                else:
+                    visual_active = app.query_one("#tree", FolioTree).visual_anchor is not None
+            except Exception:
+                visual_active = False
+
+            marked_n = app.marked.count
+            if visual_active:
+                out.append(" VISUAL ", style=f"bold {pal['ground']} on {pal['warn']}")
+                out.append(" ", style=f"{pal['dim']} on {pal['elevated']}")
+                vpairs = [
+                    ("↑↓", "Sweep"),
+                    ("v", "Keep"),
+                    ("Esc", "Exit"),
+                    ("c", "Copy"),
+                    ("m", "Move"),
+                    ("z", "Zip"),
+                    ("X", "Clear"),
+                ]
+                key_style = f"bold {pal['ground']} on {pal['accent']}"
+                lbl_style = f"{pal['ink']} on {pal['elevated']}"
+                sep_style = f"{pal['dim']} on {pal['elevated']}"
+                for idx, (key, lbl) in enumerate(vpairs):
+                    if idx:
+                        out.append(" ", style=sep_style)
+                    out.append(f" {key} ", style=key_style)
+                    out.append(f" {lbl}", style=lbl_style)
+                return out
+
+            if marked_n > 0:
+                out.append(f" {marked_n} MARKED ", style=f"bold {pal['ground']} on {pal['ready']}")
+                out.append(" ", style=f"{pal['dim']} on {pal['elevated']}")
+                if w >= 112:
+                    mpairs = [
+                        ("c", "Copy"),
+                        ("m", "Move"),
+                        ("z", "Zip"),
+                        ("D", "Trash"),
+                        ("y", "Paths"),
+                        ("s", "Tool"),
+                        ("Spc", "+/-"),
+                        ("^A", "All"),
+                        ("X", "Clear"),
+                    ]
+                    if w >= 145:
+                        mpairs.extend([("v", "Range"), ("?", "Keys")])
+                else:
+                    mpairs = [
+                        ("c", "Copy"),
+                        ("m", "Move"),
+                        ("z", "Zip"),
+                        ("D", "Trash"),
+                        ("y", "Paths"),
+                        ("X", "Clear"),
+                    ]
+                key_style = f"bold {pal['ground']} on {pal['accent']}"
+                lbl_style = f"{pal['ink']} on {pal['elevated']}"
+                sep_style = f"{pal['dim']} on {pal['elevated']}"
+                for idx, (key, lbl) in enumerate(mpairs):
+                    if idx:
+                        out.append(" ", style=sep_style)
+                    out.append(f" {key} ", style=key_style)
+                    out.append(f" {lbl}", style=lbl_style)
+                return out
+
         if getattr(app, "view_mode", "workbench") == "explorer":
             if fid == "filter-input":
                 pairs = [
@@ -327,6 +396,7 @@ class KeyLegendBar(Static):
                     ("q", "Quit"),
                 ]
                 if w >= 145:
+                    pairs.insert(-2, ("Spc", "Mark"))
                     pairs.insert(-2, ("w", "Mode"))
                     pairs.insert(-2, ("l", "Console"))
             elif w >= 104:
@@ -344,6 +414,7 @@ class KeyLegendBar(Static):
                     ("q", "Quit"),
                 ]
                 if w >= 145:
+                    pairs.insert(-2, ("Spc", "Mark"))
                     pairs.insert(-2, ("w", "Mode"))
                     pairs.insert(-2, ("l", "Console"))
             else:
@@ -398,6 +469,7 @@ class KeyLegendBar(Static):
                 ("q", "Quit"),
             ]
             if w >= 145:
+                pairs.insert(-3, ("Spc", "Mark"))
                 pairs.insert(-3, ("w", "Mode"))
                 pairs.insert(-3, ("l", "Console"))
         elif w >= 92:
@@ -442,6 +514,10 @@ class FolioTree(Static):
         Binding("k", "prev_row", "Up", show=False),
         Binding("down", "next_row", "Down", show=False),
         Binding("j", "next_row", "Down", show=False),
+        Binding("shift+up", "range_up", "Range mark up", show=False),
+        Binding("shift+down", "range_down", "Range mark down", show=False),
+        Binding("pageup", "page_up", "Page up", show=False),
+        Binding("pagedown", "page_down", "Page down", show=False),
         Binding("g", "first_row", "Top", show=False),
         Binding("G", "last_row", "Bottom", show=False),
         Binding("left", "collapse_node", "Collapse", show=False),
@@ -449,6 +525,8 @@ class FolioTree(Static):
         Binding("right", "expand_node", "Expand", show=False),
         Binding("u", "parent_folder", "Parent dir", show=False),
         Binding("space", "toggle_mark", "Mark", show=False),
+        Binding("v", "toggle_visual", "Visual range", show=False),
+        Binding("ctrl+a", "select_all_visible", "Select all", show=False),
         Binding("enter", "inspect", "Open", show=False),
     ]
 
@@ -457,6 +535,34 @@ class FolioTree(Static):
         self.rows: list[tuple[Entry, int, int]] = []
         self.cursor: int = 0
         self._offset: int = 0
+        self.mark_anchor: int | None = None
+        self.visual_anchor: int | None = None
+        self._visual_span_paths: set[str] = set()
+        self._visual_preexisting: set[str] = set()
+
+    def clear_visual_mode(self) -> None:
+        self.visual_anchor = None
+        self._visual_span_paths.clear()
+        self._visual_preexisting.clear()
+
+    def _is_markable(self, entry: Entry) -> bool:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        return app.root is not None and entry.uid != app.root.uid
+
+    def _apply_visual_span(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        if self.visual_anchor is None or not self.rows or app.root is None:
+            return
+        lo = max(0, min(self.visual_anchor, self.cursor))
+        hi = min(len(self.rows) - 1, max(self.visual_anchor, self.cursor))
+        new_entries = [self.rows[i][0] for i in range(lo, hi + 1) if self._is_markable(self.rows[i][0])]
+        new_paths = {e.path for e in new_entries}
+        drop_paths = [p for p in self._visual_span_paths if p not in new_paths and norm_key(p) not in self._visual_preexisting]
+        if drop_paths:
+            app.marked.unmark_many(drop_paths)
+        if new_entries:
+            app.marked.mark_many(new_entries, app.root.path)
+        self._visual_span_paths = new_paths
 
     def rebuild(self, preserve: bool = True) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
@@ -485,6 +591,8 @@ class FolioTree(Static):
         if not self.rows:
             return
         self.cursor = max(0, min(len(self.rows) - 1, target))
+        if self.visual_anchor is not None:
+            self._apply_visual_span()
         self.refresh()
         self.app.on_selection_changed()  # type: ignore[attr-defined]
 
@@ -493,6 +601,71 @@ class FolioTree(Static):
 
     def action_next_row(self) -> None:
         self._move(self.cursor + 1)
+
+    def action_page_up(self) -> None:
+        step = max(5, (self.size.height or 16) - 2)
+        self._move(self.cursor - step)
+
+    def action_page_down(self) -> None:
+        step = max(5, (self.size.height or 16) - 2)
+        self._move(self.cursor + step)
+
+    def action_range_up(self) -> None:
+        self._range_step(-1)
+
+    def action_range_down(self) -> None:
+        self._range_step(1)
+
+    def _range_step(self, delta: int) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        if not self.rows or app.root is None:
+            return
+        if self.mark_anchor is None:
+            self.mark_anchor = self.cursor
+        cur = self.current_entry()
+        to_mark: list[Entry] = []
+        if cur is not None and self._is_markable(cur):
+            to_mark.append(cur)
+        nxt = max(0, min(len(self.rows) - 1, self.cursor + delta))
+        self.cursor = nxt
+        nxt_entry = self.current_entry()
+        if nxt_entry is not None and self._is_markable(nxt_entry):
+            to_mark.append(nxt_entry)
+        if to_mark:
+            app.marked.mark_many(to_mark, app.root.path)
+            app.log_event(f"Range selected · {app.marked.count} in queue")
+        self.refresh()
+        app.on_selection_changed()
+
+    def action_toggle_visual(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        if not self.rows or app.root is None:
+            return
+        if self.visual_anchor is not None:
+            self.clear_visual_mode()
+            app.log_event(f"Visual range locked · {app.marked.count} in queue")
+            app.refresh_surfaces()
+            return
+        self.visual_anchor = self.cursor
+        self.mark_anchor = self.cursor
+        self._visual_preexisting = {norm_key(it.path) for it in app.marked.items()}
+        self._visual_span_paths = set()
+        self._apply_visual_span()
+        app.log_event("Visual range mode · ↑↓ sweep · v keep · Esc exit")
+        app.refresh_surfaces()
+
+    def action_select_all_visible(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        if not self.rows or app.root is None:
+            return
+        self.clear_visual_mode()
+        selectable = [e for e, _, _ in self.rows if self._is_markable(e)]
+        if not selectable:
+            return
+        marked_now, count = app.marked.toggle_all(selectable, app.root.path)
+        verb = "Marked" if marked_now else "Unmarked"
+        app.log_event(f"{verb} all {count} visible item(s) · {app.marked.count} in queue")
+        app.refresh_surfaces()
 
     def action_first_row(self) -> None:
         self._move(0)
@@ -527,12 +700,51 @@ class FolioTree(Static):
     def action_toggle_mark(self) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
         cur = self.current_entry()
-        if cur is None or app.root is None or cur.uid == app.root.uid:
+        if cur is None or app.root is None:
             return
+        if cur.uid == app.root.uid:
+            if len(self.rows) > 1:
+                self._move(1)
+            return
+        self.clear_visual_mode()
         marked_now = app.marked.toggle(cur, app.root.path)
+        self.mark_anchor = self.cursor
         verb = "Marked" if marked_now else "Unmarked"
+        if self.cursor < len(self.rows) - 1:
+            self.cursor += 1
         app.log_event(f"{verb} {cur.name} · {app.marked.count} in queue")
-        app.refresh_surfaces()
+        app.on_selection_changed()
+
+    def on_click(self, event: events.Click) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        if not self.rows or event.y < 1:
+            self.focus()
+            return
+        row_idx = self._offset + (event.y - 1)
+        if row_idx < 0 or row_idx >= len(self.rows):
+            self.focus()
+            return
+        self.focus()
+        self.clear_visual_mode()
+        if event.shift and app.root is not None:
+            anchor = self.mark_anchor if self.mark_anchor is not None else self.cursor
+            lo, hi = min(anchor, row_idx), max(anchor, row_idx)
+            batch = [self.rows[i][0] for i in range(lo, hi + 1) if self._is_markable(self.rows[i][0])]
+            if batch:
+                app.marked.mark_many(batch, app.root.path)
+                app.log_event(f"Range marked {len(batch)} item(s) · {app.marked.count} in queue")
+            self.cursor = row_idx
+            app.on_selection_changed()
+            return
+        self.cursor = row_idx
+        self.mark_anchor = row_idx
+        if event.ctrl and app.root is not None:
+            cur = self.current_entry()
+            if cur is not None and self._is_markable(cur):
+                marked_now = app.marked.toggle(cur, app.root.path)
+                verb = "Marked" if marked_now else "Unmarked"
+                app.log_event(f"{verb} {cur.name} · {app.marked.count} in queue")
+        app.on_selection_changed()
 
     def action_inspect(self) -> None:
         self.app.action_open_inspector()  # type: ignore[attr-defined]
@@ -574,9 +786,10 @@ class FolioTree(Static):
             hdr_right = f"{'SCALE':<8}  {'SIZE':>9}"
 
         sort_lbl = f"o {SORT_LABELS.get(app.sort_mode, 'NAME A-Z')}"
-        hdr_left = f"  NAME · {sort_lbl}"
+        vis_tag = " · VISUAL" if self.visual_anchor is not None else ""
+        hdr_left = f"  NAME{vis_tag} · {sort_lbl}"
         if len(hdr_left) + len(hdr_right) + 2 > w:
-            hdr_left = "  NAME"
+            hdr_left = f"  NAME{vis_tag}" if len(f"  NAME{vis_tag}") + len(hdr_right) + 2 <= w else "  NAME"
         out.append(hdr_left, style=f"bold {pal['dim']}")
         out.append(" " * max(1, w - len(hdr_left) - len(hdr_right)))
         out.append(hdr_right + "\n", style=f"bold {pal['dim']}")
@@ -609,8 +822,10 @@ class FolioTree(Static):
 
             name_w = max(8, w - len(prefix) - len(hdr_right) - 2 - len(err))
             row = Text(no_wrap=True, overflow="crop")
-            row.append(prefix, style=str(pal["accent"]) if selected else str(pal["dim"]))
-            row.append(clip(entry.name, name_w))
+            row.append(ptr, style=str(pal["accent"]) if selected else str(pal["dim"]))
+            row.append(mk, style=f"bold {pal['accent']}" if is_marked else str(pal["dim"]))
+            row.append(indent + exp, style=str(pal["accent"]) if selected else str(pal["dim"]))
+            row.append(clip(entry.name, name_w), style=f"bold {pal['accent']}" if (is_marked and not selected) else "")
             if err:
                 row.append(err, style=f"bold {pal['alert']}")
             row.append("  ")

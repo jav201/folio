@@ -196,6 +196,8 @@ class MillerCurrentPane(Static):
         Binding("k", "prev_row", "Up", show=False),
         Binding("down", "next_row", "Down", show=False),
         Binding("j", "next_row", "Down", show=False),
+        Binding("shift+up", "range_up", "Range mark up", show=False),
+        Binding("shift+down", "range_down", "Range mark down", show=False),
         Binding("pageup", "page_up", "Page up", show=False),
         Binding("pagedown", "page_down", "Page down", show=False),
         Binding("home", "first_row", "Top", show=False),
@@ -207,6 +209,9 @@ class MillerCurrentPane(Static):
         Binding("left", "glide_up", "Parent", show=False),
         Binding("h", "glide_up", "Parent", show=False),
         Binding("u", "glide_up", "Parent", show=False),
+        Binding("space", "toggle_mark", "Mark folder", show=False),
+        Binding("v", "toggle_visual", "Visual range", show=False),
+        Binding("ctrl+a", "select_all", "Select all folders", show=False),
         Binding("enter", "open_workbench", "Open in Workbench", show=False),
     ]
 
@@ -247,6 +252,21 @@ class MillerCurrentPane(Static):
     def action_open_workbench(self) -> None:
         self.app.explorer_open_in_workbench()  # type: ignore[attr-defined]
 
+    def action_toggle_mark(self) -> None:
+        self.app.explorer_toggle_mark(pane="center", advance=True)  # type: ignore[attr-defined]
+
+    def action_range_up(self) -> None:
+        self.app.explorer_range_step("center", -1)  # type: ignore[attr-defined]
+
+    def action_range_down(self) -> None:
+        self.app.explorer_range_step("center", 1)  # type: ignore[attr-defined]
+
+    def action_toggle_visual(self) -> None:
+        self.app.explorer_toggle_visual("center")  # type: ignore[attr-defined]
+
+    def action_select_all(self) -> None:
+        self.app.explorer_select_all("center")  # type: ignore[attr-defined]
+
     def on_click(self, event: events.Click) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
         if event.y == 0:
@@ -263,10 +283,12 @@ class MillerCurrentPane(Static):
             return
         for line_y, idx in self._row_indices:
             if line_y == event.y:
-                if idx == app.explorer_folder_cursor:
+                if event.ctrl or event.shift:
+                    app.explorer_click_select("center", idx, ctrl=event.ctrl, shift=event.shift)
+                elif idx == app.explorer_folder_cursor:
                     app.explorer_drill_in()
                 else:
-                    app.explorer_set_center_cursor(idx)
+                    app.explorer_click_select("center", idx)
                 return
 
     def on_focus(self) -> None:
@@ -311,7 +333,8 @@ class MillerCurrentPane(Static):
         folders = app.explorer_center_listing.folders
         sort_lbl = EXPLORER_SORT_LABELS.get(app.explorer_folder_sort, "A-Z")
         sort_pill_txt = f"o {sort_lbl}"
-        narrow_cue = f" [Tab->{len(app.explorer_right_listing.files)}f]" if app.size.width < 96 else f" ({len(folders)})"
+        vis_cue = " [VIS]" if (getattr(app, "explorer_visual_pane", "") == "center" and getattr(app, "explorer_visual_anchor", None) is not None) else ""
+        narrow_cue = f" [Tab->{len(app.explorer_right_listing.files)}f]" if app.size.width < 96 else f" ({len(folders)}){vis_cue}"
         out.append("FOLDERS IN: ", style=f"bold {pal['dim']}")
         name_budget = max(6, w - 12 - len(narrow_cue) - len(sort_pill_txt) - 2)
         name_clipped = clip(dir_name, name_budget).rstrip()
@@ -359,18 +382,21 @@ class MillerCurrentPane(Static):
         for idx in range(start, end):
             f = folders[idx]
             is_sel = idx == cur_idx
+            is_marked = app.marked.contains(f.path)
             self._row_indices.append((line_y, idx))
             grp = _pinned_group_for(app, f.path)
             badge = f" ★ {clip(grp, 10).rstrip()}" if (grp and w >= 28) else (" ★" if grp else "")
             tail = " ›" if is_sel else ""
+            prefix = "▸*" if (is_sel and is_marked) else ("▸ " if is_sel else ("* " if is_marked else "  "))
             name_w = max(8, w - len(badge) - len(tail) - 3)
             name_str = clip(f.name, name_w).rstrip()
             pad = max(1, w - 2 - len(name_str) - len(badge) - len(tail))
             if is_sel:
-                row = f"▸ {name_str}{' ' * pad}{badge}{tail}"
+                row = f"{prefix}{name_str}{' ' * pad}{badge}{tail}"
                 out.append(clip(row, w).rstrip() + "\n", style=f"bold {pal['accent']} on {pal['selected']}")
             else:
-                out.append(f"  {name_str}", style=str(pal["ink"]))
+                out.append(prefix, style=f"bold {pal['accent']}" if is_marked else str(pal["dim"]))
+                out.append(name_str, style=f"bold {pal['accent']}" if is_marked else str(pal["ink"]))
                 if badge:
                     out.append(" " * pad)
                     out.append(badge, style=f"bold {pal['accent']}" if grp == app.active_group else str(pal["source"]))
@@ -399,6 +425,8 @@ class ExplorerFilesFinderPane(Static):
         Binding("k", "prev_row", "Up", show=False),
         Binding("down", "next_row", "Down", show=False),
         Binding("j", "next_row", "Down", show=False),
+        Binding("shift+up", "range_up", "Range mark up", show=False),
+        Binding("shift+down", "range_down", "Range mark down", show=False),
         Binding("pageup", "page_up", "Page up", show=False),
         Binding("pagedown", "page_down", "Page down", show=False),
         Binding("home", "first_row", "Top", show=False),
@@ -409,6 +437,8 @@ class ExplorerFilesFinderPane(Static):
         Binding("h", "back_to_center", "Back to folders", show=False),
         Binding("right", "focus_dossier", "Focus live dossier", show=False),
         Binding("space", "toggle_mark", "Mark", show=False),
+        Binding("v", "toggle_visual", "Visual range", show=False),
+        Binding("ctrl+a", "select_all", "Select all", show=False),
         Binding("enter", "open_workbench", "Open in Workbench", show=False),
     ]
 
@@ -460,7 +490,19 @@ class ExplorerFilesFinderPane(Static):
         app.query_one("#inspector").focus()
 
     def action_toggle_mark(self) -> None:
-        self.app.explorer_toggle_mark()  # type: ignore[attr-defined]
+        self.app.explorer_toggle_mark(pane="right", advance=True)  # type: ignore[attr-defined]
+
+    def action_range_up(self) -> None:
+        self.app.explorer_range_step("right", -1)  # type: ignore[attr-defined]
+
+    def action_range_down(self) -> None:
+        self.app.explorer_range_step("right", 1)  # type: ignore[attr-defined]
+
+    def action_toggle_visual(self) -> None:
+        self.app.explorer_toggle_visual("right")  # type: ignore[attr-defined]
+
+    def action_select_all(self) -> None:
+        self.app.explorer_select_all("right")  # type: ignore[attr-defined]
 
     def action_open_workbench(self) -> None:
         self.app.explorer_open_in_workbench()  # type: ignore[attr-defined]
@@ -482,7 +524,7 @@ class ExplorerFilesFinderPane(Static):
                     return
         for line_y, idx in self._row_indices:
             if line_y == event.y:
-                app.explorer_set_right_cursor(idx)
+                app.explorer_click_select("right", idx, ctrl=event.ctrl, shift=event.shift)
                 return
 
     def on_focus(self) -> None:
@@ -585,7 +627,7 @@ class ExplorerFilesFinderPane(Static):
             else:
                 out.append(prefix, style=f"bold {pal['accent']}" if is_marked else str(pal["dim"]))
                 out.append(tag, style=f"bold {pal['accent']}" if hit.is_dir else f"bold {pal['source']}")
-                out.append(f" {rel:<{path_w}} ", style=str(pal["ink"]))
+                out.append(f" {rel:<{path_w}} ", style=f"bold {pal['accent']}" if is_marked else str(pal["ink"]))
                 out.append(f"{meta_txt:>{meta_w}}", style=str(pal["dim"]))
                 if badge:
                     out.append(badge, style=f"bold {pal['accent']}" if grp == app.active_group else str(pal["source"]))
@@ -635,7 +677,8 @@ class ExplorerFilesFinderPane(Static):
         sort_pill = f"o {sort_lbl}"
 
         out.append("FILES IN: ", style=f"bold {pal['dim']}")
-        cnt_txt = f" ({len(files)})"
+        vis_tag = " [VIS]" if (getattr(app, "explorer_visual_pane", "") == "right" and getattr(app, "explorer_visual_anchor", None) is not None) else ""
+        cnt_txt = f" ({len(files)}){vis_tag}"
         grp_txt = f" ★ {clip(grp, 9).rstrip()}" if grp else ""
         name_budget = max(8, w - 10 - len(cnt_txt) - len(grp_txt) - len(sort_pill) - 2)
         name_clip = clip(target_name, name_budget).rstrip()
@@ -729,7 +772,7 @@ class ExplorerFilesFinderPane(Static):
                 out.append(clip(row, w).rstrip() + "\n", style=f"bold {sel_fg} on {pal['selected']}")
             else:
                 out.append(prefix, style=f"bold {pal['accent']}" if is_marked else str(pal["dim"]))
-                out.append(f"{n_col:<{name_w}}", style=str(pal["ink"]))
+                out.append(f"{n_col:<{name_w}}", style=f"bold {pal['accent']}" if is_marked else str(pal["ink"]))
                 if show_type:
                     t_color = pal["warn"] if fl.is_link else (pal["source"] if ftype in _HIGHLIGHT_EXTS else pal["dim"])
                     out.append(f" {ftype:<{type_w}}", style=str(t_color))

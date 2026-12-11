@@ -5,6 +5,7 @@ import os
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from typing import Sequence
 
 SORT_MODES = ("name_asc", "name_desc", "size_desc", "modified_desc")
 SORT_LABELS: dict[str, str] = {
@@ -116,6 +117,40 @@ class MarkedQueue:
 
     def discard(self, path: str) -> None:
         self._items.pop(norm_key(path), None)
+
+    def mark_many(self, entries: Sequence[Entry], root_path: str) -> int:
+        """Add multiple entries to the marked queue. Returns count newly added."""
+        added = 0
+        for entry in entries:
+            key = norm_key(entry.path)
+            if key not in self._items:
+                added += 1
+            self._items[key] = MarkedItem(
+                path=entry.path,
+                name=entry.name,
+                kind=entry.kind,
+                size=entry.size,
+                root_path=root_path,
+            )
+        return added
+
+    def unmark_many(self, paths: Sequence[str]) -> int:
+        """Remove multiple paths from the marked queue. Returns count removed."""
+        removed = 0
+        for path in paths:
+            if self._items.pop(norm_key(path), None) is not None:
+                removed += 1
+        return removed
+
+    def toggle_all(self, entries: Sequence[Entry], root_path: str) -> tuple[bool, int]:
+        """Mark all entries, or unmark them if all are already marked. Returns (marked_now, count)."""
+        if not entries:
+            return False, 0
+        if all(self.contains(e.path) for e in entries):
+            removed = self.unmark_many([e.path for e in entries])
+            return False, removed
+        self.mark_many(entries, root_path)
+        return True, len(entries)
 
     def clear(self) -> int:
         count = len(self._items)

@@ -502,6 +502,12 @@ class FolioApp(App[None]):
         self._explorer_folder_cache: dict[str, DirListing] = {}
         self._explorer_last_focus_pane: str = "center"
         self._explorer_dossier_sig: tuple[str, str, bool, bool, int] | None = None
+        self.explorer_mark_anchor_center: int | None = None
+        self.explorer_mark_anchor_right: int | None = None
+        self.explorer_visual_pane: str = ""
+        self.explorer_visual_anchor: int | None = None
+        self._explorer_visual_span_paths: set[str] = set()
+        self._explorer_visual_preexisting: set[str] = set()
         self._pending_workbench_select_path: str = ""
 
         for p in PALETTES.values():
@@ -651,6 +657,11 @@ class FolioApp(App[None]):
             self.log_event(f"Folder unavailable: {path}", severity="error")
             return
         resolved = str(folder.resolve())
+        self._explorer_clear_visual()
+        try:
+            self.query_one("#tree", FolioTree).clear_visual_mode()
+        except Exception:
+            pass
         if self.view_mode == "explorer":
             self._cancel_explorer_find()
             self.view_mode = "workbench"
@@ -864,6 +875,9 @@ class FolioApp(App[None]):
 
     def _explorer_load_dir(self, path: str, *, select_child: str = "", refresh: bool = True) -> None:
         resolved = os.path.abspath(str(Path(path).expanduser()))
+        self._explorer_clear_visual()
+        self.explorer_mark_anchor_center = None
+        self.explorer_mark_anchor_right = None
         self.explorer_dir = resolved
         self._explorer_last_focus_pane = "center"
         pkeys = self._explorer_pinned_keys()
@@ -968,6 +982,8 @@ class FolioApp(App[None]):
             return
         self.explorer_folder_cursor = new_idx
         self._explorer_sync_right_listing()
+        if self.explorer_visual_pane == "center" and self.explorer_visual_anchor is not None:
+            self._explorer_apply_visual_span("center")
         self.refresh_surfaces()
 
     def explorer_set_center_cursor(self, idx: int) -> None:
@@ -976,6 +992,8 @@ class FolioApp(App[None]):
             return
         self.explorer_folder_cursor = max(0, min(idx, len(folders) - 1))
         self._explorer_sync_right_listing()
+        if self.explorer_visual_pane == "center" and self.explorer_visual_anchor is not None:
+            self._explorer_apply_visual_span("center")
         self.refresh_surfaces()
 
     def explorer_move_right(self, delta: int) -> None:
@@ -983,6 +1001,8 @@ class FolioApp(App[None]):
         if total <= 0:
             return
         self.explorer_right_cursor = max(0, min(self.explorer_right_cursor + delta, total - 1))
+        if self.explorer_visual_pane == "right" and self.explorer_visual_anchor is not None:
+            self._explorer_apply_visual_span("right")
         self.refresh_surfaces()
 
     def explorer_set_right_cursor(self, idx: int) -> None:
@@ -991,6 +1011,8 @@ class FolioApp(App[None]):
             return
         self.explorer_right_cursor = max(0, min(idx, total - 1))
         self.query_one("#explorer-right", ExplorerFilesFinderPane).focus()
+        if self.explorer_visual_pane == "right" and self.explorer_visual_anchor is not None:
+            self._explorer_apply_visual_span("right")
         self.refresh_surfaces()
 
     def explorer_move_parent(self, delta: int) -> None:
@@ -1068,14 +1090,201 @@ class FolioApp(App[None]):
         self.refresh_surfaces()
         self.query_one("#explorer-center", MillerCurrentPane).focus()
 
-    def explorer_toggle_mark(self) -> None:
-        entry = self._explorer_selected_entry()
-        if entry is None:
+    def _explorer_clear_visual(self) -> None:
+        self.explorer_visual_pane = ""
+        self.explorer_visual_anchor = None
+        self._explorer_visual_span_paths.clear()
+        self._explorer_visual_preexisting.clear()
+
+    def _explorer_entries_for_pane(self, pane: str) -> tuple[list[Entry], str]:
+        if pane == "center" and not self.explorer_finder_active:
+            root_ref = self.explorer_dir or os.getcwd()
+            entries = [
+                Entry(
+                    uid=norm_key(f.path),
+                    name=f.name,
+                    kind="folder",
+                    path=f.path,
+                    modified=f.modified,
+                    filetype="Folder",
+                    is_link=f.is_link,
+                )
+                for f in self.explorer_center_listing.folders
+            ]
+            return entries, root_ref
+        if self.explorer_finder_active:
+            root_ref = self.explorer_find_root or self.explorer_dir or os.getcwd()
+            entries = [
+                Entry(
+                    uid=norm_key(h.path),
+                    name=h.name,
+                    kind="folder" if h.is_dir else "file",
+                    path=h.path,
+                    size=h.size,
+                    filetype="Folder" if h.is_dir else (Path(h.name).suffix.lstrip(".").upper() or "File"),
+                )
+                for h in self.explorer_find_hits
+            ]
+            return entries, root_ref
+        root_ref = self.explorer_right_listing.path or self.explorer_dir or os.getcwd()
+        entries = [
+            Entry(
+                uid=norm_key(fl.path),
+                name=fl.name,
+                kind="file",
+                path=fl.path,
+                size=fl.size,
+                modified=fl.modified,
+                filetype=fl.ext,
+                is_link=fl.is_link,
+            )
+            for fl in self.explorer_right_listing.files
+        ]
+        return entries, root_ref
+
+    def _explorer_apply_visual_span(self, pane: str) -> None:
+        if self.explorer_visual_anchor is None or self.explorer_visual_pane != pane:
             return
-        root_ref = self.explorer_find_root if self.explorer_finder_active else (self.explorer_dir or str(Path(entry.path).parent))
+        entries, root_ref = self._explorer_entries_for_pane(pane)
+        if not entries:
+            return
+        cur = self.explorer_folder_cursor if pane == "center" else self.explorer_right_cursor
+        lo = max(0, min(self.explorer_visual_anchor, cur))
+        hi = min(len(entries) - 1, max(self.explorer_visual_anchor, cur))
+        new_entries = entries[lo : hi + 1]
+        new_paths = {e.path for e in new_entries}
+        drop_paths = [p for p in self._explorer_visual_span_paths if p not in new_paths and norm_key(p) not in self._explorer_visual_preexisting]
+        if drop_paths:
+            self.marked.unmark_many(drop_paths)
+        if new_entries:
+            self.marked.mark_many(new_entries, root_ref)
+        self._explorer_visual_span_paths = new_paths
+
+    def explorer_toggle_mark(self, *, pane: str = "", advance: bool = True) -> None:
+        if not pane:
+            if self.explorer_finder_active:
+                pane = "right"
+            else:
+                try:
+                    pane = "right" if self.query_one("#explorer-right", ExplorerFilesFinderPane).has_focus else "center"
+                except Exception:
+                    pane = "center"
+        entries, root_ref = self._explorer_entries_for_pane(pane)
+        if not entries:
+            return
+        self._explorer_clear_visual()
+        cur = self.explorer_folder_cursor if pane == "center" else self.explorer_right_cursor
+        cur = max(0, min(cur, len(entries) - 1))
+        entry = entries[cur]
         now_marked = self.marked.toggle(entry, root_ref)
+        if pane == "center":
+            self.explorer_mark_anchor_center = cur
+            if advance and cur < len(entries) - 1:
+                self.explorer_folder_cursor = cur + 1
+                self._explorer_sync_right_listing()
+        else:
+            self.explorer_mark_anchor_right = cur
+            if advance and cur < len(entries) - 1:
+                self.explorer_right_cursor = cur + 1
         verb = "Marked" if now_marked else "Unmarked"
         self.log_event(f"{verb} {entry.name} · {self.marked.count} in queue")
+        self.refresh_surfaces()
+
+    def explorer_range_step(self, pane: str, delta: int) -> None:
+        entries, root_ref = self._explorer_entries_for_pane(pane)
+        if not entries:
+            return
+        self._explorer_clear_visual()
+        cur = self.explorer_folder_cursor if pane == "center" else self.explorer_right_cursor
+        cur = max(0, min(cur, len(entries) - 1))
+        nxt = max(0, min(cur + delta, len(entries) - 1))
+        batch = [entries[cur]] if cur == nxt else [entries[cur], entries[nxt]]
+        self.marked.mark_many(batch, root_ref)
+        if pane == "center":
+            if self.explorer_mark_anchor_center is None:
+                self.explorer_mark_anchor_center = cur
+            self.explorer_folder_cursor = nxt
+            self._explorer_sync_right_listing()
+        else:
+            if self.explorer_mark_anchor_right is None:
+                self.explorer_mark_anchor_right = cur
+            self.explorer_right_cursor = nxt
+        self.log_event(f"Range selected · {self.marked.count} in queue")
+        self.refresh_surfaces()
+
+    def explorer_toggle_visual(self, pane: str) -> None:
+        entries, _root_ref = self._explorer_entries_for_pane(pane)
+        if not entries:
+            return
+        if self.explorer_visual_anchor is not None and self.explorer_visual_pane == pane:
+            self._explorer_clear_visual()
+            self.log_event(f"Visual range locked · {self.marked.count} in queue")
+            self.refresh_surfaces()
+            return
+        cur = self.explorer_folder_cursor if pane == "center" else self.explorer_right_cursor
+        cur = max(0, min(cur, len(entries) - 1))
+        self.explorer_visual_pane = pane
+        self.explorer_visual_anchor = cur
+        if pane == "center":
+            self.explorer_mark_anchor_center = cur
+        else:
+            self.explorer_mark_anchor_right = cur
+        self._explorer_visual_preexisting = {norm_key(it.path) for it in self.marked.items()}
+        self._explorer_visual_span_paths = set()
+        self._explorer_apply_visual_span(pane)
+        self.log_event("Visual range mode · ↑↓ sweep · v keep · Esc exit")
+        self.refresh_surfaces()
+
+    def explorer_select_all(self, pane: str) -> None:
+        entries, root_ref = self._explorer_entries_for_pane(pane)
+        if not entries:
+            return
+        self._explorer_clear_visual()
+        marked_now, count = self.marked.toggle_all(entries, root_ref)
+        verb = "Marked" if marked_now else "Unmarked"
+        self.log_event(f"{verb} all {count} item(s) · {self.marked.count} in queue")
+        self.refresh_surfaces()
+
+    def explorer_click_select(self, pane: str, idx: int, *, ctrl: bool = False, shift: bool = False) -> None:
+        entries, root_ref = self._explorer_entries_for_pane(pane)
+        if not entries:
+            return
+        idx = max(0, min(idx, len(entries) - 1))
+        self._explorer_clear_visual()
+        widget = (
+            self.query_one("#explorer-center", MillerCurrentPane)
+            if pane == "center"
+            else self.query_one("#explorer-right", ExplorerFilesFinderPane)
+        )
+        widget.focus()
+        if shift:
+            anchor = (
+                (self.explorer_mark_anchor_center if self.explorer_mark_anchor_center is not None else self.explorer_folder_cursor)
+                if pane == "center"
+                else (self.explorer_mark_anchor_right if self.explorer_mark_anchor_right is not None else self.explorer_right_cursor)
+            )
+            lo, hi = min(anchor, idx), max(anchor, idx)
+            batch = entries[lo : hi + 1]
+            self.marked.mark_many(batch, root_ref)
+            if pane == "center":
+                self.explorer_folder_cursor = idx
+                self._explorer_sync_right_listing()
+            else:
+                self.explorer_right_cursor = idx
+            self.log_event(f"Range marked {len(batch)} item(s) · {self.marked.count} in queue")
+            self.refresh_surfaces()
+            return
+        if pane == "center":
+            self.explorer_folder_cursor = idx
+            self.explorer_mark_anchor_center = idx
+            self._explorer_sync_right_listing()
+        else:
+            self.explorer_right_cursor = idx
+            self.explorer_mark_anchor_right = idx
+        if ctrl:
+            now_marked = self.marked.toggle(entries[idx], root_ref)
+            verb = "Marked" if now_marked else "Unmarked"
+            self.log_event(f"{verb} {entries[idx].name} · {self.marked.count} in queue")
         self.refresh_surfaces()
 
     def explorer_open_in_workbench(self) -> None:
@@ -1121,6 +1330,8 @@ class FolioApp(App[None]):
 
     def _clear_explorer_finder(self, *, refresh: bool = True) -> None:
         self._cancel_explorer_find()
+        self._explorer_clear_visual()
+        self.explorer_mark_anchor_right = None
         self.explorer_finder_active = False
         self.explorer_find_query = ""
         self.explorer_find_hits = ()
@@ -1150,6 +1361,8 @@ class FolioApp(App[None]):
             self.log_event("Select a valid root folder before running Finder", severity="warning")
             return
         self._cancel_explorer_find()
+        self._explorer_clear_visual()
+        self.explorer_mark_anchor_right = None
         gen = self.explorer_find_generation
         cancel_ev = threading.Event()
         self._explorer_find_cancel = cancel_ev
@@ -1247,6 +1460,10 @@ class FolioApp(App[None]):
             return
         inp = self.query_one("#filter-input", Input)
         if self.view_mode == "workbench":
+            try:
+                self.query_one("#tree", FolioTree).clear_visual_mode()
+            except Exception:
+                pass
             if not self.explorer_dir:
                 seed = self.root.path if self.root is not None else os.getcwd()
                 self._seed_explorer_from_path(seed, prefer_parent=True)
@@ -1262,6 +1479,7 @@ class FolioApp(App[None]):
         else:
             self._cancel_explorer_find()
             self._cancel_explorer_preview()
+            self._explorer_clear_visual()
             self.view_mode = "workbench"
             with inp.prevent(Input.Changed):
                 inp.value = self.content_query if self.search_input_mode == "content" else self.filter_query
@@ -2016,7 +2234,11 @@ class FolioApp(App[None]):
         if isinstance(self.screen, ModalScreen):
             return
         if self.view_mode == "explorer":
-            if self.query_one("#filter-input", Input).has_focus:
+            if self.explorer_visual_anchor is not None:
+                self._explorer_clear_visual()
+                self.log_event(f"Exited visual mode · {self.marked.count} in queue")
+                self.refresh_surfaces()
+            elif self.query_one("#filter-input", Input).has_focus:
                 target = "#explorer-right" if self.explorer_finder_active else "#explorer-center"
                 self.query_one(target).focus()
             elif self.query_one("#inspector", DossierInspector).has_focus:
@@ -2032,7 +2254,12 @@ class FolioApp(App[None]):
             else:
                 self.query_one("#explorer-center", MillerCurrentPane).focus()
             return
-        if self.query_one("#filter-input", Input).has_focus:
+        tree = self.query_one("#tree", FolioTree)
+        if tree.visual_anchor is not None:
+            tree.clear_visual_mode()
+            self.log_event(f"Exited visual mode · {self.marked.count} in queue")
+            self.refresh_surfaces()
+        elif self.query_one("#filter-input", Input).has_focus:
             self.query_one("#tree", FolioTree).focus()
         elif self.log_open:
             self.action_toggle_log()
@@ -2667,6 +2894,11 @@ class FolioApp(App[None]):
         )
 
     def action_clear_marks(self) -> None:
+        self._explorer_clear_visual()
+        try:
+            self.query_one("#tree", FolioTree).clear_visual_mode()
+        except Exception:
+            pass
         cleared = self.marked.clear()
         self.log_event(f"Cleared {cleared} marked item(s)")
         self.refresh_surfaces()
