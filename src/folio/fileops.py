@@ -319,14 +319,29 @@ def execute_transfer(
     )
 
 
+_WINDOWS_RESERVED_NAMES = frozenset(
+    {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
+)
+_WINDOWS_ILLEGAL_CHARS = frozenset('<>:"|?*')
+
+
 def _validate_single_name(name: str, kind_label: str) -> str:
     cleaned = name.strip()
     if not cleaned:
         raise FileOpError(f"Enter a {kind_label} name.")
     if "\0" in cleaned or "/" in cleaned or "\\" in cleaned:
         raise FileOpError(f"{kind_label.capitalize()} name cannot contain path separators or NUL.")
+    if any(ord(ch) < 32 for ch in cleaned):
+        raise FileOpError(f"{kind_label.capitalize()} name cannot contain control characters.")
+    if any(ch in _WINDOWS_ILLEGAL_CHARS for ch in cleaned):
+        raise FileOpError(f"{kind_label.capitalize()} name cannot contain Windows-reserved characters (<>:\"|?*).")
     if cleaned in {".", ".."}:
         raise FileOpError(f"Invalid {kind_label} name: {cleaned}")
+    if cleaned.endswith("."):
+        raise FileOpError(f"{kind_label.capitalize()} name cannot end with a trailing dot.")
+    stem = cleaned.split(".", 1)[0].rstrip(" ").casefold()
+    if stem in _WINDOWS_RESERVED_NAMES:
+        raise FileOpError(f"'{cleaned}' is a Windows-reserved device name.")
     return cleaned
 
 

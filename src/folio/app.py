@@ -173,12 +173,12 @@ class AddFolderModal(ModalScreen[str | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="modal-box"):
-            yield Static(self._title, id="modal-title")
-            yield Static(self._help_text, id="modal-help")
+            yield Static(self._title, id="modal-title", markup=False)
+            yield Static(self._help_text, id="modal-help", markup=False)
             yield Input(value=self._initial, placeholder="/path/to/folder or D:\\Projects\\...", id="folder-path")
-            yield Static("", id="modal-error")
+            yield Static("", id="modal-error", markup=False)
             with Horizontal(id="modal-buttons"):
-                yield Button(self._submit_label, id="open-btn", variant="primary", compact=True)
+                yield Button(Text(self._submit_label), id="open-btn", variant="primary", compact=True)
                 yield Button("esc  Cancel", id="cancel-btn", compact=True)
 
     def _submit(self) -> None:
@@ -994,6 +994,8 @@ class FolioApp(App[None]):
         self.refresh_surfaces()
 
     def explorer_move_parent(self, delta: int) -> None:
+        if self.explorer_finder_active:
+            return
         if self.explorer_parent_dir is None:
             anchors = self.explorer_anchors
             if not anchors:
@@ -1015,6 +1017,8 @@ class FolioApp(App[None]):
 
     def explorer_select_parent_path(self, path: str) -> None:
         if os.path.isdir(path):
+            if self.explorer_finder_active:
+                self._clear_explorer_finder(refresh=False)
             self._explorer_load_dir(path)
             self.query_one("#explorer-center", MillerCurrentPane).focus()
 
@@ -1045,10 +1049,14 @@ class FolioApp(App[None]):
             self.query_one("#explorer-right", ExplorerFilesFinderPane).focus()
 
     def explorer_glide_up(self) -> None:
+        if self.explorer_finder_active:
+            self._clear_explorer_finder(refresh=False)
         if not self.explorer_dir:
             return
         pdir = parent_directory(self.explorer_dir)
         if pdir is None:
+            self.refresh_surfaces()
+            self.query_one("#explorer-center", MillerCurrentPane).focus()
             self.log_event("Already at filesystem root · press d to switch drives/anchors")
             return
         prev = self.explorer_dir

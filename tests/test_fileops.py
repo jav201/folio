@@ -309,3 +309,37 @@ def test_send_to_trash_dispatches_win32_gio_and_xdg_fallback(monkeypatch, tmp_pa
     assert not f1.exists()
     assert (xdg_home / "Trash" / "files" / "old_log.txt").read_text(encoding="utf-8") == "log"
     assert (xdg_home / "Trash" / "info" / "old_log.txt.trashinfo").exists()
+
+
+def test_safe_rename_and_create_folder_block_windows_reserved_names_illegal_chars_and_trailing_dots(tmp_path: Path):
+    src = tmp_path / "clean.txt"
+    src.write_text("ok", encoding="utf-8")
+
+    bad_names = (
+        "CON",
+        "prn",
+        "AUX",
+        "nul.txt",
+        "COM1",
+        "lpt9.log",
+        "bad<name.txt",
+        "bad>name.txt",
+        "bad:name.txt",
+        'bad"name.txt',
+        "bad|name.txt",
+        "bad?name.txt",
+        "bad*name.txt",
+        "ctrl\x07bell.txt",
+        "trailing_dot.",
+    )
+    for bad in bad_names:
+        with pytest.raises(FileOpError):
+            safe_rename(str(src), bad)
+        with pytest.raises(FileOpError):
+            safe_create_folder(str(tmp_path), bad)
+
+    # Valid names with dots, brackets, or reserved-looking prefixes remain allowed
+    for ok_name in ("console.txt", "com10.log", "report[2026].txt", ".hidden_cfg"):
+        created = safe_create_folder(str(tmp_path), ok_name)
+        assert created.is_dir()
+        created.rmdir()

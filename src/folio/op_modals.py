@@ -290,8 +290,8 @@ class OperationReviewModal(ModalScreen[OperationOutcome | None]):
             row_lbl = "Quick dest:  "
 
         with Vertical(id="op-dialog"):
-            yield Static(f"{self.verb} · REVIEW OPERATION PLAN", id="op-title")
-            yield Static("", id="op-summary")
+            yield Static(f"{self.verb} · REVIEW OPERATION PLAN", id="op-title", markup=False)
+            yield Static("", id="op-summary", markup=False)
             with Horizontal(id="op-dest-row"):
                 yield Static("Destination: ", id="op-dest-lbl")
                 yield Input(value=self.initial_dest, placeholder="Destination directory path", id="op-dest")
@@ -299,9 +299,9 @@ class OperationReviewModal(ModalScreen[OperationOutcome | None]):
                 with Horizontal(id="op-pins-row"):
                     yield Static(row_lbl, id="op-pins-lbl")
                     for idx, (lbl, _path) in enumerate(self._quick_dests, start=1):
-                        yield Button(f"Alt+{idx} {clip(lbl, 14).rstrip()}", id=f"qdest-{idx}", compact=True)
+                        yield Button(Text(f"Alt+{idx} {clip(lbl, 14).rstrip()}"), id=f"qdest-{idx}", compact=True)
             with VerticalScroll(id="op-scroll"):
-                yield Static("", id="op-body")
+                yield Static("", id="op-body", markup=False)
             with Horizontal(id="op-buttons"):
                 yield Button(f"Alt+C  Commit {self.verb.lower()}", id="op-commit", variant="primary", compact=True)
                 yield Button("Alt+P  Policy", id="op-policy", compact=True)
@@ -666,12 +666,12 @@ class NamePromptModal(ModalScreen[str | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="modal-box"):
-            yield Static(self._title, id="modal-title")
-            yield Static(self._help, id="modal-help")
+            yield Static(self._title, id="modal-title", markup=False)
+            yield Static(self._help, id="modal-help", markup=False)
             yield Input(value=self._initial, placeholder="Enter name", id="name-input")
-            yield Static("", id="modal-error")
+            yield Static("", id="modal-error", markup=False)
             with Horizontal(id="modal-buttons"):
-                yield Button(self._submit_label, id="apply-btn", variant="primary", compact=True)
+                yield Button(Text(self._submit_label), id="apply-btn", variant="primary", compact=True)
                 yield Button("esc  Cancel", id="cancel-btn", compact=True)
 
     def _submit(self) -> None:
@@ -734,8 +734,8 @@ class ZipCreateModal(ModalScreen[ZipOutcome | None]):
             row_lbl = "Quick dest:  "
 
         with Vertical(id="op-dialog"):
-            yield Static("ZIP · CREATE ARCHIVE", id="op-title")
-            yield Static("", id="op-summary")
+            yield Static("ZIP · CREATE ARCHIVE", id="op-title", markup=False)
+            yield Static("", id="op-summary", markup=False)
             with Horizontal(id="op-name-row"):
                 yield Static("Archive:     ", id="op-name-lbl")
                 yield Input(value=self.initial_name, placeholder="archive_name.zip", id="op-name")
@@ -746,9 +746,9 @@ class ZipCreateModal(ModalScreen[ZipOutcome | None]):
                 with Horizontal(id="op-pins-row"):
                     yield Static(row_lbl, id="op-pins-lbl")
                     for idx, (lbl, _path) in enumerate(self._quick_dests, start=1):
-                        yield Button(f"Alt+{idx} {clip(lbl, 14).rstrip()}", id=f"qdest-{idx}", compact=True)
+                        yield Button(Text(f"Alt+{idx} {clip(lbl, 14).rstrip()}"), id=f"qdest-{idx}", compact=True)
             with VerticalScroll(id="op-scroll"):
-                yield Static("", id="op-body")
+                yield Static("", id="op-body", markup=False)
             with Horizontal(id="op-buttons"):
                 yield Button("Alt+C  Create .zip", id="op-commit", variant="primary", compact=True)
                 yield Button("Alt+P  Policy", id="op-policy", compact=True)
@@ -925,8 +925,8 @@ class ZipExtractModal(ModalScreen[ExtractOutcome | None]):
             row_lbl = "Quick dest:  "
 
         with Vertical(id="op-dialog"):
-            yield Static(f"EXTRACT ZIP · {clip(Path(self.archive_path).name, 46).rstrip()}", id="op-title")
-            yield Static("", id="op-summary")
+            yield Static(f"EXTRACT ZIP · {clip(Path(self.archive_path).name, 46).rstrip()}", id="op-title", markup=False)
+            yield Static("", id="op-summary", markup=False)
             with Horizontal(id="op-dest-row"):
                 yield Static("Extract to:  ", id="op-dest-lbl")
                 yield Input(value=self.initial_dest, placeholder="Target directory path", id="op-dest")
@@ -934,9 +934,9 @@ class ZipExtractModal(ModalScreen[ExtractOutcome | None]):
                 with Horizontal(id="op-pins-row"):
                     yield Static(row_lbl, id="op-pins-lbl")
                     for idx, (lbl, _path) in enumerate(self._quick_dests, start=1):
-                        yield Button(f"Alt+{idx} {clip(lbl, 14).rstrip()}", id=f"qdest-{idx}", compact=True)
+                        yield Button(Text(f"Alt+{idx} {clip(lbl, 14).rstrip()}"), id=f"qdest-{idx}", compact=True)
             with VerticalScroll(id="op-scroll"):
-                yield Static("", id="op-body")
+                yield Static("", id="op-body", markup=False)
             with Horizontal(id="op-buttons"):
                 yield Button("Alt+C  Extract here", id="op-commit", variant="primary", compact=True)
                 yield Button("Alt+P  Policy", id="op-policy", compact=True)
@@ -1090,10 +1090,10 @@ class TrashConfirmModal(ModalScreen[TrashOutcome | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="op-dialog"):
-            yield Static("TRASH · MOVE TO OS RECYCLE BIN / TRASH", id="op-title")
-            yield Static(f"{len(self.source_paths)} item(s) · reversible via OS Trash (never permanent rm)", id="op-summary")
+            yield Static("TRASH · MOVE TO OS RECYCLE BIN / TRASH", id="op-title", markup=False)
+            yield Static(f"{len(self.source_paths)} item(s) · reversible via OS Trash (never permanent rm)", id="op-summary", markup=False)
             with VerticalScroll(id="op-scroll"):
-                yield Static("", id="op-body")
+                yield Static("", id="op-body", markup=False)
             with Horizontal(id="op-buttons"):
                 yield Button("Alt+D  Move to Trash", id="op-commit", variant="primary", compact=True)
                 yield Button("esc  Cancel", id="op-cancel", compact=True)
@@ -1182,7 +1182,7 @@ class ToolLauncherModal(ModalScreen[ToolSpec | str | None]):
         )
         heading = "POWERSHELL COMMAND" if self._initial_query.startswith(">") else "SEND TO / RUN TOOL"
         with Vertical(id="hub-dialog"):
-            yield Static(f"{heading} · {tgt_lbl}", id="modal-title")
+            yield Static(f"{heading} · {tgt_lbl}", id="modal-title", markup=False)
             yield Input(
                 value=self._initial_query,
                 placeholder="Filter tools, or '> alias' / '> Get-Content {path} -Tail 40' · ↑↓ select…",
@@ -1420,10 +1420,10 @@ class CommandOutputModal(ModalScreen[None]):
             else (f"ERROR · {r.error}" if r.error else (f"✓ exit 0" if r.returncode == 0 else f"✗ exit {r.returncode}"))
         )
         with Vertical(id="op-dialog"):
-            yield Static(f"OUTPUT · {clip(r.tool_label, 54).rstrip()}", id="op-title")
-            yield Static(f"{status} · cwd: {clip(r.cwd, 52).rstrip()}", id="op-summary")
+            yield Static(f"OUTPUT · {clip(r.tool_label, 54).rstrip()}", id="op-title", markup=False)
+            yield Static(f"{status} · cwd: {clip(r.cwd, 52).rstrip()}", id="op-summary", markup=False)
             with VerticalScroll(id="op-scroll"):
-                yield Static("", id="op-body")
+                yield Static("", id="op-body", markup=False)
             with Horizontal(id="op-buttons"):
                 yield Button("Alt+Y  Copy output", id="copy-out-btn", compact=True)
                 yield Button("esc  Close", id="close-btn", variant="primary", compact=True)
