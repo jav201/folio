@@ -1,0 +1,153 @@
+{
+  "title": "folio v1.2 — Round 4: Big-Screen / 1440p Mode (3 Architecture Options)",
+  "subtitle": "All 3 options auto-activate on wide 1440p terminals (half-screen 150x44 and full-screen 200x52), stay switchable via `w` (AUTO/BIG/COMPACT), and unlock Tall Live Dossier Previews (28+ lines text, 16-byte wide hex, ZIP manifests) + Rich FolioTree columns.",
+  "question": "Which Big-Screen (1440p) layout — or recombination — should we implement into folio?",
+  "variants": [
+    {
+      "id": "A",
+      "name": "Option A — Command Center (Live Dock + Miller + Live Preview)",
+      "summary": "Keeps QuickDock (`[1]-[9]` pins, Other Groups, Recents, Marked Queue) LIVE inside Explorer AND Root Finder alongside Miller columns AND a Live Dossier Preview pane (5 panes at full 200x52; 4 panes at half 150x44 with Parent collapsed).",
+      "pros": [
+        "Every core surface visible at once on full 1440p: QuickDock + Parent + Folders + Files + Live Dossier Preview",
+        "Zero disorientation toggling between Workbench (`f`) and Explorer — your left QuickDock stays anchored identically",
+        "Watch folders pop straight into `[1]-[9]` in your Dock while simultaneously reading live file previews on the right"
+      ],
+      "cons": [
+        "5 columns at 200 cols gives slightly tighter Files and Finder width compared to Option B",
+        "At half-1440p (150x44), Parent column collapses to preserve breathing room for Dock + Folders + Files + Preview"
+      ],
+      "frames": [
+        {
+          "label": "Full-1440p Explorer: 5-Pane Command Center (200x52)",
+          "path": "captures/png/optA__explorer_200x52.png",
+          "size": "200x52",
+          "callouts": [
+            "QuickDock stays live on far left alongside Parent | Folders | Files | Tall Live Dossier Preview",
+            "Live Dossier shows 27+ lines of torque_map.a2l with 1-row quick-action chips right inside Explorer"
+          ]
+        },
+        {
+          "label": "Half-1440p Explorer: 4-Pane Adaptation (150x44)",
+          "path": "captures/png/optA__explorer_150x44.png",
+          "size": "150x44",
+          "callouts": [
+            "Parent collapses cleanly below 180 cols so Dock + Folders + Files + Live Preview stay readable"
+          ]
+        },
+        {
+          "label": "Full-1440p Root Finder: Dock + Root + Hits + Live Hit Preview (200x52)",
+          "path": "captures/png/optA__finder_200x52.png",
+          "size": "200x52",
+          "callouts": [
+            "Arrow down Finder hits and read each file live in the right Dossier while seeing your Dock groups on the left"
+          ]
+        },
+        {
+          "label": "Full-1440p Workbench: Rich Tree + 16-Byte Wide Hex Dossier (200x52)",
+          "path": "captures/png/optA__workbench_200x52.png",
+          "size": "200x52",
+          "callouts": [
+            "Expanded 28-col Dock, 14-cell SCALE bar + FILES + TYPE + SIZE + MODIFIED, and 16-byte classic hex dump"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "name": "Option B — Fluid Miller + Tall Preview (Calm & Spacious)",
+      "summary": "Maximizes horizontal breathing room on both half-1440p and full-1440p: 4 generous Miller columns (`Parent` | `Folders` | `Files` with full `MODIFIED` | `Tall Live Dossier Preview`) in Explorer, wide 3-pane Root Finder + Live Hit Preview, and zero extra bottom chrome.",
+      "pros": [
+        "Most spacious Files table (full `NAME · TYPE · SIZE · MODIFIED` fits cleanly even on half-1440p) and widest Live Dossier Preview",
+        "Keeps all 4 Miller+Preview columns intact at BOTH half-1440p (150x44) and full-1440p (200x52) without dropping Parent",
+        "Widest Root Finder results column (45%) + spacious 39% Live Hit Preview — zero cramped columns"
+      ],
+      "cons": [
+        "QuickDock (`[1]-[9]` slot list) remains Workbench-only (Explorer still shows inline `★ Group` badges + top-bar active group)"
+      ],
+      "frames": [
+        {
+          "label": "Full-1440p Explorer: 4-Pane Fluid Miller + Tall Preview (200x52)",
+          "path": "captures/png/optB__explorer_200x52.png",
+          "size": "200x52",
+          "callouts": [
+            "Generous 4-column split: Parent | Folders | full-column Files | spacious Tall Dossier Preview",
+            "No Dock rail in Explorer gives maximum horizontal room to long filenames and code previews"
+          ]
+        },
+        {
+          "label": "Half-1440p Explorer: Full 4-Pane Miller Still Fits (150x44)",
+          "path": "captures/png/optB__explorer_150x44.png",
+          "size": "150x44",
+          "callouts": [
+            "Even at half-1440p (150x44), Parent + Folders + Files + Live Preview all remain visible and crisp"
+          ]
+        },
+        {
+          "label": "Full-1440p Root Finder: Wide 45% Hits + 39% Live Hit Preview (200x52)",
+          "path": "captures/png/optB__finder_200x52.png",
+          "size": "200x52",
+          "callouts": [
+            "Spacious Finder hits with zero truncation alongside a tall live preview of the highlighted file"
+          ]
+        },
+        {
+          "label": "Full-1440p Workbench: Rich Tree + Wide 42% Tall Dossier (200x52)",
+          "path": "captures/png/optB__workbench_200x52.png",
+          "size": "200x52",
+          "callouts": [
+            "Calm 3-pane Workbench with 14-cell bars, FILES column, and wide 16-byte hex + strings Dossier"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "name": "Option C — Full-Screen Cockpit (Docked Queue & Live Activity Console)",
+      "summary": "Builds on Option B's spacious columns and uses 1440p's 50+ vertical rows for a **docked 6-row bottom split console**: left side shows your live `Marked Queue Staging` table across folders, right side shows `Live Activity & Last PowerShell Output` — replacing the 1-line log strip.",
+      "pros": [
+        "Turns 1440p height into a true command cockpit: inspect files, stage cross-folder copies/zips, and read recent PowerShell/event results simultaneously",
+        "Zero modal friction for checking what's in your Marked Queue or verifying the last SHA-256 / script exit status",
+        "Still keeps chrome well under budget (`< 8%` top/bottom chrome) while keeping 38+ workspace rows above the console"
+      ],
+      "cons": [
+        "Uses 7 vertical rows at the bottom (reduces preview line height from ~36 lines to ~29 lines on a 52-row screen)",
+        "More visual density if you prefer a quieter minimal workspace"
+      ],
+      "frames": [
+        {
+          "label": "Full-1440p Explorer Cockpit: 4 Columns + Docked Queue/Log Console (200x52)",
+          "path": "captures/png/optC__explorer_200x52.png",
+          "size": "200x52",
+          "callouts": [
+            "Top: spacious 4-col Miller + Tall Dossier Preview",
+            "Bottom: docked split console showing Marked Queue (paths + sizes) on left and Live Activity / PowerShell output on right"
+          ]
+        },
+        {
+          "label": "Half-1440p Explorer Cockpit (150x44)",
+          "path": "captures/png/optC__explorer_150x44.png",
+          "size": "150x44",
+          "callouts": [
+            "Clean half-1440p fit with docked staging queue and live activity strip"
+          ]
+        },
+        {
+          "label": "Full-1440p Root Finder Cockpit (200x52)",
+          "path": "captures/png/optC__finder_200x52.png",
+          "size": "200x52",
+          "callouts": [
+            "Mark hits straight from Root Finder (`Space`) and watch them populate the bottom staging queue live"
+          ]
+        },
+        {
+          "label": "Full-1440p Workbench Cockpit (200x52)",
+          "path": "captures/png/optC__workbench_200x52.png",
+          "size": "200x52",
+          "callouts": [
+            "Full Workbench + 16-byte hex dump + live docked Marked Queue and PowerShell activity console"
+          ]
+        }
+      ]
+    }
+  ]
+}
