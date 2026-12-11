@@ -74,7 +74,16 @@ from folio.op_modals import (
     ZipCreateModal,
     ZipExtractModal,
 )
-from folio.preview import FilePreview, read_file_preview
+from folio.preview import (
+    BIG_HEX_BYTES,
+    BIG_MAX_HEAD_LINES,
+    BIG_MAX_LINE_LEN,
+    BIG_MAX_STRINGS,
+    BIG_MAX_TAIL_LINES,
+    BIG_MAX_ZIP_LINES,
+    FilePreview,
+    read_file_preview,
+)
 from folio.scanner import (
     DirectoryMetadata,
     MetadataScanner,
@@ -95,7 +104,12 @@ from folio.tools import (
     run_tool_capture,
     run_tool_detached,
 )
-from folio.widgets import DossierInspector, EventLog, FolioTree, KeyLegendBar, QuickDock
+from folio.widgets import CockpitConsole, DossierInspector, EventLog, FolioTree, KeyLegendBar, QuickDock
+
+LAYOUT_MODES = ("auto", "big", "compact")
+BIG_SCREEN_AUTO_WIDTH = 145
+BIG_SCREEN_MIN_WIDTH = 130
+COCKPIT_MIN_HEIGHT = 36
 
 
 class ScanMessage(Message):
@@ -214,8 +228,9 @@ class FolioCommands(Provider):
             ("Cycle sort order (o)", f"Current: {SORT_LABELS.get(app.sort_mode, 'NAME A-Z')}", app.action_cycle_sort),
             ("Cycle bar style (b)", f"Current: {app.bar_form.upper()} (block/braille/line)", app.action_cycle_bars),
             ("Cycle palette (t)", f"Current: {PALETTES[app.palette_name].label}", app.action_cycle_palette),
+            ("Cycle Big-Screen layout mode (w)", f"Current: {app.layout_mode.upper()} (auto/big/compact)", app.action_cycle_layout_mode),
             ("Clear marked queue (X)", f"{app.marked.count} item(s) marked", app.action_clear_marks),
-            ("Toggle event log (l)", "Expand or collapse bounded event history", app.action_toggle_log),
+            ("Toggle Cockpit console / event log (l)", "Collapse/expand Cockpit console or event history", app.action_toggle_log),
             ("Keymap help (?)", "Show all keyboard shortcuts", app.action_help),
             ("Quit & cd to selected folder (Q)", "Exit folio and hand off selected directory to shell wrapper", app.action_quit_cd),
         ]
@@ -267,6 +282,10 @@ class FolioApp(App[None]):
     #event-latest { height: 1; }
     #event-history { display: none; height: 1fr; background: $ground; scrollbar-size: 1 1; }
     #event-history:focus { border-left: heavy $accent; }
+
+    #cockpit-console { height: 7; background: $panel; border-top: tall $track; }
+    #cockpit-queue { width: 50%; height: 100%; background: $panel; border-right: tall $track; padding: 0 1; }
+    #cockpit-activity { width: 1fr; height: 100%; background: $panel; padding: 0 1; }
 
     #key-legend { height: 1; background: $elevated; color: $ink; padding: 0 1; }
 
@@ -344,6 +363,7 @@ class FolioApp(App[None]):
         Binding("O", "cycle_other_explorer_sort", "Sort other pane", show=False),
         Binding("b", "cycle_bars", "Bars", show=False),
         Binding("t", "cycle_palette", "Theme", show=False),
+        Binding("w", "cycle_layout_mode", "Layout", show=False),
         Binding("l", "toggle_log", "Log", show=False),
         Binding("X", "clear_marks", "Clear marks", show=False),
         Binding("question_mark", "help", "Keys", show=False),
@@ -373,12 +393,15 @@ class FolioApp(App[None]):
         ready_file: str = "",
         cd_file: str | Path | None = None,
         explore: bool = False,
+        layout_mode: str | None = None,
     ) -> None:
         super().__init__()
         if palette_name is not None and palette_name not in PALETTES:
             raise ValueError(f"Unknown palette: {palette_name}")
         if bar_form is not None and bar_form not in BAR_FORMS:
             raise ValueError(f"Unknown bar form: {bar_form}")
+        if layout_mode is not None and layout_mode not in LAYOUT_MODES:
+            raise ValueError(f"Unknown layout mode: {layout_mode}")
 
         self.bookmarks = BookmarkStore(storage_path=bookmarks_path)
         self.bookmarks.load()
@@ -388,9 +411,14 @@ class FolioApp(App[None]):
         saved_sort = self.bookmarks.get_pref("sort_mode", "name_asc")
         saved_exp_fsort = self.bookmarks.get_pref("explorer_folder_sort", "name_asc")
         saved_exp_filesort = self.bookmarks.get_pref("explorer_file_sort", "name_asc")
+        saved_layout = self.bookmarks.get_pref("layout_mode", "auto")
 
         self.palette_name = palette_name if palette_name is not None else (saved_pal if saved_pal in PALETTES else "corgi")
         self.bar_form = bar_form if bar_form is not None else (saved_bar if saved_bar in BAR_FORMS else "block")
+        self.layout_mode = layout_mode if layout_mode is not None else (saved_layout if saved_layout in LAYOUT_MODES else "auto")
+        self.cockpit_console_open: bool = True
+        self.last_tool_snippet: str = ""
+        self.last_tool_ok: bool | None = None
         self.active_group = DEFAULT_GROUP
         self.marked = MarkedQueue()
         self.root: Entry | None = None
@@ -414,7 +442,7 @@ class FolioApp(App[None]):
         self.scan_found = 0
         self.scan_issues = 0
         self.active_scanner: MetadataScanner | None = None
-        self._preview_cache: dict[tuple[str, float | None, int | None], FilePreview] = {}
+        self._preview_cache: dict[tuple[str, float | None, int | None, bool, int], FilePreview] = {}
         self._initial_path = str(initial_path) if initial_path else ""
         self._start_empty = empty
         self._ready_file = Path(ready_file) if ready_file else None
@@ -477,6 +505,20 @@ class FolioApp(App[None]):
     def pal(self) -> dict[str, str]:
         return PALETTES[self.palette_name].tokens
 
+    @property
+    def is_big_screen(self) -> bool:
+        w = self.size.width or 0
+        if self.layout_mode == "compact":
+            return False
+        if self.layout_mode == "big":
+            return w >= BIG_SCREEN_MIN_WIDTH
+        return w >= BIG_SCREEN_AUTO_WIDTH
+
+    @property
+    def is_cockpit_open(self) -> bool:
+        h = self.size.height or 0
+        return self.is_big_screen and h >= COCKPIT_MIN_HEIGHT and self.cockpit_console_open
+
     def get_theme_variable_defaults(self) -> dict[str, str]:
         return dict(PALETTES["corgi"].tokens)
 
@@ -488,12 +530,14 @@ class FolioApp(App[None]):
         with Horizontal(id="workspace"):
             yield QuickDock(id="dock")
             yield FolioTree(id="tree")
-            yield DossierInspector(id="inspector")
             yield MillerParentPane(id="explorer-parent", classes="hidden")
             yield MillerCurrentPane(id="explorer-center", classes="hidden")
             yield ExplorerFilesFinderPane(id="explorer-right", classes="hidden")
+            yield DossierInspector(id="inspector")
         self.event_log = EventLog()
         yield self.event_log
+        self.cockpit = CockpitConsole()
+        yield self.cockpit
         yield KeyLegendBar(id="key-legend")
 
     def on_mount(self) -> None:
@@ -572,6 +616,8 @@ class FolioApp(App[None]):
 
     def log_event(self, message: str, severity: str = "information") -> None:
         self.event_log.record(message, severity=severity)
+        if hasattr(self, "cockpit") and self.is_cockpit_open:
+            self.cockpit.refresh_cockpit()
 
     def load_folder(self, path: str | None) -> None:
         if not path:
@@ -1248,18 +1294,54 @@ class FolioApp(App[None]):
         self.query_one("#explorer-center", MillerCurrentPane).focus()
         self.log_event(f"Revealed {Path(folder).name or folder} in Miller crawler")
 
-    def _preview_for(self, entry: Entry | None) -> FilePreview | None:
-        if entry is None or entry.kind != "file":
-            return None
-        cache_key = (entry.path, entry.modified, entry.size)
+    def _preview_profile(self) -> tuple[bool, int]:
+        tall = self.is_big_screen
+        if not tall:
+            return False, 8
+        try:
+            insp_w = self.query_one("#inspector", DossierInspector).size.width
+        except Exception:
+            insp_w = 0
+        if insp_w <= 0:
+            insp_w = int((self.size.width or 145) * 0.40)
+        return True, (16 if insp_w >= 76 else 8)
+
+    def _preview_for_path(
+        self,
+        path: str,
+        modified: float | None,
+        size: int | None,
+        *,
+        is_link: bool = False,
+    ) -> FilePreview:
+        tall, hex_w = self._preview_profile()
+        cache_key = (path, modified, size, tall, hex_w)
         cached = self._preview_cache.get(cache_key)
         if cached is not None:
             return cached
-        preview = read_file_preview(entry.path, is_link=entry.is_link)
+        if tall:
+            preview = read_file_preview(
+                path,
+                is_link=is_link,
+                max_head_lines=BIG_MAX_HEAD_LINES,
+                max_tail_lines=BIG_MAX_TAIL_LINES,
+                hex_bytes=BIG_HEX_BYTES,
+                hex_width=hex_w,
+                max_strings=BIG_MAX_STRINGS,
+                max_zip_lines=BIG_MAX_ZIP_LINES,
+                max_line_len=BIG_MAX_LINE_LEN,
+            )
+        else:
+            preview = read_file_preview(path, is_link=is_link)
         if len(self._preview_cache) > 64:
             self._preview_cache.clear()
         self._preview_cache[cache_key] = preview
         return preview
+
+    def _preview_for(self, entry: Entry | None) -> FilePreview | None:
+        if entry is None or entry.kind != "file":
+            return None
+        return self._preview_for_path(entry.path, entry.modified, entry.size, is_link=entry.is_link)
 
     def on_selection_changed(self) -> None:
         self.prioritize_selection()
@@ -1295,6 +1377,8 @@ class FolioApp(App[None]):
         wide_split = w >= 100
         show_dock = w >= 106
         narrow_explorer = w < 96
+        big = self.is_big_screen
+        cockpit_on = self.is_cockpit_open
 
         dock = self.query_one("#dock", QuickDock)
         tree = self.query_one("#tree", FolioTree)
@@ -1323,17 +1407,25 @@ class FolioApp(App[None]):
             exp_center.set_class(True, "hidden")
             exp_right.set_class(True, "hidden")
             dock.set_class(not show_dock, "hidden")
+            dock.styles.width = 28 if big else 25
             if wide_split:
                 tree.set_class(False, "hidden")
                 insp.set_class(False, "hidden")
-                insp.styles.width = "38%" if show_dock else "44%"
+                insp.styles.width = "40%" if big else ("38%" if show_dock else "44%")
             else:
                 tree.set_class(self.narrow_show_inspector, "hidden")
                 insp.set_class(not self.narrow_show_inspector, "hidden")
                 insp.styles.width = "100%"
 
-        self.event_log.styles.height = 7 if self.log_open else 1
-        self.event_log.history.display = self.log_open
+        if cockpit_on:
+            self.event_log.set_class(True, "hidden")
+            self.cockpit.set_class(False, "hidden")
+            self.cockpit.refresh_cockpit()
+        else:
+            self.cockpit.set_class(True, "hidden")
+            self.event_log.set_class(False, "hidden")
+            self.event_log.styles.height = 7 if self.log_open else 1
+            self.event_log.history.display = self.log_open
 
         # Top mode + breadcrumb bar
         top = Text(no_wrap=True, overflow="crop")
@@ -1342,6 +1434,12 @@ class FolioApp(App[None]):
             top.append(" WORKBENCH ", style=f"{pal['dim']} on {pal['panel']}")
             top.append(" ")
             top.append(" f EXPLORER ", style=f"bold {pal['ground']} on {pal['accent']}")
+            if big:
+                top.append(" ")
+                top.append(" COCKPIT " if cockpit_on else " BIG ", style=f"bold {pal['ready']} on {pal['panel']}")
+            elif w >= BIG_SCREEN_AUTO_WIDTH and self.layout_mode == "compact":
+                top.append(" ")
+                top.append(" COMPACT ", style=f"{pal['dim']} on {pal['panel']}")
             sub = self._explorer_highlighted_folder()
             crumb = sub.path if sub is not None else (self.explorer_dir or "No folder")
             right = (
@@ -1374,6 +1472,12 @@ class FolioApp(App[None]):
         top.append(" WORKBENCH ", style=f"bold {pal['ground']} on {pal['accent']}")
         top.append(" ")
         top.append(" f EXPLORER ", style=f"{pal['dim']} on {pal['panel']}")
+        if big:
+            top.append(" ")
+            top.append(" COCKPIT " if cockpit_on else " BIG ", style=f"bold {pal['ready']} on {pal['panel']}")
+        elif w >= BIG_SCREEN_AUTO_WIDTH and self.layout_mode == "compact":
+            top.append(" ")
+            top.append(" COMPACT ", style=f"{pal['dim']} on {pal['panel']}")
         cur = self.selected_entry()
         crumb = cur.path if cur is not None else (self.root.path if self.root is not None else "No folder open")
         size_str = fmt_bytes(self.root.size, self.root.state) if self.root is not None else "—"
@@ -1967,11 +2071,25 @@ class FolioApp(App[None]):
 
     def on_command_done_message(self, message: CommandDoneMessage) -> None:
         res = message.result
-        sev = "error" if (res.error or res.timed_out or res.returncode != 0) else "information"
+        ok = not (res.error or res.timed_out or res.returncode != 0)
+        sev = "information" if ok else "error"
         summary = res.error if res.error else f"exit {res.returncode}"
+        first_line = ""
+        for stream in (res.stdout, res.stderr):
+            for raw in (stream or "").splitlines():
+                stripped = raw.strip()
+                if stripped:
+                    first_line = stripped
+                    break
+            if first_line:
+                break
+        self.last_tool_ok = ok
+        self.last_tool_snippet = (
+            f"{res.tool_label} · {summary} · {first_line}" if first_line else f"{res.tool_label} · {summary}"
+        )
         self.log_event(f"{res.tool_label} · {summary}", severity=sev)
         self.push_screen(CommandOutputModal(res))
-        if not res.error and not res.timed_out and res.returncode == 0 and self.root is not None:
+        if ok and self.root is not None:
             self.action_rescan()
 
     def _default_destination(self) -> str:
@@ -2278,7 +2396,28 @@ class FolioApp(App[None]):
         p = PALETTES[self.palette_name]
         self.log_event(f"Palette: {p.label} · {p.note}")
 
+    def action_cycle_layout_mode(self) -> None:
+        idx = LAYOUT_MODES.index(self.layout_mode)
+        self.layout_mode = LAYOUT_MODES[(idx + 1) % len(LAYOUT_MODES)]
+        self._save_pref("layout_mode", self.layout_mode)
+        self.refresh_surfaces()
+        w = self.size.width or 0
+        if self.layout_mode == "big" and w < BIG_SCREEN_MIN_WIDTH:
+            self.log_event(
+                f"Layout: BIG saved (needs >={BIG_SCREEN_MIN_WIDTH} cols, currently {w})",
+                severity="warning",
+            )
+        else:
+            active_tag = "COCKPIT" if self.is_cockpit_open else ("BIG" if self.is_big_screen else "STANDARD")
+            self.log_event(f"Layout mode: {self.layout_mode.upper()} (active: {active_tag})")
+
     def action_toggle_log(self) -> None:
+        if self.is_big_screen and (self.size.height or 0) >= COCKPIT_MIN_HEIGHT:
+            self.cockpit_console_open = not self.cockpit_console_open
+            self.refresh_surfaces()
+            state_msg = "Cockpit console expanded" if self.cockpit_console_open else "Cockpit console collapsed (l to restore)"
+            self.log_event(state_msg)
+            return
         self.log_open = not self.log_open
         self.refresh_surfaces()
         if self.log_open:
@@ -2319,6 +2458,7 @@ def main() -> None:
     parser.add_argument("--explore", action="store_true", help="Launch directly in Miller Explorer mode")
     parser.add_argument("--palette", default=None, choices=PALETTE_ORDER, help="Override saved palette")
     parser.add_argument("--bars", default=None, choices=BAR_FORMS, help="Override saved bar style")
+    parser.add_argument("--layout", default=None, choices=LAYOUT_MODES, help="Override Big-Screen layout mode")
     parser.add_argument("--cd-file", default="", help="Write target directory on Q (Quit & cd) for shell wrappers")
     parser.add_argument("--ready-file", default="", help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -2330,6 +2470,7 @@ def main() -> None:
         ready_file=args.ready_file,
         cd_file=args.cd_file or None,
         explore=args.explore,
+        layout_mode=args.layout,
     ).run()
     if isinstance(result, str) and result and not args.cd_file:
         print(result)

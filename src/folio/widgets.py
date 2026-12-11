@@ -9,7 +9,7 @@ from rich.text import Text
 from textual import events
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import Vertical, VerticalScroll
+from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import RichLog, Static
 
 from folio.models import (
@@ -28,6 +28,7 @@ from folio.themes import render_bar
 
 if TYPE_CHECKING:
     from folio.app import FolioApp
+    from folio.explorer import DirListing
 
 
 def tail_clip(text: str, width: int) -> str:
@@ -322,6 +323,9 @@ class KeyLegendBar(Static):
                     ("?", "Keys"),
                     ("q", "Quit"),
                 ]
+                if w >= 145:
+                    pairs.insert(-2, ("w", "Mode"))
+                    pairs.insert(-2, ("l", "Console"))
             elif w >= 104:
                 pairs = [
                     ("f", "Work"),
@@ -336,6 +340,9 @@ class KeyLegendBar(Static):
                     ("?", "Keys"),
                     ("q", "Quit"),
                 ]
+                if w >= 145:
+                    pairs.insert(-2, ("w", "Mode"))
+                    pairs.insert(-2, ("l", "Console"))
             else:
                 pairs = [
                     ("f", "Work"),
@@ -387,6 +394,9 @@ class KeyLegendBar(Static):
                 ("^P", "Cmds"),
                 ("q", "Quit"),
             ]
+            if w >= 145:
+                pairs.insert(-3, ("w", "Mode"))
+                pairs.insert(-3, ("l", "Console"))
         elif w >= 92:
             pairs = [
                 ("f", "Expl"),
@@ -547,6 +557,9 @@ class FolioTree(Static):
         elif show_hits:
             col_mode = "hits"
             hdr_right = f"{'SCALE':<8}  {'SIZE':>9}  {'HITS':>5}"
+        elif w >= 84:
+            col_mode = "ultra"
+            hdr_right = f"{'SCALE':<14}  {'FILES':>7}  {'TYPE':<6}  {'SIZE':>9}  {'MODIFIED':<11}"
         elif w >= 72:
             col_mode = "full"
             hdr_right = f"{'SCALE':<8}  {'TYPE':<6}  {'SIZE':>9}  {'MODIFIED':<11}"
@@ -611,6 +624,10 @@ class FolioTree(Static):
                 row.append_text(render_bar(entry.size or 0, sib_max, app.bar_form, 8, bar_fg, bar_bg))
                 row.append(f"  {size_str:>9}")
                 row.append(f"  {entry.matches:>5}", style=f"bold {pal['accent']}" if entry.matches else str(pal["dim"]))
+            elif col_mode == "ultra":
+                files_str = fmt_count(entry.files, entry.state) if entry.kind == "folder" else "—"
+                row.append_text(render_bar(entry.size or 0, sib_max, app.bar_form, 14, bar_fg, bar_bg))
+                row.append(f"  {files_str:>7}  {type_str}  {size_str:>9}  {clip(fmt_time(entry.modified), 11)}")
             elif col_mode == "full":
                 row.append_text(render_bar(entry.size or 0, sib_max, app.bar_form, 8, bar_fg, bar_bg))
                 row.append(f"  {type_str}  {size_str:>9}  {clip(fmt_time(entry.modified), 11)}")
@@ -645,10 +662,179 @@ class DossierInspector(VerticalScroll):
     def update_view(self, entry: Entry | None, preview: FilePreview | None) -> None:
         self.query_one("#inspector-body", Static).update(self._build_text(entry, preview))
 
+    def update_explorer_view(
+        self,
+        *,
+        name: str,
+        path: str,
+        is_dir: bool,
+        size: int | None,
+        modified: float | None,
+        filetype: str,
+        pinned_group: str = "",
+        listing: DirListing | None = None,
+        preview: FilePreview | None = None,
+        pending: bool = False,
+        is_finder: bool = False,
+    ) -> None:
+        self.query_one("#inspector-body", Static).update(
+            self._build_explorer_text(
+                name=name,
+                path=path,
+                is_dir=is_dir,
+                size=size,
+                modified=modified,
+                filetype=filetype,
+                pinned_group=pinned_group,
+                listing=listing,
+                preview=preview,
+                pending=pending,
+                is_finder=is_finder,
+            )
+        )
+
+    def _append_preview_body(self, out: Text, preview: FilePreview | None, w: int, pal: dict[str, str], big: bool) -> None:
+        if preview is None:
+            out.append("Preview pending…\n", style=str(pal["dim"]))
+            return
+        if preview.kind in {"error", "encrypted", "link", "empty"}:
+            tone = str(pal["alert"] if preview.kind in {"error", "encrypted"} else pal["warn"] if preview.kind == "link" else pal["dim"])
+            out.append(f"{preview.note}\n", style=f"bold {tone}")
+            return
+        if preview.kind == "binary":
+            out.append("BINARY HEX + STRINGS PREVIEW\n", style=f"bold {pal['accent']}")
+            hex_limit = 18 if big else 10
+            for ln in preview.hex_lines[:hex_limit]:
+                out.append(clip(ln, w).rstrip() + "\n", style=str(pal["source"]))
+            if preview.strings:
+                out.append("\nSTRINGS SAMPLE\n", style=f"bold {pal['dim']}")
+                if big:
+                    cur_line = ""
+                    shown_lines = 0
+                    for token in preview.strings:
+                        candidate = f"{cur_line} · {token}" if cur_line else token
+                        if cur_line and len(candidate) > w:
+                            out.append(clip(cur_line, w).rstrip() + "\n", style=str(pal["ink"]))
+                            shown_lines += 1
+                            if shown_lines >= 3:
+                                cur_line = ""
+                                break
+                            cur_line = token
+                        else:
+                            cur_line = candidate
+                    if cur_line:
+                        out.append(clip(cur_line, w).rstrip() + "\n", style=str(pal["ink"]))
+                else:
+                    out.append(clip(" · ".join(preview.strings), w).rstrip() + "\n", style=str(pal["ink"]))
+            out.append(f"\n{preview.note}\n", style=str(pal["dim"]))
+            return
+
+        hdr_lbl = "ZIP ARCHIVE MANIFEST\n" if preview.encoding == "ZIP" else "HEAD PREVIEW\n"
+        out.append(hdr_lbl, style=f"bold {pal['source']}")
+        for ln in preview.head_lines:
+            out.append(clip(ln, w).rstrip() + "\n", style=str(pal["ink"]))
+        if preview.tail_lines:
+            tail_hdr = "\nARCHIVE NOTES\n" if preview.encoding == "ZIP" else "\nTAIL PREVIEW\n"
+            out.append(tail_hdr, style=f"bold {pal['dim']}")
+            for ln in preview.tail_lines:
+                out.append(clip(ln, w).rstrip() + "\n", style=str(pal["dim"]))
+        out.append(f"\n{preview.note}\n", style=str(pal["dim"]))
+
+    def _build_explorer_text(
+        self,
+        *,
+        name: str,
+        path: str,
+        is_dir: bool,
+        size: int | None,
+        modified: float | None,
+        filetype: str,
+        pinned_group: str,
+        listing: DirListing | None,
+        preview: FilePreview | None,
+        pending: bool,
+        is_finder: bool,
+    ) -> Text:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        pal = app.pal
+        w = max(24, self.size.width - 2)
+        big = bool(getattr(app, "is_big_screen", False))
+        out = Text()
+
+        if not path:
+            out.append("Select a folder or file in Explorer to preview.\n", style=str(pal["dim"]))
+            return out
+
+        badge = "HIT DOSSIER" if is_finder else "LIVE DOSSIER"
+        out.append(f"{badge}", style=f"bold {pal['dim']}")
+        if pinned_group:
+            out.append(f"  ★ {clip(pinned_group, 14).rstrip()}", style=f"bold {pal['accent']}")
+        out.append("\n")
+        out.append(clip(name or path, w).rstrip() + "\n", style=f"bold {pal['ink']}")
+        size_txt = "Folder" if is_dir else fmt_bytes(size)
+        meta_line = f"{filetype} · {size_txt} · {fmt_time(modified)}"
+        out.append(clip(meta_line, w).rstrip() + "\n", style=str(pal["source"]))
+        out.append(clip(tail_clip(path, w), w).rstrip() + "\n", style=str(pal["dim"]))
+
+        out.append("\n")
+        if w >= 68:
+            chips = [("↵", "Work"), ("p", "Pin"), ("^G", "Grp"), ("y", "Path"), ("e", "Open"), ("!", "Sh")]
+            for k, lbl in chips:
+                out.append(f"[{k}]", style=f"bold {pal['ground']} on {pal['accent']}")
+                out.append(f" {lbl} ", style=str(pal["ink"]))
+            out.append("\n")
+        else:
+            for chip_row in (
+                [("↵", "Work  "), ("p", "Pin   "), ("^G", "Group ")],
+                [("y", "Path  "), ("e", "Open  "), ("!", "Shell ")],
+            ):
+                for k, lbl in chip_row:
+                    out.append(f"[{k}]", style=f"bold {pal['ground']} on {pal['accent']}")
+                    out.append(f" {lbl} ", style=str(pal["ink"]))
+                out.append("\n")
+
+        out.append("─" * min(w, 80 if big else 64) + "\n", style=str(pal["track"]))
+
+        if is_dir:
+            out.append("SHALLOW FOLDER SUMMARY\n", style=f"bold {pal['dim']}")
+            if listing is not None and listing.error:
+                out.append(f"! {listing.error}\n", style=f"bold {pal['alert']}")
+            elif listing is not None:
+                direct_bytes = sum(f.size or 0 for f in listing.files)
+                out.append(
+                    f"  {len(listing.folders):,} folder(s) · {len(listing.files):,} direct file(s) · {fmt_bytes(direct_bytes)}\n",
+                    style=str(pal["ink"]),
+                )
+                out.append("\nDIRECT ITEMS\n", style=f"bold {pal['dim']}")
+                shown = 0
+                nw = max(10, w - 16)
+                for sub in listing.folders[:6]:
+                    out.append(f"  [DIR ] {clip(sub.name, nw).rstrip()}\n", style=str(pal["source"]))
+                    shown += 1
+                for fl in listing.files[: max(0, 12 - shown)]:
+                    out.append(
+                        f"  {clip(fl.name, nw)}  {fmt_bytes(fl.size):>9}\n",
+                        style=str(pal["ink"]),
+                    )
+                    shown += 1
+                if shown == 0:
+                    out.append("  Empty folder\n", style=str(pal["dim"]))
+            else:
+                out.append("  Instant preview · no recursive scan needed\n", style=str(pal["dim"]))
+            out.append("\n  Press Enter to open full recursive survey in Workbench\n", style=str(pal["dim"]))
+            return out
+
+        if pending:
+            out.append("Reading bounded preview…\n", style=str(pal["dim"]))
+            return out
+        self._append_preview_body(out, preview, w, pal, big)
+        return out
+
     def _build_text(self, entry: Entry | None, preview: FilePreview | None) -> Text:
         app: FolioApp = self.app  # type: ignore[assignment]
         pal = app.pal
         w = max(24, self.size.width - 2)
+        big = bool(getattr(app, "is_big_screen", False))
         out = Text()
 
         if entry is None:
@@ -660,12 +846,12 @@ class DossierInspector(VerticalScroll):
         out.append(clip(meta_line, w).rstrip() + "\n", style=str(pal["source"]))
         out.append(clip(entry.path, w).rstrip() + "\n", style=str(pal["dim"]))
 
-        # Balanced 2x3 Quick-Action Chip Deck
+        # Balanced 2x3 Quick-Action Chip Deck (1-row only when w >= 68 so chips never wrap)
         out.append("\n")
         row1 = [("e", "Open    "), ("x", "Explorer"), ("y", "CopyPath")]
         row2 = [("c", "Copy    "), ("m", "Move    "), ("!", "Shell   ")]
-        if w >= 56:
-            for k, lbl in (("e", "Open"), ("x", "FM"), ("y", "Path"), ("c", "Copy"), ("m", "Move"), ("!", "Shell")):
+        if w >= 68:
+            for k, lbl in (("e", "Open"), ("x", "FM"), ("y", "Path"), ("c", "Copy"), ("m", "Move"), ("z", "Zip"), ("!", "Sh")):
                 out.append(f"[{k}]", style=f"bold {pal['ground']} on {pal['accent']}")
                 out.append(f" {lbl} ", style=str(pal["ink"]))
             out.append("\n")
@@ -676,7 +862,7 @@ class DossierInspector(VerticalScroll):
                     out.append(f" {lbl} ", style=str(pal["ink"]))
                 out.append("\n")
 
-        out.append("─" * min(w, 64) + "\n", style=str(pal["track"]))
+        out.append("─" * min(w, 80 if big else 64) + "\n", style=str(pal["track"]))
 
         if entry.issue or entry.state in {"denied", "offline"}:
             out.append(f"! {entry.issue or entry.state.upper()}\n", style=f"bold {pal['alert']}")
@@ -690,18 +876,20 @@ class DossierInspector(VerticalScroll):
             prof = format_profile(entry)
             if prof:
                 pmax = max(cnt for _, cnt in prof)
-                lw = max(8, w - 21)
+                bar_w = 14 if (big and w >= 52) else 10
+                lw = max(8, w - (bar_w + 11))
                 for lbl, cnt in prof:
                     out.append(clip(lbl, lw) + " ")
-                    out.append_text(render_bar(cnt, pmax, app.bar_form, 10, str(pal["source"]), str(pal["track"])))
+                    out.append_text(render_bar(cnt, pmax, app.bar_form, bar_w, str(pal["source"]), str(pal["track"])))
                     out.append(f" {cnt:>6,}\n", style=str(pal["ink"]))
             else:
                 note = "Scanning folder…" if app.scan_running else "Empty folder (0 files)"
                 out.append(f"  {note}\n", style=str(pal["dim"]))
 
             out.append("\nDIRECT ITEMS\n", style=f"bold {pal['dim']}")
+            direct_limit = 12 if big else 6
             if entry.children:
-                for child in entry.children[:6]:
+                for child in entry.children[:direct_limit]:
                     nw = max(8, w - 14)
                     out.append(f"  {clip(child.name, nw)}  {fmt_bytes(child.size, child.state):>9}\n", style=str(pal["ink"]))
             else:
@@ -725,34 +913,7 @@ class DossierInspector(VerticalScroll):
                 out.append(f"   {clip(ex.text, max(10, w - 4)).rstrip()}\n", style=str(pal["ink"]))
             out.append("\n")
 
-        # File preview section
-        if preview is None:
-            out.append("Preview pending…\n", style=str(pal["dim"]))
-            return out
-
-        if preview.kind in {"error", "encrypted", "link", "empty"}:
-            tone = str(pal["alert"] if preview.kind in {"error", "encrypted"} else pal["warn"] if preview.kind == "link" else pal["dim"])
-            out.append(f"{preview.note}\n", style=f"bold {tone}")
-            return out
-
-        if preview.kind == "binary":
-            out.append("BINARY HEX + STRINGS PREVIEW\n", style=f"bold {pal['accent']}")
-            for ln in preview.hex_lines[:10]:
-                out.append(clip(ln, w).rstrip() + "\n", style=str(pal["source"]))
-            if preview.strings:
-                out.append("\nSTRINGS SAMPLE\n", style=f"bold {pal['dim']}")
-                out.append(clip(" · ".join(preview.strings), w).rstrip() + "\n", style=str(pal["ink"]))
-            out.append(f"\n{preview.note}\n", style=str(pal["dim"]))
-            return out
-
-        out.append("HEAD PREVIEW\n", style=f"bold {pal['source']}")
-        for ln in preview.head_lines:
-            out.append(clip(ln, w).rstrip() + "\n", style=str(pal["ink"]))
-        if preview.tail_lines:
-            out.append("\nTAIL PREVIEW\n", style=f"bold {pal['dim']}")
-            for ln in preview.tail_lines:
-                out.append(clip(ln, w).rstrip() + "\n", style=str(pal["dim"]))
-        out.append(f"\n{preview.note}\n", style=str(pal["dim"]))
+        self._append_preview_body(out, preview, w, pal, big)
         return out
 
 
@@ -821,3 +982,109 @@ class EventLog(Vertical):
         for moment, severity, message in self.entries:
             self._write_entry(moment, severity, message)
         self._show_latest()
+
+
+class CockpitConsole(Horizontal):
+    """Big-Screen Option C docked 7-row split console: Marked Queue Staging | Live Activity & Last Tool."""
+
+    can_focus = False
+
+    def __init__(self) -> None:
+        super().__init__(id="cockpit-console", classes="hidden")
+        self.queue_pane = Static(id="cockpit-queue")
+        self.activity_pane = Static(id="cockpit-activity")
+
+    def compose(self) -> ComposeResult:
+        yield self.queue_pane
+        yield self.activity_pane
+
+    def refresh_cockpit(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        pal = app.pal
+        total_w = max(80, app.size.width)
+        qw = max(32, (self.queue_pane.content_size.width or (total_w // 2 - 3)))
+        aw = max(32, (self.activity_pane.content_size.width or (total_w - total_w // 2 - 3)))
+
+        # Left pane: Marked Queue Staging
+        q_out = Text(no_wrap=True, overflow="crop")
+        items = app.marked.items()
+        count = len(items)
+        total_bytes = fmt_bytes(app.marked.total_bytes()) if count else "0 B"
+        q_hdr_left = f"MARKED QUEUE ({count} · {total_bytes})"
+        q_hdr_right = "c/m/z/s · X Clear" if qw >= len(q_hdr_left) + 19 else "c/m/z · X"
+        q_out.append("MARKED QUEUE ", style=f"bold {pal['accent']}")
+        q_out.append(f"({count} · {total_bytes})", style=str(pal["source"]))
+        q_pad = max(1, qw - len(q_hdr_left) - len(q_hdr_right))
+        if len(q_hdr_left) + 1 + len(q_hdr_right) <= qw:
+            q_out.append(" " * q_pad)
+            q_out.append(q_hdr_right, style=str(pal["dim"]))
+        q_out.append("\n")
+        q_out.append("─" * qw + "\n", style=str(pal["track"]))
+
+        if not items:
+            q_out.append(clip("  Queue empty · press Space on any file or folder to stage", qw).rstrip() + "\n", style=str(pal["dim"]))
+            q_out.append(clip("  Stage across folders, then run c Copy · m Move · z Zip · s Tool", qw).rstrip(), style=str(pal["dim"]))
+        else:
+            max_rows = 5
+            show_items = items[: max_rows - 1] if count > max_rows else items[:max_rows]
+            for idx, item in enumerate(show_items):
+                tag = "[DIR ]" if item.kind == "folder" else "[FILE]"
+                sz = "folder" if item.kind == "folder" else fmt_bytes(item.size)
+                path_w = max(10, qw - 20)
+                q_out.append("  ", style=str(pal["dim"]))
+                q_out.append(tag, style=f"bold {pal['accent']}" if item.kind == "folder" else f"bold {pal['source']}")
+                q_out.append(f" {tail_clip(item.path, path_w):<{path_w}} ", style=str(pal["ink"]))
+                q_out.append(f"{sz:>9}", style=str(pal["dim"]))
+                if idx < len(show_items) - 1 or count > max_rows:
+                    q_out.append("\n")
+            if count > max_rows:
+                more = count - len(show_items)
+                q_out.append(
+                    clip(f"  +{more:,} more staged · press c/m/z/s to run or X to clear", qw).rstrip(),
+                    style=str(pal["source"]),
+                )
+        self.queue_pane.update(q_out)
+
+        # Right pane: Live Activity & Last Tool Output
+        a_out = Text(no_wrap=True, overflow="crop")
+        a_left = "ACTIVITY & LAST TOOL"
+        tool_ok = getattr(app, "last_tool_ok", None)
+        tool_tag = (" OK " if tool_ok else " ERR ") if tool_ok is not None else ""
+        a_right = "l Collapse"
+        a_out.append(a_left, style=f"bold {pal['accent']}")
+        if tool_tag:
+            a_out.append(" ")
+            t_style = f"bold {pal['ground']} on {pal['ready']}" if tool_ok else f"bold {pal['ground']} on {pal['alert']}"
+            a_out.append(tool_tag, style=t_style)
+        used_a = len(a_left) + (len(tool_tag) + 1 if tool_tag else 0)
+        if used_a + 1 + len(a_right) <= aw:
+            a_out.append(" " * (aw - used_a - len(a_right)))
+            a_out.append(a_right, style=str(pal["dim"]))
+        a_out.append("\n")
+        a_out.append("─" * aw + "\n", style=str(pal["track"]))
+
+        tool_snippet = getattr(app, "last_tool_snippet", "")
+        entries = list(app.event_log.entries)
+        rows_budget = 5
+        lines_written = 0
+        if tool_snippet:
+            rows_budget = 4
+            t_col = str(pal["ready"] if tool_ok else pal["alert"])
+            a_out.append("> ", style=f"bold {t_col}")
+            a_out.append(clip(tool_snippet, max(10, aw - 2)).rstrip(), style=str(pal["ink"]))
+            lines_written += 1
+
+        recent = entries[-rows_budget:] if entries else []
+        if not recent and not tool_snippet:
+            a_out.append(clip("  Ready · recent file operations & PowerShell results stream here", aw).rstrip(), style=str(pal["dim"]))
+        else:
+            for moment, severity, message in recent:
+                if lines_written:
+                    a_out.append("\n")
+                mark, _lbl = EventLog.LEVELS.get(severity, EventLog.LEVELS["information"])
+                col = app.event_log._color_for(severity)
+                prefix = f"{moment} {mark} "
+                a_out.append(prefix, style=f"bold {col}")
+                a_out.append(clip(message, max(8, aw - len(prefix))).rstrip(), style=str(pal["ink"]))
+                lines_written += 1
+        self.activity_pane.update(a_out)

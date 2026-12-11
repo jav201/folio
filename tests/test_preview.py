@@ -70,3 +70,44 @@ def test_zip_preview_lists_manifest_and_flags_corrupt_zip(tmp_path: Path):
     pv_bad = read_file_preview(bad)
     assert pv_bad.kind == "error"
     assert "ZIP" in pv_bad.note
+
+
+def test_bigscreen_preview_parameters_expand_text_hex_and_zip_safely(tmp_path: Path):
+    txt = tmp_path / "long_cal.a2l"
+    txt.write_text("".join(f"line-{i:03d} {'X' * 140}\n" for i in range(60)), encoding="utf-8")
+    pv_txt = read_file_preview(
+        txt,
+        max_head_lines=32,
+        max_tail_lines=8,
+        max_line_len=160,
+    )
+    assert pv_txt.kind == "text"
+    assert len(pv_txt.head_lines) == 32
+    assert len(pv_txt.tail_lines) == 8
+    assert "line-031" in pv_txt.head_lines[-1]
+    assert "line-059" in pv_txt.tail_lines[-1]
+    # 160-char line budget preserves more than default 120 chars
+    assert len(pv_txt.head_lines[0]) > 130
+
+    raw = bytes([i % 256 for i in range(300)]) + b"\x00" + b"\x00".join(
+        f"TOKEN_{idx:02d}".encode("ascii") for idx in range(15)
+    )
+    bin_f = tmp_path / "wide.bin"
+    bin_f.write_bytes(raw)
+    pv_bin = read_file_preview(bin_f, hex_bytes=256, hex_width=16, max_strings=12)
+    assert pv_bin.kind == "binary"
+    assert len(pv_bin.hex_lines) == 16  # 256 / 16
+    assert pv_bin.hex_lines[0].startswith("000000  00 01 02 03 04 05 06 07  08 09 0A 0B 0C 0D 0E 0F")
+    assert pv_bin.hex_lines[1].startswith("000010  ")
+    assert len(pv_bin.strings) == 12
+
+    arc = tmp_path / "many.zip"
+    with zipfile.ZipFile(arc, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for i in range(30):
+            zf.writestr(f"part_{i:02d}.txt", f"payload {i}\n")
+    pv_zip = read_file_preview(arc, max_zip_lines=24)
+    assert pv_zip.kind == "text"
+    assert pv_zip.encoding == "ZIP"
+    assert len(pv_zip.head_lines) == 24
+    assert pv_zip.truncated is True
+    assert any("+6 more" in ln for ln in pv_zip.tail_lines)

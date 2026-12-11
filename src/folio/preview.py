@@ -11,11 +11,18 @@ from folio.models import fmt_bytes
 from folio.scanner import native_path
 
 HEAD_BYTES = 16 * 1024
+BIG_HEAD_BYTES = 32 * 1024
 TAIL_BYTES = 8 * 1024
 HEX_BYTES = 128
+BIG_HEX_BYTES = 256
 MAX_HEAD_LINES = 10
+BIG_MAX_HEAD_LINES = 32
 MAX_TAIL_LINES = 6
+BIG_MAX_TAIL_LINES = 8
 MAX_LINE_LEN = 120
+BIG_MAX_LINE_LEN = 160
+BIG_MAX_STRINGS = 12
+BIG_MAX_ZIP_LINES = 24
 _PRINTABLE_ASCII_RE = re.compile(rb"[ -~]{4,40}")
 
 
@@ -42,9 +49,15 @@ def _is_binary_sample(sample: bytes) -> bool:
 
 def _format_hex_lines(data: bytes, base_offset: int = 0, width: int = 8) -> tuple[str, ...]:
     lines: list[str] = []
-    for off in range(0, len(data), width):
-        chunk = data[off : off + width]
-        hex_part = " ".join(f"{b:02X}" for b in chunk).ljust(width * 3 - 1)
+    step = max(8, width)
+    for off in range(0, len(data), step):
+        chunk = data[off : off + step]
+        if step == 16:
+            left = " ".join(f"{b:02X}" for b in chunk[:8]).ljust(23)
+            right = " ".join(f"{b:02X}" for b in chunk[8:16]).ljust(23)
+            hex_part = f"{left}  {right}"
+        else:
+            hex_part = " ".join(f"{b:02X}" for b in chunk).ljust(step * 3 - 1)
         ascii_part = "".join(chr(b) if 32 <= b < 127 else "." for b in chunk)
         lines.append(f"{base_offset + off:06X}  {hex_part}  {ascii_part}")
     return tuple(lines)
@@ -70,15 +83,21 @@ def _decode_text(raw: bytes) -> tuple[str, str]:
         return raw.decode("cp1252", errors="replace"), "CP1252 (fallback)"
 
 
-def _clean_lines(text: str) -> list[str]:
+def _clean_lines(text: str, max_line_len: int = MAX_LINE_LEN) -> list[str]:
     cleaned: list[str] = []
     for line in text.splitlines():
         safe = line.replace("\t", "  ")
-        cleaned.append(safe[:MAX_LINE_LEN])
+        cleaned.append(safe[:max_line_len])
     return cleaned
 
 
-def _read_zip_preview(raw_path: str, archive_size: int) -> FilePreview:
+def _read_zip_preview(
+    raw_path: str,
+    archive_size: int,
+    *,
+    max_lines: int = MAX_HEAD_LINES,
+    max_line_len: int = MAX_LINE_LEN,
+) -> FilePreview:
     """Summarize a .zip archive manifest safely without extracting anything."""
     try:
         with zipfile.ZipFile(native_path(raw_path), "r") as zf:
@@ -97,14 +116,14 @@ def _read_zip_preview(raw_path: str, archive_size: int) -> FilePreview:
     total_uncomp = sum(i.file_size for i in infos)
     enc_count = sum(1 for i in infos if i.flag_bits & 0x1)
     lines: list[str] = []
-    for info in infos[:MAX_HEAD_LINES]:
+    for info in infos[:max_lines]:
         tag = "[ENC] " if (info.flag_bits & 0x1) else ""
         sz = fmt_bytes(info.file_size)
-        name = info.filename[: max(12, MAX_LINE_LEN - 16)]
+        name = info.filename[: max(12, max_line_len - 16)]
         lines.append(f"{sz:>9}  {tag}{name}")
 
     tail: list[str] = []
-    extra = len(infos) - MAX_HEAD_LINES
+    extra = len(infos) - max_lines
     if extra > 0:
         tail.append(f"  ·  +{extra:,} more file(s) inside archive")
     if enc_count:
@@ -125,7 +144,18 @@ def _read_zip_preview(raw_path: str, archive_size: int) -> FilePreview:
     )
 
 
-def read_file_preview(path: str | Path, *, is_link: bool = False) -> FilePreview:
+def read_file_preview(
+    path: str | Path,
+    *,
+    is_link: bool = False,
+    max_head_lines: int = MAX_HEAD_LINES,
+    max_tail_lines: int = MAX_TAIL_LINES,
+    hex_bytes: int = HEX_BYTES,
+    hex_width: int = 8,
+    max_strings: int = 6,
+    max_zip_lines: int = MAX_HEAD_LINES,
+    max_line_len: int = MAX_LINE_LEN,
+) -> FilePreview:
     """Read a bounded head/tail or binary hex preview without loading full files into RAM."""
     if is_link:
         return FilePreview(kind="link", encoding="—", note="Symbolic link / reparse point · not followed")
@@ -145,11 +175,12 @@ def read_file_preview(path: str | Path, *, is_link: bool = False) -> FilePreview
     if size == 0:
         return FilePreview(kind="empty", encoding="UTF-8", note="Empty file (0 bytes)")
 
+    read_head_bytes = BIG_HEAD_BYTES if max_head_lines > MAX_HEAD_LINES else HEAD_BYTES
     try:
         with open(native_path(raw_path), "rb") as fh:
-            head_raw = fh.read(HEAD_BYTES)
+            head_raw = fh.read(read_head_bytes)
             tail_raw = b""
-            truncated = size > HEAD_BYTES
+            truncated = size > read_head_bytes
             if truncated:
                 seek_pos = max(0, size - TAIL_BYTES)
                 fh.seek(seek_pos)
@@ -171,40 +202,47 @@ def read_file_preview(path: str | Path, *, is_link: bool = False) -> FilePreview
     if Path(raw_path).suffix.lower() == ".zip" and (
         head_raw.startswith(b"PK\x03\x04") or head_raw.startswith(b"PK\x05\x06")
     ):
-        return _read_zip_preview(raw_path, size)
+        return _read_zip_preview(
+            raw_path,
+            size,
+            max_lines=max_zip_lines,
+            max_line_len=max_line_len,
+        )
 
     probe = head_raw[:4096]
     if _is_binary_sample(probe):
-        hex_lines = _format_hex_lines(head_raw[:HEX_BYTES], base_offset=0, width=8)
-        strings = _extract_strings(head_raw[:4096])
+        hex_cap = max(16, min(hex_bytes, len(head_raw)))
+        hex_lines = _format_hex_lines(head_raw[:hex_cap], base_offset=0, width=hex_width)
+        strings = _extract_strings(head_raw[:8192], limit=max_strings)
         return FilePreview(
             kind="binary",
             encoding="Binary",
             hex_lines=hex_lines,
             strings=strings,
-            note=f"Bounded hex dump (first {min(size, HEX_BYTES)} of {size:,} B)",
-            truncated=size > HEX_BYTES,
+            note=f"Bounded hex dump (first {min(size, hex_cap)} of {size:,} B)",
+            truncated=size > hex_cap,
         )
 
     head_text, enc = _decode_text(head_raw)
-    head_lines_all = _clean_lines(head_text)
+    head_lines_all = _clean_lines(head_text, max_line_len=max_line_len)
     numbered_head = tuple(
-        f"{idx + 1:>4}  {line}" for idx, line in enumerate(head_lines_all[:MAX_HEAD_LINES])
+        f"{idx + 1:>4}  {line}" for idx, line in enumerate(head_lines_all[:max_head_lines])
     )
 
     tail_lines: tuple[str, ...] = ()
     if truncated and tail_raw:
         tail_text, _ = _decode_text(tail_raw)
-        t_all = _clean_lines(tail_text)
+        t_all = _clean_lines(tail_text, max_line_len=max_line_len)
         # Drop first partial line if we sought mid-line
         if len(t_all) > 1:
             t_all = t_all[1:]
-        tail_lines = tuple(f"  ·   {line}" for line in t_all[-MAX_TAIL_LINES:])
-    elif len(head_lines_all) > MAX_HEAD_LINES:
-        remaining = head_lines_all[MAX_HEAD_LINES:]
-        start_no = len(head_lines_all) - min(MAX_TAIL_LINES, len(remaining)) + 1
+        tail_lines = tuple(f"  ·   {line}" for line in t_all[-max_tail_lines:])
+    elif len(head_lines_all) > max_head_lines:
+        remaining = head_lines_all[max_head_lines:]
+        tail_slice = remaining[-max_tail_lines:]
+        start_no = len(head_lines_all) - len(tail_slice) + 1
         tail_lines = tuple(
-            f"{start_no + idx:>4}  {line}" for idx, line in enumerate(remaining[-MAX_TAIL_LINES:])
+            f"{start_no + idx:>4}  {line}" for idx, line in enumerate(tail_slice)
         )
 
     note = f"{enc} · {size:,} B" + (" · bounded head/tail" if truncated else "")
