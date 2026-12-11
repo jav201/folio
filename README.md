@@ -42,6 +42,10 @@
 
 ![folio Root Finder anchored on Projects with a wide 74% streaming results drawer](docs/assets/root-finder.png)
 
+### Big-Screen 1440p Cockpit Mode (`w` · `l`)
+
+![folio Big-Screen 1440p Cockpit Mode showing 4-pane Miller Explorer with Tall Live Dossier and docked Marked Queue and Activity Console](docs/assets/cockpit-1440p.png)
+
 ---
 
 ## Core Terminology
@@ -57,6 +61,7 @@
 | **Marked Queue** | A cross-folder staging list of items marked with `Space`. Marked items stay queued when you switch folders or modes. |
 | **Root Finder** | The cancellable breadth-first search bar (`/`) inside Explorer that searches under the current root folder. |
 | **Group** | A named collection of up to 9 pinned folders (`[1]`–`[9]`). All folders start in `General` until you create or assign a group with `Ctrl+G`. |
+| **Cockpit Mode** | The wide-screen (`≥ 145` cols) layout that opens a 4-pane Explorer with `Live Dossier`, a 3-pane Root Finder, `ultra` Workbench columns, and a docked 7-row `CockpitConsole` (toggle `w` / collapse `l`). |
 
 ---
 
@@ -64,7 +69,7 @@
 
 - **Python:** 3.12 or newer.
 - **Operating System:** Windows 10/11 (PowerShell 7 `pwsh` or Windows PowerShell 5.1) or Linux (Wayland / X11).
-- **Terminal:** Any truecolor terminal (`Windows Terminal`, `GNOME Terminal`, `Alacritty`, `WezTerm`, `Kitty`). Recommended minimum size: `80×24` (`120×34` for full 3-pane layout).
+- **Terminal:** Any truecolor terminal (`Windows Terminal`, `GNOME Terminal`, `Alacritty`, `WezTerm`, `Kitty`). Recommended minimum size: `80×24` (`120×34` for full 3-pane layout; `≥ 145×36` for automatic Big-Screen Cockpit Mode).
 
 ---
 
@@ -89,6 +94,7 @@ folio                           # Open the last folder (or current directory) in
 folio /path/to/project          # Open a specific folder in Workbench
 folio --explore                 # Launch directly in Miller Explorer mode
 folio --explore D:\Projects     # Launch Miller Explorer at a specific root
+folio --layout compact          # Override Big-Screen auto-activation (auto | big | compact)
 ```
 
 ### 3. Essential First-Minute Flow
@@ -127,7 +133,16 @@ folio --explore D:\Projects     # Launch Miller Explorer at a specific root
 - **Instant Filter (`/`) & Background Content Search (`Ctrl+F`):**
   - `/` filters file and folder names in real time and auto-expands matching branches.
   - `Ctrl+F` searches text/source/S19/HEX files, binary ASCII & UTF-16LE strings, and stdlib OOXML documents (`.docx`, `.xlsx`, `.pptx`) in a background thread, surfacing match excerpts inline.
-- **Live Dossier Previews:** Bounded streaming head/tail text previews (16 KiB head + 8 KiB tail), binary hex + printable strings sample, `.zip` archive manifest listing, and honest status indicators for symlinks and encrypted PDFs.
+- **Live Dossier Previews:** Bounded streaming head/tail text previews (16 KiB head + 8 KiB tail; expanded to 32 KiB / 32+ lines and 16-byte classic hex dumps in Big-Screen Cockpit Mode), binary hex + printable strings sample, `.zip` archive manifest listing, and honest status indicators for symlinks and encrypted PDFs.
+
+### Big-Screen 1440p Cockpit Mode (`w` / `l`)
+
+On wide terminals (`≥ 145` columns, covering both half-1440p and full-1440p monitors), `folio` activates **Cockpit Mode** automatically while leaving `80×24` and `120×34` layouts unchanged:
+
+- **4-Pane Miller Explorer & 3-Pane Root Finder:** Adds a rightmost `Live Dossier` column to Explorer (`Parent │ Folders │ Files │ Live Dossier`) and Root Finder (`Root │ Finder Hits │ Live Hit Dossier`). Highlighted folders render an instant `0 ms` shallow summary; uncached files debounce (`90 ms`) on a background thread so rapid `↑`/`↓` scrolling never stalls. Press `→` from Files or Finder Hits to scroll the Dossier while keeping the file locked as the action target; press `Esc` to return.
+- **Workbench `ultra` Columns & Wide Hex:** Widens `QuickDock` to `28` columns, expands `FolioTree` to 14-cell `SCALE` bars plus a `FILES` count column (`inner width ≥ 84`), and switches binary previews to classic 16-byte wide hex dumps (`inner width ≥ 76`) with multi-line wrapped strings and 24-entry `.zip` manifests.
+- **Docked `CockpitConsole` (`l`):** On terminals `≥ 36` rows tall, replaces the 1-line event strip with a 7-row split console showing the live **Marked Queue Staging** table on the left and **Activity & Last Tool Output** (recent events plus the latest PowerShell/tool `OK`/`ERR` status) on the right. Press `l` to collapse or expand the console on demand.
+- **Manual Override (`w` / `--layout`):** Press `w` to cycle `AUTO → BIG → COMPACT` (persisted in `bookmarks.json`). `BIG` activates from `130` columns upward and safely guards narrower terminals.
 
 ### Safe Reviewed File Operations
 
@@ -247,7 +262,7 @@ ff() {
 | **Search** | `/` · `Ctrl+F` | Instant filename filter (Workbench) · Content search |
 | **Quick Actions** | `y` · `e` · `x` · `!` · `s` · `:` | Copy path(s) · Open OS app · Reveal in FM · Terminal · Tools · PS cmd |
 | **File Ops** | `Space` · `X` · `c` · `m` · `z` · `D` · `R` · `N` | Mark · Clear · Copy · Move · Zip/Extract · Trash · Rename · New folder |
-| **Appearance** | `t` · `b` · `r` · `l` | Cycle palette (`Corgi`/`Darkside`/`Ledger`) · Bar style · Rescan · Log |
+| **Appearance** | `t` · `b` · `w` · `l` · `r` | Cycle palette (`Corgi`/`Darkside`/`Ledger`) · Bar style · Layout mode · Cockpit/Log · Rescan |
 | **System** | `Ctrl+P` · `?` · `Q` · `q` | Command palette · Keymap help · Quit & `cd` · Quit |
 
 ---
@@ -262,7 +277,7 @@ ff() {
 
 | File | Contents |
 |---|---|
-| `bookmarks.json` | Schema v2 store: grouped `[1]`–`[9]` pins, recent roots, frecency counts, archive state, recent Copy/Move destinations, MRU PowerShell history, and UI preferences (`palette`, `bar_form`, `sort_mode`, `active_group`, `explorer_folder_sort`, `explorer_file_sort`). |
+| `bookmarks.json` | Schema v2 store: grouped `[1]`–`[9]` pins, recent roots, frecency counts, archive state, recent Copy/Move destinations, MRU PowerShell history, and UI preferences (`palette`, `bar_form`, `sort_mode`, `active_group`, `explorer_folder_sort`, `explorer_file_sort`, `layout_mode`). |
 | `tools.json` | Optional user-defined PowerShell aliases, `.ps1` scripts, and external CLI/GUI tools. |
 
 `folio` makes **zero network calls** and collects **zero telemetry**.
@@ -284,7 +299,7 @@ src/folio/
 ├── fileops.py           # Pre-flight Copy/Move/Zip/Extract/Trash/Rename/Mkdir planner & worker
 ├── tools.py             # Windows PowerShell $PROFILE alias, .ps1 script & CLI tool runner
 ├── themes.py            # Corgi (default), Darkside, and Ledger semantic palettes & bar styles
-├── widgets.py           # QuickDock, FolioTree, DossierInspector, EventLog & KeyLegendBar
+├── widgets.py           # QuickDock, FolioTree, DossierInspector, CockpitConsole, EventLog & KeyLegendBar
 ├── op_modals.py         # Review modals, Workspace Hub, Tool Launcher, Output Viewer & HelpModal
 └── app.py               # FolioApp controller, keybindings, Command Palette & CLI entry point
 ```
@@ -293,7 +308,7 @@ src/folio/
 
 ## Development & Testing
 
-Install development dependencies and run the full test suite (79 unit and Textual Pilot integration tests):
+Install development dependencies and run the full test suite (88 unit and Textual Pilot integration tests):
 
 ```bash
 pip install -e ".[dev]"

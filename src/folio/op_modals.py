@@ -121,7 +121,8 @@ KEYMAP_SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str, str], ...]], ...] =
         "source",
         (
             ("t / b", "Cycle palette / bar style", "cycle_palette"),
-            ("l / r", "Toggle event log / Rescan", "toggle_log"),
+            ("w", "Cycle layout (Auto/Big/Comp)", "cycle_layout_mode"),
+            ("l / r", "Toggle Cockpit / log / Rescan", "toggle_log"),
             ("Ctrl+P", "Command palette (by name)", "command_palette"),
             ("Q / q", "Quit & cd shell / Quit", "quit_cd"),
             ("?", "Toggle this keymap reference", "help"),

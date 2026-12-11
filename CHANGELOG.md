@@ -4,6 +4,22 @@ All notable changes to `folio` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-10
+
+### Added
+- **Big-Screen Cockpit Mode (`w` / `--layout auto|big|compact`):** Automatically activates on wide 1440p terminals (`≥ 145` columns in `AUTO`, `≥ 130` columns in `BIG`; persisted in `bookmarks.json`) while keeping `80×24` and `120×34` terminals unchanged.
+- **Docked 7-Row Split `CockpitConsole` (`l` toggle):** Replaces the 1-line event strip on tall wide screens (`height ≥ 36`) with a live split bottom console:
+  - Left 50%: **Marked Queue Staging** showing staged cross-folder items, total byte count, and quick `c/m/z/s · X Clear` hints.
+  - Right 50%: **Activity & Last Tool Output** streaming timestamped events alongside the latest PowerShell/tool `OK`/`ERR` badge and first output line.
+  - Press `l` to collapse or expand the Cockpit Console on demand (reclaiming 7 vertical preview rows whenever desired).
+- **4-Pane Explorer & 3-Pane Root Finder Live Dossier:**
+  - Explorer expands to `Parent │ Folders │ Files │ Live Dossier`, showing instant `0 ms` shallow folder summaries when navigating folders and debounced (`90 ms`), non-blocking live file previews when browsing files.
+  - Root Finder expands to `Root │ Finder Hits │ Live Hit Dossier`, previewing highlighted search results live.
+  - Press `→` from Files or Finder Hits to focus and scroll the Live Dossier while keeping the active file locked as the action target; press `Esc` to return cleanly.
+- **Workbench `ultra` Columns & Tall/Wide Preview Engine:**
+  - `FolioTree` adds an `ultra` tier (`inner width ≥ 84`) with 14-cell `SCALE` proportional bars and a dedicated `FILES` count column alongside `TYPE`, `SIZE`, and `MODIFIED`.
+  - `QuickDock` widens to `28` columns; `DossierInspector` expands to 32 head + 8 tail text lines, 16-byte classic hex dumps (with 8-byte midpoint gap when Dossier inner width `≥ 76`), 12 multi-line wrapped strings, and 24-entry `.zip` manifests.
+
 ## [1.1.0] - 2026-12-10
 
 ### Added
