@@ -1,0 +1,149 @@
+{
+  "title": "folio v1.4 — Round 5: Dual-Folder / Split Workspace (3 Architecture Options)",
+  "subtitle": "All 3 options keep TWO real folders open simultaneously in one folio instance (Pane A + Pane B), flip active focus with Tab, and auto-target the inactive pane as your default Copy/Move/Zip destination.",
+  "question": "Which Dual-Folder layout — or recombination — fits how you work across two folders on 1440p?",
+  "variants": [
+    {
+      "id": "A",
+      "name": "Option A — Stacked Top / Bottom Split (Your Bottom-Dock Concept)",
+      "summary": "Stacks Pane A (top) directly over Pane B (bottom) in the center workspace while keeping QuickDock on the left and the shared Live Dossier on the right. Every column (NAME, SCALE, TYPE, SIZE, MODIFIED) stays wide even on half-1440p.",
+      "pros": [
+        "Preserves FULL horizontal width for long filenames and SCALE / TYPE / SIZE / MODIFIED columns on BOTH 150x44 and 200x52",
+        "QuickDock [1]-[9] stays visible even at half-1440p (150x44) — click or press 1-9 to load into whichever pane (A or B) is active",
+        "Zero mental reorientation from single-pane folio — Pane B simply opens cleanly beneath Pane A"
+      ],
+      "cons": [
+        "Splits vertical height (~19 rows per folder at 200x52, ~15 rows at 150x44), so bottom CockpitConsole collapses to 1 line while dual-split is open"
+      ],
+      "frames": [
+        {
+          "label": "Full-1440p Workbench: Stacked Top/Bottom (200x52)",
+          "path": "captures/png/optA__workbench_200x52.png",
+          "size": "200x52",
+          "callouts": [
+            "Pane A (ACTIVE) over Pane B (AUTO-TARGET) with full SCALE + TYPE + SIZE + MODIFIED columns",
+            "Shared Tall Live Dossier previews the highlighted file in the active pane and shows Pane A -> Pane B transfer chips"
+          ]
+        },
+        {
+          "label": "Half-1440p Workbench: Stacked Top/Bottom (150x44)",
+          "path": "captures/png/optA__workbench_150x44.png",
+          "size": "150x44",
+          "callouts": [
+            "Even at half-1440p, QuickDock + both wide stacked folders + Live Dossier fit cleanly with zero squished filenames"
+          ]
+        },
+        {
+          "label": "Full-1440p Explorer Dual: Stacked Top/Bottom (200x52)",
+          "path": "captures/png/optA__explorer_200x52.png",
+          "size": "200x52",
+          "callouts": [
+            "Both Explorer panes show their sibling folder ribbons + full file tables cleanly stacked"
+          ]
+        },
+        {
+          "label": "Half-1440p Explorer Dual: Stacked Top/Bottom (150x44)",
+          "path": "captures/png/optA__explorer_150x44.png",
+          "size": "150x44",
+          "callouts": [
+            "QuickDock tucks away in narrow Explorer Dual so both stacked panes and Live Dossier keep generous width"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "name": "Option B — Side-by-Side Dual Commander (Full-Height Twin Panes + Cockpit)",
+      "summary": "Places Pane A and Pane B side-by-side at full vertical height (~38 rows each) alongside the shared Tall Live Dossier AND keeps the Option C docked 7-row Bottom Cockpit Console alive.",
+      "pros": [
+        "Full vertical list height in BOTH folders simultaneously (35-40 visible rows per folder, ideal for large directories)",
+        "Keeps the Option C Bottom Cockpit Console (Marked Queue + Activity) visible at the same time",
+        "Classic Total Commander / Midnight Commander left-to-right comparison and transfer flow"
+      ],
+      "cons": [
+        "Tighter horizontal width per pane — at half-1440p (150x44), QuickDock hides and SCALE/MODIFIED columns collapse to keep filenames readable"
+      ],
+      "frames": [
+        {
+          "label": "Full-1440p Workbench: Side-by-Side + Cockpit (200x52)",
+          "path": "captures/png/optB__workbench_200x52.png",
+          "size": "200x52",
+          "callouts": [
+            "QuickDock | Pane A | Pane B | Tall Dossier all visible simultaneously above the docked Cockpit Console"
+          ]
+        },
+        {
+          "label": "Half-1440p Workbench: Side-by-Side + Cockpit (150x44)",
+          "path": "captures/png/optB__workbench_150x44.png",
+          "size": "150x44",
+          "callouts": [
+            "QuickDock hides below 180 cols so Pane A, Pane B, and Live Dossier stay readable side-by-side"
+          ]
+        },
+        {
+          "label": "Full-1440p Explorer Dual: Side-by-Side + Cockpit (200x52)",
+          "path": "captures/png/optB__explorer_200x52.png",
+          "size": "200x52",
+          "callouts": [
+            "Dual Explorer panes side-by-side with live transfer targeting and full bottom Marked Queue console"
+          ]
+        },
+        {
+          "label": "Half-1440p Explorer Dual: Side-by-Side + Cockpit (150x44)",
+          "path": "captures/png/optB__explorer_150x44.png",
+          "size": "150x44",
+          "callouts": [
+            "Compact twin Explorer panes + Live Dossier + Cockpit Console at half-screen"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "name": "Option C — Adaptive Split (Stacked on Half-1440p · Side-by-Side + Cockpit on Full-1440p)",
+      "summary": "Automatically uses Option A's Stacked Top/Bottom split on half-1440p (<180 cols, keeping QuickDock + wide filenames) and expands to Option B's Side-by-Side + Bottom Cockpit on full-1440p (>=180 cols), with a manual orientation flip key.",
+      "pros": [
+        "Best ergonomics at BOTH screen sizes: wide filenames + visible QuickDock on half-1440p, full vertical rows + Bottom Cockpit on full-1440p",
+        "QuickDock NEVER disappears on either half-screen or full-screen",
+        "One unified Pane A / Pane B engine underneath — manual flip key lets you lock Stacked or Side-by-Side anytime"
+      ],
+      "cons": [
+        "Orientation shifts when resizing across 180 cols unless you explicitly pin Stacked or Side-by-Side"
+      ],
+      "frames": [
+        {
+          "label": "Full-1440p Workbench: Auto Side-by-Side + Cockpit (200x52)",
+          "path": "captures/png/optC__workbench_200x52.png",
+          "size": "200x52",
+          "callouts": [
+            "At full 200x52, opens QuickDock | Pane A | Pane B | Tall Dossier + Bottom Cockpit Console"
+          ]
+        },
+        {
+          "label": "Half-1440p Workbench: Auto Stacked Top/Bottom (150x44)",
+          "path": "captures/png/optC__workbench_150x44.png",
+          "size": "150x44",
+          "callouts": [
+            "At half 150x44, switches to Stacked Top/Bottom so QuickDock stays visible and filenames stay wide"
+          ]
+        },
+        {
+          "label": "Full-1440p Explorer Dual: Auto Side-by-Side + Cockpit (200x52)",
+          "path": "captures/png/optC__explorer_200x52.png",
+          "size": "200x52",
+          "callouts": [
+            "Full-width Explorer Dual with QuickDock + Twin Explorer Panes + Live Dossier + Cockpit Console"
+          ]
+        },
+        {
+          "label": "Half-1440p Explorer Dual: Auto Stacked Top/Bottom (150x44)",
+          "path": "captures/png/optC__explorer_150x44.png",
+          "size": "150x44",
+          "callouts": [
+            "Half-screen Explorer Dual stacks cleanly while keeping QuickDock and Live Dossier readable"
+          ]
+        }
+      ]
+    }
+  ]
+}
