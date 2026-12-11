@@ -108,12 +108,12 @@ KEYMAP_SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str, str], ...]], ...] =
         "QUEUE & SAFE FILE OPS",
         "ready",
         (
-            ("Space", "Mark / unmark in queue", "toggle_mark"),
+            ("Space", "Mark+next · Shift+↑↓ range", "toggle_mark"),
+            ("v / ^A", "Visual range / Select all", "toggle_visual"),
             ("X", "Clear marked queue", "clear_marks"),
-            ("c / m", "Pre-flight Copy / Move", "copy_op"),
-            ("z", "Create .zip or extract .zip", "zip_op"),
-            ("D", "Move to OS Recycle Bin/Trash", "trash_op"),
-            ("R / N", "Rename item / New folder", "rename_item"),
+            ("c / m / z", "Copy / Move / Zip & Extract", "copy_op"),
+            ("D / R", "OS Trash / Rename item", "trash_op"),
+            ("n / N", "New file (exact ext) / folder", "new_file"),
         ),
     ),
     (
@@ -657,18 +657,26 @@ class NamePromptModal(ModalScreen[str | None]):
     AUTO_FOCUS = "#name-input"
     BINDINGS = [Binding("escape", "cancel", "Cancel")]
 
-    def __init__(self, title: str, help_text: str, initial: str = "", submit_label: str = "Apply") -> None:
+    def __init__(
+        self,
+        title: str,
+        help_text: str,
+        initial: str = "",
+        submit_label: str = "Apply",
+        placeholder: str = "Enter name",
+    ) -> None:
         super().__init__()
         self._title = title
         self._help = help_text
         self._initial = initial
         self._submit_label = submit_label
+        self._placeholder = placeholder
 
     def compose(self) -> ComposeResult:
         with Vertical(id="modal-box"):
             yield Static(self._title, id="modal-title", markup=False)
             yield Static(self._help, id="modal-help", markup=False)
-            yield Input(value=self._initial, placeholder="Enter name", id="name-input")
+            yield Input(value=self._initial, placeholder=self._placeholder, id="name-input")
             yield Static("", id="modal-error", markup=False)
             with Horizontal(id="modal-buttons"):
                 yield Button(Text(self._submit_label), id="apply-btn", variant="primary", compact=True)

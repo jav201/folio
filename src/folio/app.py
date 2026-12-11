@@ -60,6 +60,7 @@ from folio.fileops import (
     OperationOutcome,
     TrashOutcome,
     ZipOutcome,
+    safe_create_file,
     safe_create_folder,
     safe_rename,
 )
@@ -240,6 +241,7 @@ class FolioCommands(Provider):
             ("Zip marked / Extract .zip (z)", "Bundle items into .zip or safely extract selected .zip", app.action_zip_op),
             ("Move to OS Trash / Recycle Bin (D)", "Reversible OS trash with pre-flight confirmation", app.action_trash_op),
             ("Rename selected item (R)", "Safely rename file or folder in place", app.action_rename_item),
+            ("New file — exact literal extension (n)", "Create empty file using exact typed name/extension", app.action_new_file),
             ("New folder (N)", "Create a new subfolder in active location", app.action_new_folder),
             ("Rescan current folder (r)", "Refresh filesystem metadata", app.action_rescan),
             ("Cycle sort order (o)", f"Current: {SORT_LABELS.get(app.sort_mode, 'NAME A-Z')}", app.action_cycle_sort),
@@ -369,6 +371,7 @@ class FolioApp(App[None]):
         Binding("z", "zip_op", "Zip", show=False),
         Binding("D", "trash_op", "Trash", show=False),
         Binding("R", "rename_item", "Rename", show=False),
+        Binding("n", "new_file", "New file", show=False),
         Binding("N", "new_folder", "New folder", show=False),
         Binding("a", "add_folder", "Add", show=False),
         Binding("backspace", "parent_folder", "Up", show=False),
@@ -2866,13 +2869,71 @@ class FolioApp(App[None]):
             _on_name,
         )
 
-    def action_new_folder(self) -> None:
+    def _target_parent_for_create(self, *, kind: str) -> str | None:
+        if self.view_mode == "explorer":
+            if self.explorer_finder_active:
+                hit = self._explorer_highlighted_hit()
+                if hit is not None:
+                    return hit.folder_path
+                return self.explorer_find_root or self.explorer_dir or None
+            if kind == "file":
+                return self.explorer_right_listing.path or self.explorer_dir or None
+            try:
+                right_focused = self.query_one("#explorer-right", ExplorerFilesFinderPane).has_focus
+            except Exception:
+                right_focused = False
+            if right_focused and self.explorer_right_listing.path:
+                return self.explorer_right_listing.path
+            return self.explorer_dir or None
         cur = self.selected_entry()
         if cur is not None:
-            parent = cur.path if cur.kind == "folder" else str(Path(cur.path).parent)
-        elif self.root is not None:
-            parent = self.root.path
-        else:
+            return cur.path if cur.kind == "folder" else str(Path(cur.path).parent)
+        if self.root is not None:
+            return self.root.path
+        return None
+
+    def action_new_file(self) -> None:
+        parent = self._target_parent_for_create(kind="file")
+        if not parent:
+            self.log_event("Open a folder first", severity="warning")
+            return
+
+        def _on_name(file_name: str | None) -> None:
+            if not file_name:
+                return
+            try:
+                created = safe_create_file(parent, file_name)
+            except FileOpError as exc:
+                self.log_event(str(exc), severity="error")
+            else:
+                self.log_event(f"Created file {created.name}")
+                if self.view_mode == "explorer":
+                    self._explorer_folder_cache.clear()
+                    self._explorer_dossier_sig = None
+                    if not self.explorer_finder_active:
+                        self._explorer_sync_right_listing(preserve_file=str(created))
+                        self.refresh_surfaces()
+                    else:
+                        self.action_rescan()
+                else:
+                    self.expanded.add(norm_key(parent))
+                    self._pending_workbench_select_path = str(created)
+                    self.action_rescan()
+
+        self.push_screen(
+            NamePromptModal(
+                "NEW FILE (EXACT EXTENSION)",
+                f"Create inside: {parent}\nExact literal filename & extension (never appends .txt).",
+                initial="",
+                submit_label="Create",
+                placeholder="e.g. notes.md, script.ps1, .env, Makefile",
+            ),
+            _on_name,
+        )
+
+    def action_new_folder(self) -> None:
+        parent = self._target_parent_for_create(kind="folder")
+        if not parent:
             self.log_event("Open a folder first", severity="warning")
             return
 
@@ -2884,12 +2945,27 @@ class FolioApp(App[None]):
             except FileOpError as exc:
                 self.log_event(str(exc), severity="error")
             else:
-                self.expanded.add(norm_key(parent))
                 self.log_event(f"Created folder {created.name}")
-                self.action_rescan()
+                if self.view_mode == "explorer":
+                    self._explorer_folder_cache.clear()
+                    self._explorer_dossier_sig = None
+                    if not self.explorer_finder_active and self.explorer_dir and norm_key(parent) == norm_key(self.explorer_dir):
+                        self._explorer_load_dir(self.explorer_dir, select_child=str(created))
+                    else:
+                        self.action_rescan()
+                else:
+                    self.expanded.add(norm_key(parent))
+                    self._pending_workbench_select_path = str(created)
+                    self.action_rescan()
 
         self.push_screen(
-            NamePromptModal("NEW FOLDER", f"Create inside: {parent}", initial="", submit_label="Create"),
+            NamePromptModal(
+                "NEW FOLDER",
+                f"Create inside: {parent}",
+                initial="",
+                submit_label="Create",
+                placeholder="Folder name",
+            ),
             _on_name,
         )
 

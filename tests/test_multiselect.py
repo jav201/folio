@@ -255,3 +255,63 @@ async def test_root_finder_multiselect_and_mouse_ctrl_shift_click(tmp_path: Path
         await pilot.click("#tree", offset=(8, 5), shift=True)
         await pilot.pause()
         assert {Path(p).name for p in app2.marked.sorted_paths()} == {"f01.txt", "f02.txt", "f03.txt", "f04.txt"}
+
+
+@pytest.mark.asyncio
+async def test_new_file_exact_extension_and_new_folder_across_workbench_and_explorer(tmp_path: Path):
+    root, src_a, _dest = _build_multi_fixture(tmp_path)
+
+    # 1. Workbench: `n` creates exact literal extension (e.g. script.ps1 & .env) and selects it
+    app = FolioApp(initial_path=src_a, bookmarks_path=tmp_path / "bm_nf_wb.json")
+    async with app.run_test(size=(160, 44), notifications=False) as pilot:
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        await pilot.press("n")
+        await pilot.pause()
+        app.screen.query_one("#name-input").value = "deploy.ps1"
+        await pilot.press("enter")
+        await pilot.pause(0.15)
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        assert (src_a / "deploy.ps1").is_file()
+        assert not (src_a / "deploy.ps1.txt").exists()
+        cur = app.selected_entry()
+        assert cur is not None and cur.name == "deploy.ps1"
+
+        # Dotfile with no .txt suffix
+        await pilot.press("n")
+        await pilot.pause()
+        app.screen.query_one("#name-input").value = ".env"
+        await pilot.press("enter")
+        await pilot.pause(0.15)
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert (src_a / ".env").is_file()
+        assert not (src_a / ".env.txt").exists()
+
+    # 2. Explorer: `n` creates file in visible right folder & selects it; `N` creates folder in center & selects it
+    app2 = FolioApp(initial_path=root, bookmarks_path=tmp_path / "bm_nf_exp.json", explore=True)
+    async with app2.run_test(size=(160, 44), notifications=False) as pilot:
+        await pilot.pause()
+        # Center highlights `alpha`; press `n` -> creates inside `alpha` (visible in FILES IN: alpha)
+        await pilot.press("n")
+        await pilot.pause()
+        app2.screen.query_one("#name-input").value = "calibration.a2l"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert (src_a / "calibration.a2l").is_file()
+        assert not (src_a / "calibration.a2l.txt").exists()
+        assert any(f.name == "calibration.a2l" for f in app2.explorer_right_listing.files)
+
+        # Press `N` while focused in Center (`FOLDERS IN: MULTI_WS`) -> creates subfolder inside MULTI_WS & highlights it
+        await pilot.press("N")
+        await pilot.pause()
+        app2.screen.query_one("#name-input").value = "delta_dir"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert (root / "delta_dir").is_dir()
+        sub = app2._explorer_highlighted_folder()
+        assert sub is not None and sub.name == "delta_dir"

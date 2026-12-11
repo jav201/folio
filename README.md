@@ -148,10 +148,11 @@ On wide terminals (`≥ 145` columns, covering both half-1440p and full-1440p mo
 
 > **Safety invariants:** `folio` never overwrites existing files silently, never executes permanent `rm`, and never invokes shell interpolation on filenames.
 
+- **Multi-Select Across Every Pane (`Space`, `Shift+↑↓`, `v`, `Ctrl+A`, `Ctrl/Shift+Click`):** Mark multiple files and folders across Workbench, Explorer Folders, Explorer Files, and Root Finder hits. `Space` toggles and advances down 1 row, `Shift+↑`/`↓` extends a range, `v` opens live Visual Range mode, `Ctrl+A` selects or deselects all visible items, and `Ctrl+Click`/`Shift+Click` support mouse multi-selection. Whenever items are marked, `KeyLegendBar` switches to a contextual batch-action bar (`c` Copy · `m` Move · `z` Zip · `D` Trash · `y` Paths · `s` Tool · `X` Clear).
 - **Copy (`c`) & Move (`m`):** Opens a pre-flight review modal with disk free-space check, self-containment guard, remembered recent destinations per group (`Alt+1`–`Alt+3`), explicit collision policy (**`KEEP BOTH`** default, `SKIP`, or `OVERWRITE`), and a non-blocking worker with live progress and `Esc` cancel.
 - **Zip & Extract (`z`):** Bundles marked or selected items atomically into a `.zip` archive, or extracts a selected `.zip` with **Zip Slip path-traversal protection**.
 - **Reversible OS Trash (`D`):** Moves selected or marked items to the **Windows Recycle Bin** (`SHFileOperationW` with `FOF_ALLOWUNDO`) or **Linux Trash** (`gio trash` with XDG Trash fallback) behind a confirmation dialog.
-- **Rename (`R`) & New Folder (`N`):** Validates names and blocks sibling overwrites.
+- **Rename (`R`), New File (`n`), & New Folder (`N`):** Validates names against Windows-reserved device names and illegal NTFS characters, refuses sibling overwrites, and creates new files atomically (`O_CREAT | O_EXCL`) with the **exact literal filename and extension** you enter (never appends `.txt`).
 
 ---
 
@@ -261,7 +262,8 @@ ff() {
 | **Navigation** | `Ctrl+O` · `a` · `Bksp` / `u` · `Tab` | Workspace Hub · Open path · Parent folder · Cycle panes |
 | **Search** | `/` · `Ctrl+F` | Instant filename filter (Workbench) · Content search |
 | **Quick Actions** | `y` · `e` · `x` · `!` · `s` · `:` | Copy path(s) · Open OS app · Reveal in FM · Terminal · Tools · PS cmd |
-| **File Ops** | `Space` · `X` · `c` · `m` · `z` · `D` · `R` · `N` | Mark · Clear · Copy · Move · Zip/Extract · Trash · Rename · New folder |
+| **Multi-Select** | `Space` · `Shift+↑↓` · `v` · `Ctrl+A` · `X` | Mark+next · Range select · Visual mode · Select all · Clear queue (`Ctrl`/`Shift+Click` supported) |
+| **File Ops** | `c` · `m` · `z` · `D` · `R` · `n` · `N` | Copy · Move · Zip/Extract · Trash · Rename · New file (exact ext) · New folder |
 | **Appearance** | `t` · `b` · `w` · `l` · `r` | Cycle palette (`Corgi`/`Darkside`/`Ledger`) · Bar style · Layout mode · Cockpit/Log · Rescan |
 | **System** | `Ctrl+P` · `?` · `Q` · `q` | Command palette · Keymap help · Quit & `cd` · Quit |
 
@@ -308,7 +310,7 @@ src/folio/
 
 ## Development & Testing
 
-Install development dependencies and run the full test suite (93 unit and Textual Pilot integration tests):
+Install development dependencies and run the full test suite (103 unit and Textual Pilot integration tests):
 
 ```bash
 pip install -e ".[dev]"

@@ -16,6 +16,7 @@ from folio.fileops import (
     plan_extract,
     plan_transfer,
     plan_zip,
+    safe_create_file,
     safe_create_folder,
     safe_rename,
     send_to_trash,
@@ -343,3 +344,26 @@ def test_safe_rename_and_create_folder_block_windows_reserved_names_illegal_char
         created = safe_create_folder(str(tmp_path), ok_name)
         assert created.is_dir()
         created.rmdir()
+
+
+def test_safe_create_file_uses_exact_literal_extension_and_refuses_overwrite(tmp_path: Path):
+    exact_names = ("notes.md", "script.ps1", "torque.a2l", ".env", "Makefile", "release.tar.gz")
+    for fname in exact_names:
+        created = safe_create_file(str(tmp_path), fname)
+        assert created.is_file()
+        assert created.name == fname
+        assert created.stat().st_size == 0
+        # Never appends .txt on any extension or extensionless filename
+        assert not (tmp_path / f"{fname}.txt").exists()
+
+    # Refuses silent overwrite of existing file content
+    existing = tmp_path / "notes.md"
+    existing.write_text("keep me", encoding="utf-8")
+    with pytest.raises(FileOpError, match="already exists"):
+        safe_create_file(str(tmp_path), "notes.md")
+    assert existing.read_text(encoding="utf-8") == "keep me"
+
+    # Blocks Windows-reserved device names, illegal chars, and trailing dot
+    for bad in ("CON.txt", "nul", "bad:file.md", "foo."):
+        with pytest.raises(FileOpError):
+            safe_create_file(str(tmp_path), bad)

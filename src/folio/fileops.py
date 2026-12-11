@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Callable, Sequence
 
 from folio.models import norm_key
+from folio.scanner import native_path
 
 POLICIES = ("keep_both", "skip", "overwrite")
 POLICY_LABELS: dict[str, str] = {
@@ -376,6 +377,26 @@ def safe_create_folder(parent_dir: str | Path, folder_name: str) -> Path:
         target.mkdir(exist_ok=False)
     except OSError as exc:
         raise FileOpError(f"Could not create folder: {exc}") from exc
+    return target
+
+
+def safe_create_file(parent_dir: str | Path, file_name: str) -> Path:
+    """Atomically create an empty file using the exact literal name & extension (never appends .txt)."""
+    parent = Path(parent_dir)
+    if not parent.exists() or not parent.is_dir():
+        raise FileOpError(f"Parent folder does not exist: {parent}")
+    cleaned = _validate_single_name(file_name, "file")
+    target = parent / cleaned
+    if target.exists() or target.is_symlink():
+        raise FileOpError(f"'{cleaned}' already exists in {parent.name}.")
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
+    try:
+        fd = os.open(native_path(str(target)), flags, 0o666)
+    except FileExistsError as exc:
+        raise FileOpError(f"'{cleaned}' already exists in {parent.name}.") from exc
+    except OSError as exc:
+        raise FileOpError(f"Could not create file: {exc}") from exc
+    os.close(fd)
     return target
 
 
