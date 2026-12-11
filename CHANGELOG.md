@@ -4,6 +4,21 @@ All notable changes to `folio` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Option A Stacked Dual-Folder Split (`S`, `\`, `Alt+↑/↓`):**
+  - Open two folders simultaneously in one terminal window — **Pane A** (`52%` top, Workbench Tree or Miller Explorer) stacked above **Pane B** (`48%` bottom, fast lazy 1-level `SecondaryFolderPane`) with `QuickDock` (`[A]`/`[B]` pin badges) on the left and the shared `Live Dossier` (`PANE B DOSSIER`) on the right.
+  - Auto-tucks `CockpitConsole` on tall wide screens while split is open and restores it cleanly when `S` closes split.
+  - Bidirectional auto-targeting: `c` Copy, `m` Move, and `z` Zip/Extract automatically pre-fill the opposite pane's directory (including Explorer's visible right-hand folder or Root Finder hit folder) and refresh both panes live on completion.
+  - Active-pane routing for `1`–`9` pins, `QuickDock`, `Ctrl+O` Hub, `a` Open Folder, `n`/`N` Create, `o` Sort, `p` Pin, `Ctrl+G` Group, `Backspace` Up, and `Q` Quit & `cd`, with persisted `dual_pane_b_path` and `dual_pane_b_sort`.
+- **Ergonomic Adjacent-Key Safe Delete (`D` / `Delete` → `f` / `Enter`):**
+  - Bound the physical `Delete` key alongside `D` across Workbench, Explorer, Root Finder, and Dual Pane B (guarded inside `Input` fields and refusing to trash active workspace/pane roots).
+  - Upgraded `TrashConfirmModal` to confirm with an adjacent non-repeating key (`D → f`, `Delete → Enter`, `y`, or legacy `Alt+D`) while `D`/`Delete`/`Space` do nothing and `Esc`/`n` cancel immediately.
+- **Unified 5-Way Multi-Select & Exact-Extension New File (`n`):**
+  - `Space` (mark + advance), `Shift+↑/↓` (range mark), `v` (Visual Range mode), `Ctrl+A` (select/deselect all visible), and `Ctrl`/`Shift+Click` across Workbench, Explorer Folders, Explorer Files, Root Finder hits, and Dual Pane B, plus contextual batch `KeyLegendBar`.
+  - Atomic `n` New File (`O_CREAT | O_EXCL`) preserving exact literal filenames and extensions (never appends `.txt`), plus hardened Windows NTFS filename validation and dynamic modal `markup=False` safety.
+
 ## [1.2.0] - 2026-12-10
 
 ### Added

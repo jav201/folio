@@ -112,17 +112,18 @@ KEYMAP_SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str, str], ...]], ...] =
             ("v / ^A", "Visual range / Select all", "toggle_visual"),
             ("X", "Clear marked queue", "clear_marks"),
             ("c / m / z", "Copy / Move / Zip & Extract", "copy_op"),
-            ("D / R", "OS Trash / Rename item", "trash_op"),
-            ("n / N", "New file (exact ext) / folder", "new_file"),
+            ("D / Del", "OS Trash (f / ↵ confirms)", "trash_op"),
+            ("R / n / N", "Rename / New file / folder", "rename_item"),
         ),
     ),
     (
-        "APPEARANCE & SYSTEM",
+        "DUAL SPLIT & SYSTEM",
         "source",
         (
-            ("t / b", "Cycle palette / bar style", "cycle_palette"),
-            ("w", "Cycle layout (Auto/Big/Comp)", "cycle_layout_mode"),
-            ("l / r", "Toggle Cockpit / log / Rescan", "toggle_log"),
+            ("S", "Toggle Dual-Folder split", "toggle_dual_split"),
+            ("\\ / Alt↑↓", "Switch active Pane A / B", "switch_dual_pane"),
+            ("t / b / w", "Palette / Bars / Layout mode", "cycle_palette"),
+            ("l / r", "Cockpit / Log · Rescan", "toggle_log"),
             ("Ctrl+P", "Command palette (by name)", "command_palette"),
             ("Q / q", "Quit & cd shell / Quit", "quit_cd"),
             ("?", "Toggle this keymap reference", "help"),
@@ -147,7 +148,7 @@ def _render_keymap_section(
     hdr.append("─" * rule_len, style=str(pal["track"]))
     lines.append(hdr)
 
-    key_w = 10
+    key_w = 11
     desc_w = max(12, col_w - key_w - 2)
     for key_lbl, desc, _action in rows:
         ln = Text(no_wrap=True, overflow="crop")
@@ -175,7 +176,7 @@ class HelpModal(ModalScreen[None]):
         with Vertical(id="help-dialog"):
             yield Static("FOLIO · KEYMAP REFERENCE", id="modal-title")
             yield Static(
-                "f: Workbench/Explorer · Tab: cycle panes · ↑↓ scroll · Esc/? close",
+                "f: Explorer · S: Dual split · \\: Pane A/B · ↑↓ scroll · Esc/? close",
                 id="help-subtitle",
             )
             with VerticalScroll(id="help-scroll"):

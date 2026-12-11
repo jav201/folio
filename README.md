@@ -46,6 +46,10 @@
 
 ![folio Big-Screen 1440p Cockpit Mode showing 4-pane Miller Explorer with Tall Live Dossier and docked Marked Queue and Activity Console](docs/assets/cockpit-1440p.png)
 
+### Dual-Folder Split Mode (`S` · `\` · `Alt+↑/↓`)
+
+![folio Stacked Dual-Folder Split showing Pane A active over Pane B target with marked items, live Dossier preview, and Copy->B auto-targeting](docs/assets/dual-folder-split.png)
+
 ---
 
 ## Core Terminology
@@ -62,6 +66,7 @@
 | **Root Finder** | The cancellable breadth-first search bar (`/`) inside Explorer that searches under the current root folder. |
 | **Group** | A named collection of up to 9 pinned folders (`[1]`–`[9]`). All folders start in `General` until you create or assign a group with `Ctrl+G`. |
 | **Cockpit Mode** | The wide-screen (`≥ 145` cols) layout that opens a 4-pane Explorer with `Live Dossier`, a 3-pane Root Finder, `ultra` Workbench columns, and a docked 7-row `CockpitConsole` (toggle `w` / collapse `l`). |
+| **Dual-Folder Split** | The stacked top/bottom split (`S`) that keeps two folders open at once (**Pane A** on top, **Pane B** on bottom) with bidirectional Copy/Move/Zip auto-targeting (`\` or `Alt+↑/↓` switches panes). |
 
 ---
 
@@ -144,14 +149,23 @@ On wide terminals (`≥ 145` columns, covering both half-1440p and full-1440p mo
 - **Docked `CockpitConsole` (`l`):** On terminals `≥ 36` rows tall, replaces the 1-line event strip with a 7-row split console showing the live **Marked Queue Staging** table on the left and **Activity & Last Tool Output** (recent events plus the latest PowerShell/tool `OK`/`ERR` status) on the right. Press `l` to collapse or expand the console on demand.
 - **Manual Override (`w` / `--layout`):** Press `w` to cycle `AUTO → BIG → COMPACT` (persisted in `bookmarks.json`). `BIG` activates from `130` columns upward and safely guards narrower terminals.
 
+### Dual-Folder Split Mode (`S` · `\` · `Alt+↑/↓`)
+
+Work across two folders simultaneously inside a single `folio` window without launching multiple instances:
+
+- **Stacked Top / Bottom Layout (`S`):** Splits the center workspace into **Pane A** (`52%` top — Workbench Tree or Miller Explorer) and **Pane B** (`48%` bottom — fast lazy 1-level folder view) while keeping `QuickDock` on the left and the shared `Live Dossier` on the right. On tall wide screens, `CockpitConsole` auto-tucks while Dual Split is open and restores automatically when you press `S` again.
+- **Direct Pane Switching (`\` / `Alt+↑` / `Alt+↓` / Mouse Click):** Jump focus directly between Pane A and Pane B. Color-coded banners (`PANE A · ACTIVE` vs. `PANE B · → TARGET`), `[A]` / `[B]` pin tags in `QuickDock`, and the shared `Live Dossier` (`PANE B DOSSIER`) update immediately.
+- **Bidirectional Auto-Targeting & Live Dual Refresh:** When Dual Split is active, `c` Copy, `m` Move, and `z` Zip/Extract automatically pre-fill the **opposite pane's folder** as the destination (including the visible right-hand folder in Explorer mode) and refresh **both** panes when the operation completes.
+- **Full Active-Pane Routing:** `[1]`–`[9]` pins, `QuickDock`, `Ctrl+O` Workspace Hub, `a` Open Folder, `n` New File, `N` New Folder, `o` Sort, `p` Pin, `Ctrl+G` Group, `Backspace` Up, `Q` Quit & `cd`, and all 5 multi-select methods operate on whichever pane is active. Pane B's folder (`dual_pane_b_path`) and sort (`dual_pane_b_sort`) persist in `bookmarks.json`.
+
 ### Safe Reviewed File Operations
 
 > **Safety invariants:** `folio` never overwrites existing files silently, never executes permanent `rm`, and never invokes shell interpolation on filenames.
 
-- **Multi-Select Across Every Pane (`Space`, `Shift+↑↓`, `v`, `Ctrl+A`, `Ctrl/Shift+Click`):** Mark multiple files and folders across Workbench, Explorer Folders, Explorer Files, and Root Finder hits. `Space` toggles and advances down 1 row, `Shift+↑`/`↓` extends a range, `v` opens live Visual Range mode, `Ctrl+A` selects or deselects all visible items, and `Ctrl+Click`/`Shift+Click` support mouse multi-selection. Whenever items are marked, `KeyLegendBar` switches to a contextual batch-action bar (`c` Copy · `m` Move · `z` Zip · `D` Trash · `y` Paths · `s` Tool · `X` Clear).
+- **Multi-Select Across Every Pane (`Space`, `Shift+↑↓`, `v`, `Ctrl+A`, `Ctrl/Shift+Click`):** Mark multiple files and folders across Workbench, Explorer Folders, Explorer Files, Root Finder hits, and Dual Pane B. `Space` toggles and advances down 1 row, `Shift+↑`/`↓` extends a range, `v` opens live Visual Range mode, `Ctrl+A` selects or deselects all visible items, and `Ctrl+Click`/`Shift+Click` support mouse multi-selection. Whenever items are marked, `KeyLegendBar` switches to a contextual batch-action bar (`c` Copy · `m` Move · `z` Zip · `D` Trash · `y` Paths · `s` Tool · `X` Clear).
 - **Copy (`c`) & Move (`m`):** Opens a pre-flight review modal with disk free-space check, self-containment guard, remembered recent destinations per group (`Alt+1`–`Alt+3`), explicit collision policy (**`KEEP BOTH`** default, `SKIP`, or `OVERWRITE`), and a non-blocking worker with live progress and `Esc` cancel.
 - **Zip & Extract (`z`):** Bundles marked or selected items atomically into a `.zip` archive, or extracts a selected `.zip` with **Zip Slip path-traversal protection**.
-- **Reversible OS Trash (`D`):** Moves selected or marked items to the **Windows Recycle Bin** (`SHFileOperationW` with `FOF_ALLOWUNDO`) or **Linux Trash** (`gio trash` with XDG Trash fallback) behind a confirmation dialog.
+- **Reversible OS Trash (`D` / `Delete` → `f` / `Enter`):** Moves selected or marked items to the **Windows Recycle Bin** (`SHFileOperationW` with `FOF_ALLOWUNDO`) or **Linux Trash** (`gio trash` with XDG Trash fallback) behind a confirmation dialog. Confirm quickly with an adjacent different key (**`D` → `f`**, **`Delete` → `Enter`**, or **`y`** / **`Alt+D`**); pressing `D`, `Delete`, or `Space` again does nothing, and `Esc` or `n` cancels immediately.
 - **Rename (`R`), New File (`n`), & New Folder (`N`):** Validates names against Windows-reserved device names and illegal NTFS characters, refuses sibling overwrites, and creates new files atomically (`O_CREAT | O_EXCL`) with the **exact literal filename and extension** you enter (never appends `.txt`).
 
 ---
@@ -251,6 +265,7 @@ ff() {
 | Category | Key | Action |
 |---|---|---|
 | **Modes** | `f` | Toggle **Workbench** and **Explorer** |
+| **Dual Split** | `S` · `\` / `Alt+↑↓` | Toggle stacked Dual-Folder split · Switch active Pane A / Pane B |
 | **Explorer** | `d` | Cycle drives and root anchors (`~`, `C:`, `D:`, `/`) |
 | **Explorer** | `←` / `→` (`h` / `l`) | Glide up to parent / drill into folder (or into Files on a leaf) |
 | **Explorer** | `Enter` | Open highlighted folder (or file's parent) in **Workbench** |
@@ -263,7 +278,7 @@ ff() {
 | **Search** | `/` · `Ctrl+F` | Instant filename filter (Workbench) · Content search |
 | **Quick Actions** | `y` · `e` · `x` · `!` · `s` · `:` | Copy path(s) · Open OS app · Reveal in FM · Terminal · Tools · PS cmd |
 | **Multi-Select** | `Space` · `Shift+↑↓` · `v` · `Ctrl+A` · `X` | Mark+next · Range select · Visual mode · Select all · Clear queue (`Ctrl`/`Shift+Click` supported) |
-| **File Ops** | `c` · `m` · `z` · `D` · `R` · `n` · `N` | Copy · Move · Zip/Extract · Trash · Rename · New file (exact ext) · New folder |
+| **File Ops** | `c` · `m` · `z` · `D` / `Del` · `R` · `n` · `N` | Copy · Move · Zip/Extract · Trash (`f` / `↵` confirm) · Rename · New file (exact ext) · New folder |
 | **Appearance** | `t` · `b` · `w` · `l` · `r` | Cycle palette (`Corgi`/`Darkside`/`Ledger`) · Bar style · Layout mode · Cockpit/Log · Rescan |
 | **System** | `Ctrl+P` · `?` · `Q` · `q` | Command palette · Keymap help · Quit & `cd` · Quit |
 
@@ -279,7 +294,7 @@ ff() {
 
 | File | Contents |
 |---|---|
-| `bookmarks.json` | Schema v2 store: grouped `[1]`–`[9]` pins, recent roots, frecency counts, archive state, recent Copy/Move destinations, MRU PowerShell history, and UI preferences (`palette`, `bar_form`, `sort_mode`, `active_group`, `explorer_folder_sort`, `explorer_file_sort`, `layout_mode`). |
+| `bookmarks.json` | Schema v2 store: grouped `[1]`–`[9]` pins, recent roots, frecency counts, archive state, recent Copy/Move destinations, MRU PowerShell history, and UI preferences (`palette`, `bar_form`, `sort_mode`, `active_group`, `explorer_folder_sort`, `explorer_file_sort`, `layout_mode`, `dual_pane_b_path`, `dual_pane_b_sort`). |
 | `tools.json` | Optional user-defined PowerShell aliases, `.ps1` scripts, and external CLI/GUI tools. |
 
 `folio` makes **zero network calls** and collects **zero telemetry**.
@@ -301,7 +316,7 @@ src/folio/
 ├── fileops.py           # Pre-flight Copy/Move/Zip/Extract/Trash/Rename/Mkdir planner & worker
 ├── tools.py             # Windows PowerShell $PROFILE alias, .ps1 script & CLI tool runner
 ├── themes.py            # Corgi (default), Darkside, and Ledger semantic palettes & bar styles
-├── widgets.py           # QuickDock, FolioTree, DossierInspector, CockpitConsole, EventLog & KeyLegendBar
+├── widgets.py           # QuickDock, FolioTree, SecondaryFolderPane, DossierInspector, CockpitConsole, EventLog & KeyLegendBar
 ├── op_modals.py         # Review modals, Workspace Hub, Tool Launcher, Output Viewer & HelpModal
 └── app.py               # FolioApp controller, keybindings, Command Palette & CLI entry point
 ```
@@ -310,7 +325,7 @@ src/folio/
 
 ## Development & Testing
 
-Install development dependencies and run the full test suite (103 unit and Textual Pilot integration tests):
+Install development dependencies and run the full test suite (113 unit and Textual Pilot integration tests):
 
 ```bash
 pip install -e ".[dev]"
