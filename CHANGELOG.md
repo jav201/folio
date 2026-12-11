@@ -4,7 +4,7 @@ All notable changes to `folio` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.3.0] - 2026-12-11
 
 ### Added
 - **Option A Stacked Dual-Folder Split (`S`, `\`, `Alt+↑/↓`):**
@@ -17,7 +17,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Upgraded `TrashConfirmModal` to confirm with an adjacent non-repeating key (`D → f`, `Delete → Enter`, `y`, or legacy `Alt+D`) while `D`/`Delete`/`Space` do nothing and `Esc`/`n` cancel immediately.
 - **Unified 5-Way Multi-Select & Exact-Extension New File (`n`):**
   - `Space` (mark + advance), `Shift+↑/↓` (range mark), `v` (Visual Range mode), `Ctrl+A` (select/deselect all visible), and `Ctrl`/`Shift+Click` across Workbench, Explorer Folders, Explorer Files, Root Finder hits, and Dual Pane B, plus contextual batch `KeyLegendBar`.
-  - Atomic `n` New File (`O_CREAT | O_EXCL`) preserving exact literal filenames and extensions (never appends `.txt`), plus hardened Windows NTFS filename validation and dynamic modal `markup=False` safety.
+  - Atomic `n` New File (`O_CREAT | O_EXCL`) preserving exact literal filenames and extensions (never appends `.txt`).
+
+### Fixed
+- **Pre-Windows Hardening:** Disabled Rich markup parsing (`markup=False` / `Text(...)`) on all dynamic modal text and buttons (preventing `MarkupError` on bracketed paths/names like `[2026]` or `[/bad]`), fixed `Backspace` focus trap during active Root Finder, and blocked Windows-reserved NTFS device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`), illegal NTFS chars (`<>:"|?*`), control characters, and trailing dots in file/folder creation and rename.
 
 ## [1.2.0] - 2026-12-10
 
