@@ -407,6 +407,7 @@ class ExplorerFilesFinderPane(Static):
         Binding("g", "reveal_or_top", "Reveal / Top", show=False),
         Binding("left", "back_to_center", "Back to folders", show=False),
         Binding("h", "back_to_center", "Back to folders", show=False),
+        Binding("right", "focus_dossier", "Focus live dossier", show=False),
         Binding("space", "toggle_mark", "Mark", show=False),
         Binding("enter", "open_workbench", "Open in Workbench", show=False),
     ]
@@ -451,6 +452,12 @@ class ExplorerFilesFinderPane(Static):
         if app.explorer_finder_active:
             return
         app.explorer_focus_center()
+
+    def action_focus_dossier(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        if not app.is_big_screen:
+            return
+        app.query_one("#inspector").focus()
 
     def action_toggle_mark(self) -> None:
         self.app.explorer_toggle_mark()  # type: ignore[attr-defined]
@@ -694,25 +701,32 @@ class ExplorerFilesFinderPane(Static):
         cap = max(1, h - 5)
         cur_idx = max(0, min(app.explorer_right_cursor, len(files) - 1))
         start, end = _window_slice(len(files), cur_idx, cap)
+        try:
+            insp_focused = app.query_one("#inspector").has_focus
+        except Exception:
+            insp_focused = False
+        soft_active = (not focused) and insp_focused and getattr(app, "_explorer_last_focus_pane", "") == "right"
         line_y = 3
         for idx in range(start, end):
             fl = files[idx]
             is_sel = focused and idx == cur_idx
+            is_soft = soft_active and idx == cur_idx
             is_marked = app.marked.contains(fl.path)
             self._row_indices.append((line_y, idx))
-            prefix = "▸*" if (is_sel and is_marked) else ("▸ " if is_sel else ("* " if is_marked else "  "))
+            prefix = "▸*" if ((is_sel or is_soft) and is_marked) else ("▸ " if (is_sel or is_soft) else ("* " if is_marked else "  "))
             n_col = clip(fl.name, name_w).rstrip()
             ftype = clip("LINK" if fl.is_link else fl.ext, type_w).rstrip()
             size_txt = fmt_bytes(fl.size) if fl.size is not None else "—"
             mtime_txt = clip(fmt_time(fl.modified), mtime_w).rstrip() if show_mtime else ""
-            if is_sel:
+            if is_sel or is_soft:
                 row = f"{prefix}{n_col:<{name_w}}"
                 if show_type:
                     row += f" {ftype:<{type_w}}"
                 row += f" {size_txt:>{size_w}}"
                 if show_mtime:
                     row += f" {mtime_txt:>{mtime_w}}"
-                out.append(clip(row, w).rstrip() + "\n", style=f"bold {pal['accent']} on {pal['selected']}")
+                sel_fg = pal["accent"] if is_sel else pal["ink"]
+                out.append(clip(row, w).rstrip() + "\n", style=f"bold {sel_fg} on {pal['selected']}")
             else:
                 out.append(prefix, style=f"bold {pal['accent']}" if is_marked else str(pal["dim"]))
                 out.append(f"{n_col:<{name_w}}", style=str(pal["ink"]))

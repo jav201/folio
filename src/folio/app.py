@@ -17,6 +17,7 @@ from textual.events import Key, Resize
 from textual.message import Message
 from textual.screen import ModalScreen
 from textual.theme import Theme
+from textual.timer import Timer
 from textual.widgets import Button, Input, Static
 
 from folio.actions import (
@@ -110,6 +111,7 @@ LAYOUT_MODES = ("auto", "big", "compact")
 BIG_SCREEN_AUTO_WIDTH = 145
 BIG_SCREEN_MIN_WIDTH = 130
 COCKPIT_MIN_HEIGHT = 36
+EXPLORER_PREVIEW_DEBOUNCE_S = 0.09
 
 
 class ScanMessage(Message):
@@ -134,6 +136,21 @@ class ExplorerFindMessage(Message):
     def __init__(self, event: FindEvent) -> None:
         super().__init__()
         self.event = event
+
+
+class ExplorerPreviewMessage(Message):
+    def __init__(
+        self,
+        generation: int,
+        path: str,
+        preview: FilePreview | None,
+        listing: DirListing | None,
+    ) -> None:
+        super().__init__()
+        self.generation = generation
+        self.path = path
+        self.preview = preview
+        self.listing = listing
 
 
 class AddFolderModal(ModalScreen[str | None]):
@@ -270,6 +287,7 @@ class FolioApp(App[None]):
     #tree { width: 1fr; height: 100%; background: $ground; padding: 0 1; }
     #tree:focus { border-left: heavy $accent; }
     #inspector { width: 42%; height: 100%; background: $panel; border-left: tall $track; padding: 0 1; }
+    #inspector.explorer-dossier { background: $ground; }
     #inspector:focus { border-left: heavy $accent; }
     #explorer-parent { width: 23%; height: 100%; background: $panel; border-right: tall $track; padding: 0 1; }
     #explorer-parent:focus { border-left: heavy $accent; }
@@ -283,7 +301,7 @@ class FolioApp(App[None]):
     #event-history { display: none; height: 1fr; background: $ground; scrollbar-size: 1 1; }
     #event-history:focus { border-left: heavy $accent; }
 
-    #cockpit-console { height: 7; background: $panel; border-top: tall $track; }
+    #cockpit-console { height: 7; background: $panel; border-top: tall $accent; }
     #cockpit-queue { width: 50%; height: 100%; background: $panel; border-right: tall $track; padding: 0 1; }
     #cockpit-activity { width: 1fr; height: 100%; background: $panel; padding: 0 1; }
 
@@ -479,6 +497,11 @@ class FolioApp(App[None]):
         self.explorer_file_sort: str = saved_exp_filesort if saved_exp_filesort in EXPLORER_FILE_SORTS else "name_asc"
         self.explorer_find_sort: str = "rank"
         self._explorer_find_cancel: threading.Event | None = None
+        self._explorer_preview_gen: int = 0
+        self._explorer_preview_timer: Timer | None = None
+        self._explorer_folder_cache: dict[str, DirListing] = {}
+        self._explorer_last_focus_pane: str = "center"
+        self._explorer_dossier_sig: tuple[str, str, bool, bool, int] | None = None
         self._pending_workbench_select_path: str = ""
 
         for p in PALETTES.values():
@@ -588,6 +611,7 @@ class FolioApp(App[None]):
         return os.getcwd()
 
     def on_unmount(self) -> None:
+        self._cancel_explorer_preview()
         if self.active_scanner is not None:
             self.active_scanner.cancel()
         if self._search_cancel is not None:
@@ -778,9 +802,12 @@ class FolioApp(App[None]):
                 )
         try:
             right_focused = self.query_one("#explorer-right", ExplorerFilesFinderPane).has_focus
+            insp_focused = self.query_one("#inspector", DossierInspector).has_focus
         except Exception:
             right_focused = False
-        if right_focused and not self.explorer_finder_active:
+            insp_focused = False
+        right_selected = right_focused or (insp_focused and self._explorer_last_focus_pane == "right")
+        if right_selected and not self.explorer_finder_active:
             fl = self._explorer_highlighted_file()
             if fl is not None:
                 return Entry(
@@ -838,6 +865,7 @@ class FolioApp(App[None]):
     def _explorer_load_dir(self, path: str, *, select_child: str = "", refresh: bool = True) -> None:
         resolved = os.path.abspath(str(Path(path).expanduser()))
         self.explorer_dir = resolved
+        self._explorer_last_focus_pane = "center"
         pkeys = self._explorer_pinned_keys()
         self.explorer_center_listing = list_directory_split(
             resolved,
@@ -1054,9 +1082,11 @@ class FolioApp(App[None]):
         else:
             try:
                 right_focused = self.query_one("#explorer-right", ExplorerFilesFinderPane).has_focus
+                insp_focused = self.query_one("#inspector", DossierInspector).has_focus
             except Exception:
                 right_focused = False
-            if right_focused:
+                insp_focused = False
+            if right_focused or (insp_focused and self._explorer_last_focus_pane == "right"):
                 fl = self._explorer_highlighted_file()
                 if fl is not None:
                     target_dir = self.explorer_right_listing.path or self.explorer_dir
@@ -1173,6 +1203,8 @@ class FolioApp(App[None]):
             # Targeted lightweight refresh during live streaming (avoid full-workspace thrash).
             self._update_explorer_filter_badge(self.size.width < 96)
             self.query_one("#explorer-right", ExplorerFilesFinderPane).refresh()
+            if self.is_big_screen and self.explorer_find_hits:
+                self._refresh_explorer_dossier()
             return
         if isinstance(ev, FindFinished):
             self.explorer_find_running = False
@@ -1221,6 +1253,7 @@ class FolioApp(App[None]):
             self.log_event(f"Explorer mode · Miller crawler at {self.explorer_dir}")
         else:
             self._cancel_explorer_find()
+            self._cancel_explorer_preview()
             self.view_mode = "workbench"
             with inp.prevent(Input.Changed):
                 inp.value = self.content_query if self.search_input_mode == "content" else self.filter_query
@@ -1268,6 +1301,8 @@ class FolioApp(App[None]):
         if self.view_mode != "explorer":
             return
         self.explorer_show_hidden = not self.explorer_show_hidden
+        self._explorer_folder_cache.clear()
+        self._explorer_dossier_sig = None
         state = "SHOWN" if self.explorer_show_hidden else "HIDDEN"
         self.log_event(f"Hidden & ignored folders: {state}")
         if self.explorer_dir:
@@ -1343,6 +1378,279 @@ class FolioApp(App[None]):
             return None
         return self._preview_for_path(entry.path, entry.modified, entry.size, is_link=entry.is_link)
 
+    def _cancel_explorer_preview(self) -> None:
+        if self._explorer_preview_timer is not None:
+            self._explorer_preview_timer.stop()
+            self._explorer_preview_timer = None
+        self._explorer_preview_gen += 1
+        self._explorer_dossier_sig = None
+
+    def _pinned_group_for_path(self, path: str) -> str:
+        if not path:
+            return ""
+        want = norm_key(path)
+        for bm in self.bookmarks.pins:
+            if norm_key(bm.path) == want:
+                return bm.group
+        return ""
+
+    def _resolve_explorer_dossier_target(
+        self,
+    ) -> tuple[str, str, bool, int | None, float | None, str, bool, str, DirListing | None, bool]:
+        """Resolve (name, path, is_dir, size, modified, filetype, is_link, pinned_grp, existing_listing, is_finder)."""
+        if self.explorer_finder_active:
+            hit = self._explorer_highlighted_hit()
+            if hit is None:
+                return ("", "", True, None, None, "Folder", False, "", None, True)
+            ftype = "Folder" if hit.is_dir else (Path(hit.name).suffix.lstrip(".").upper() or "File")
+            grp = self._pinned_group_for_path(hit.folder_path)
+            existing = self._explorer_folder_cache.get(norm_key(hit.path)) if hit.is_dir else None
+            return (hit.name, hit.path, hit.is_dir, hit.size, None, ftype, False, grp, existing, True)
+
+        try:
+            right_focused = self.query_one("#explorer-right", ExplorerFilesFinderPane).has_focus
+            insp_focused = self.query_one("#inspector", DossierInspector).has_focus
+        except Exception:
+            right_focused = False
+            insp_focused = False
+
+        use_file = right_focused or (insp_focused and self._explorer_last_focus_pane == "right")
+        if use_file:
+            fl = self._explorer_highlighted_file()
+            if fl is not None:
+                grp = self._pinned_group_for_path(self.explorer_right_listing.path or self.explorer_dir)
+                return (
+                    fl.name,  # type: ignore[attr-defined]
+                    fl.path,  # type: ignore[attr-defined]
+                    False,
+                    fl.size,  # type: ignore[attr-defined]
+                    fl.modified,  # type: ignore[attr-defined]
+                    "LINK" if fl.is_link else fl.ext,  # type: ignore[attr-defined]
+                    fl.is_link,  # type: ignore[attr-defined]
+                    grp,
+                    None,
+                    False,
+                )
+
+        sub = self._explorer_highlighted_folder()
+        if sub is not None:
+            grp = self._pinned_group_for_path(sub.path)
+            listing = (
+                self.explorer_right_listing
+                if self.explorer_right_listing.path and norm_key(self.explorer_right_listing.path) == norm_key(sub.path)
+                else self._explorer_folder_cache.get(norm_key(sub.path))
+            )
+            return (sub.name, sub.path, True, None, sub.modified, "Folder", sub.is_link, grp, listing, False)
+
+        if self.explorer_dir:
+            p = Path(self.explorer_dir)
+            grp = self._pinned_group_for_path(self.explorer_dir)
+            listing = (
+                self.explorer_right_listing
+                if self.explorer_right_listing.path and norm_key(self.explorer_right_listing.path) == norm_key(self.explorer_dir)
+                else self.explorer_center_listing
+            )
+            return (p.name or self.explorer_dir, self.explorer_dir, True, None, None, "Folder", False, grp, listing, False)
+
+        return ("", "", True, None, None, "Folder", False, "", None, False)
+
+    def _spawn_explorer_preview_worker(
+        self,
+        gen: int,
+        path: str,
+        is_dir: bool,
+        modified: float | None,
+        size: int | None,
+        is_link: bool,
+    ) -> None:
+        self._explorer_preview_timer = None
+        if gen != self._explorer_preview_gen or self.view_mode != "explorer" or not self.is_big_screen:
+            return
+
+        if is_dir:
+            show_hid = self.explorer_show_hidden
+            fsort = self.explorer_folder_sort
+            filesort = self.explorer_file_sort
+            pkeys = self._explorer_pinned_keys()
+
+            def _read_dir() -> None:
+                listing = list_directory_split(
+                    path,
+                    show_hidden=show_hid,
+                    folder_sort=fsort,
+                    file_sort=filesort,
+                    pinned_keys=pkeys,
+                )
+                self.post_message(ExplorerPreviewMessage(gen, path, None, listing))
+
+            self.run_worker(_read_dir, name=f"explorer-pv-{gen}", group="folio-explorer-preview", thread=True, exclusive=False)
+            return
+
+        tall, hex_w = self._preview_profile()
+
+        def _read_file() -> None:
+            if tall:
+                pv = read_file_preview(
+                    path,
+                    is_link=is_link,
+                    max_head_lines=BIG_MAX_HEAD_LINES,
+                    max_tail_lines=BIG_MAX_TAIL_LINES,
+                    hex_bytes=BIG_HEX_BYTES,
+                    hex_width=hex_w,
+                    max_strings=BIG_MAX_STRINGS,
+                    max_zip_lines=BIG_MAX_ZIP_LINES,
+                    max_line_len=BIG_MAX_LINE_LEN,
+                )
+            else:
+                pv = read_file_preview(path, is_link=is_link)
+            if len(self._preview_cache) > 64:
+                self._preview_cache.clear()
+            self._preview_cache[(path, modified, size, tall, hex_w)] = pv
+            self.post_message(ExplorerPreviewMessage(gen, path, pv, None))
+
+        self.run_worker(_read_file, name=f"explorer-pv-{gen}", group="folio-explorer-preview", thread=True, exclusive=False)
+
+    def _refresh_explorer_dossier(self, *, force: bool = False) -> None:
+        if self.view_mode != "explorer" or not self.is_big_screen:
+            return
+        insp = self.query_one("#inspector", DossierInspector)
+        name, path, is_dir, size, modified, filetype, is_link, grp, existing_listing, is_finder = (
+            self._resolve_explorer_dossier_target()
+        )
+        tall, hex_w = self._preview_profile()
+        sig = (path, grp, is_dir, is_finder, hex_w)
+
+        if not path:
+            self._cancel_explorer_preview()
+            insp.update_explorer_view(
+                name="",
+                path="",
+                is_dir=True,
+                size=None,
+                modified=None,
+                filetype="Folder",
+                is_finder=is_finder,
+            )
+            return
+
+        if is_dir:
+            if existing_listing is not None:
+                if self._explorer_preview_timer is not None:
+                    self._explorer_preview_timer.stop()
+                    self._explorer_preview_timer = None
+                self._explorer_preview_gen += 1
+                self._explorer_dossier_sig = sig
+                insp.update_explorer_view(
+                    name=name,
+                    path=path,
+                    is_dir=True,
+                    size=None,
+                    modified=modified,
+                    filetype="Folder",
+                    pinned_group=grp,
+                    listing=existing_listing,
+                    is_finder=is_finder,
+                )
+                return
+            if not force and sig == self._explorer_dossier_sig and self._explorer_preview_timer is not None:
+                return
+            if self._explorer_preview_timer is not None:
+                self._explorer_preview_timer.stop()
+            self._explorer_preview_gen += 1
+            gen = self._explorer_preview_gen
+            self._explorer_dossier_sig = sig
+            insp.update_explorer_view(
+                name=name,
+                path=path,
+                is_dir=True,
+                size=None,
+                modified=modified,
+                filetype="Folder",
+                pinned_group=grp,
+                listing=None,
+                is_finder=is_finder,
+            )
+            self._explorer_preview_timer = self.set_timer(
+                EXPLORER_PREVIEW_DEBOUNCE_S,
+                lambda g=gen, p=path: self._spawn_explorer_preview_worker(g, p, True, None, None, False),
+            )
+            return
+
+        cached = self._preview_cache.get((path, modified, size, tall, hex_w))
+        if cached is not None:
+            if self._explorer_preview_timer is not None:
+                self._explorer_preview_timer.stop()
+                self._explorer_preview_timer = None
+            self._explorer_preview_gen += 1
+            self._explorer_dossier_sig = sig
+            insp.update_explorer_view(
+                name=name,
+                path=path,
+                is_dir=False,
+                size=size,
+                modified=modified,
+                filetype=filetype,
+                pinned_group=grp,
+                preview=cached,
+                pending=False,
+                is_finder=is_finder,
+            )
+            return
+
+        if not force and sig == self._explorer_dossier_sig and self._explorer_preview_timer is not None:
+            return
+        if self._explorer_preview_timer is not None:
+            self._explorer_preview_timer.stop()
+        self._explorer_preview_gen += 1
+        gen = self._explorer_preview_gen
+        self._explorer_dossier_sig = sig
+        insp.update_explorer_view(
+            name=name,
+            path=path,
+            is_dir=False,
+            size=size,
+            modified=modified,
+            filetype=filetype,
+            pinned_group=grp,
+            preview=None,
+            pending=True,
+            is_finder=is_finder,
+        )
+        self._explorer_preview_timer = self.set_timer(
+            EXPLORER_PREVIEW_DEBOUNCE_S,
+            lambda g=gen, p=path, m=modified, s=size, lk=is_link: self._spawn_explorer_preview_worker(
+                g, p, False, m, s, lk
+            ),
+        )
+
+    def on_explorer_preview_message(self, message: ExplorerPreviewMessage) -> None:
+        if message.generation != self._explorer_preview_gen:
+            return
+        if self.view_mode != "explorer" or not self.is_big_screen:
+            return
+        if message.listing is not None:
+            if len(self._explorer_folder_cache) >= 32:
+                self._explorer_folder_cache.clear()
+            self._explorer_folder_cache[norm_key(message.path)] = message.listing
+        name, path, is_dir, size, modified, filetype, _is_link, grp, _existing, is_finder = (
+            self._resolve_explorer_dossier_target()
+        )
+        if not path or norm_key(path) != norm_key(message.path):
+            return
+        self.query_one("#inspector", DossierInspector).update_explorer_view(
+            name=name,
+            path=path,
+            is_dir=is_dir,
+            size=size,
+            modified=modified,
+            filetype=filetype,
+            pinned_group=grp,
+            listing=message.listing,
+            preview=message.preview,
+            pending=False,
+            is_finder=is_finder,
+        )
+
     def on_selection_changed(self) -> None:
         self.prioritize_selection()
         self.refresh_surfaces()
@@ -1390,22 +1698,37 @@ class FolioApp(App[None]):
         if self.view_mode == "explorer":
             dock.set_class(True, "hidden")
             tree.set_class(True, "hidden")
-            insp.set_class(True, "hidden")
+            insp.set_class(not big, "hidden")
+            insp.set_class(big, "explorer-dossier")
             if self.explorer_finder_active:
                 exp_parent.set_class(narrow_explorer, "hidden")
                 exp_center.set_class(True, "hidden")
                 exp_right.set_class(False, "hidden")
-                exp_parent.styles.width = "26%"
+                if big:
+                    exp_parent.styles.width = "16%"
+                    exp_right.styles.width = "1fr"
+                    insp.styles.width = "39%"
+                else:
+                    exp_parent.styles.width = "26%"
+                    exp_right.styles.width = "1fr"
             else:
                 exp_parent.set_class(narrow_explorer, "hidden")
                 exp_center.set_class(narrow_explorer and self.explorer_narrow_show_files, "hidden")
                 exp_right.set_class(narrow_explorer and not self.explorer_narrow_show_files, "hidden")
-                exp_parent.styles.width = "23%"
-                exp_center.styles.width = "100%" if narrow_explorer else "34%"
+                if big:
+                    exp_parent.styles.width = "14%" if w >= 180 else "13%"
+                    exp_center.styles.width = "20%"
+                    exp_right.styles.width = "1fr"
+                    insp.styles.width = "34%" if w >= 180 else "32%"
+                else:
+                    exp_parent.styles.width = "23%"
+                    exp_center.styles.width = "100%" if narrow_explorer else "34%"
+                    exp_right.styles.width = "1fr"
         else:
             exp_parent.set_class(True, "hidden")
             exp_center.set_class(True, "hidden")
             exp_right.set_class(True, "hidden")
+            insp.set_class(False, "explorer-dossier")
             dock.set_class(not show_dock, "hidden")
             dock.styles.width = 28 if big else 25
             if wide_split:
@@ -1466,6 +1789,8 @@ class FolioApp(App[None]):
             exp_parent.refresh()
             exp_center.refresh()
             exp_right.refresh()
+            if big:
+                self._refresh_explorer_dossier()
             self.refresh_key_legend()
             return
 
@@ -1516,6 +1841,18 @@ class FolioApp(App[None]):
             pass
 
     def on_descendant_focus(self) -> None:
+        fid = getattr(self.focused, "id", "") if self.focused is not None else ""
+        if self.view_mode == "explorer":
+            if fid == "explorer-right":
+                self._explorer_last_focus_pane = "right"
+            elif fid == "explorer-center":
+                self._explorer_last_focus_pane = "center"
+            elif fid == "explorer-parent":
+                self._explorer_last_focus_pane = "parent"
+            if self.is_big_screen and fid in {"explorer-parent", "explorer-center", "explorer-right"}:
+                self._refresh_explorer_dossier()
+            elif self.is_big_screen and fid == "inspector":
+                self.query_one("#explorer-right", ExplorerFilesFinderPane).refresh()
         self.refresh_key_legend()
 
     def on_descendant_blur(self) -> None:
@@ -1664,6 +2001,9 @@ class FolioApp(App[None]):
         if self.view_mode == "explorer":
             if self.query_one("#filter-input", Input).has_focus:
                 target = "#explorer-right" if self.explorer_finder_active else "#explorer-center"
+                self.query_one(target).focus()
+            elif self.query_one("#inspector", DossierInspector).has_focus:
+                target = "#explorer-right" if (self.explorer_finder_active or self._explorer_last_focus_pane == "right") else "#explorer-center"
                 self.query_one(target).focus()
             elif self.log_open:
                 self.action_toggle_log()
@@ -2315,6 +2655,9 @@ class FolioApp(App[None]):
         if self.view_mode == "explorer":
             if not self.explorer_dir:
                 return
+            self._explorer_folder_cache.clear()
+            self._preview_cache.clear()
+            self._explorer_dossier_sig = None
             sub = self._explorer_highlighted_folder()
             self._explorer_load_dir(self.explorer_dir, select_child=sub.path if sub else "")
             if self.explorer_finder_active and self.explorer_find_query:
@@ -2350,9 +2693,11 @@ class FolioApp(App[None]):
                 return
             try:
                 right_focused = self.query_one("#explorer-right", ExplorerFilesFinderPane).has_focus
+                insp_focused = self.query_one("#inspector", DossierInspector).has_focus
             except Exception:
                 right_focused = False
-            if right_focused:
+                insp_focused = False
+            if right_focused or (insp_focused and self._explorer_last_focus_pane == "right"):
                 self.explorer_cycle_file_sort()
             else:
                 self.explorer_cycle_folder_sort()
