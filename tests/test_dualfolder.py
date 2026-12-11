@@ -525,6 +525,7 @@ async def test_dual_split_with_root_finder_and_narrow_explorer(tmp_path: Path):
 
     async with app.run_test(size=(150, 44), notifications=False) as pilot:
         await pilot.pause()
+        await pilot.pause()
         await pilot.press("S")
         await pilot.pause()
 
@@ -561,6 +562,7 @@ async def test_dual_split_with_root_finder_and_narrow_explorer(tmp_path: Path):
     app2 = FolioApp(initial_path=dir_a, bookmarks_path=bm2, explore=True)
     app2.bookmarks.pin(str(dir_b))
     async with app2.run_test(size=(80, 24), notifications=False) as pilot2:
+        await pilot2.pause()
         await pilot2.pause()
         await pilot2.press("S")
         await pilot2.pause()
@@ -711,6 +713,7 @@ async def test_delete_across_pane_b_and_explorer_files_and_marked_batch(tmp_path
     # 2. Explorer mode leaf folder safety + Files pane Delete -> f
     app2 = FolioApp(initial_path=leaf_dir, bookmarks_path=tmp_path / "bm_exp.json", explore=True)
     async with app2.run_test(size=(150, 44), notifications=False) as pilot2:
+        await pilot2.pause()
         await pilot2.pause()
         # On leaf folder with 0 subfolders, pressing Delete while focused on #explorer-center must refuse trashing leaf_dir itself
         assert app2.query_one("#explorer-center", MillerCurrentPane).has_focus
