@@ -171,11 +171,22 @@ class MillerParentPane(Static):
         if app.explorer_finder_active:
             return
         if self._places_rail_active(app):
-            for line_y, item_idx, _kind, _path, access in self._row_kinds:
+            for line_y, _item_idx, clicked_kind, clicked_path, access in self._row_kinds:
                 if line_y == event.y:
                     if access != "ok":
                         return
-                    app.explorer_places_cursor = item_idx
+                    target_key = _safe_norm_key(clicked_path)
+                    live_items = app.explorer_places_rail_items()
+                    live_idx = -1
+                    for idx, it in enumerate(live_items):
+                        if it[0] == clicked_kind and _safe_norm_key(it[2]) == target_key:
+                            if it[4] != "ok":
+                                return
+                            live_idx = idx
+                            break
+                    if live_idx < 0:
+                        return
+                    app.explorer_places_cursor = live_idx
                     app.explorer_activate_places_rail_item()
                     return
             return
@@ -220,18 +231,23 @@ class MillerParentPane(Static):
 
         line_y = 0
 
-        def _next_line() -> None:
+        def _emit_line(row: Text) -> None:
+            nonlocal line_y
+            row.truncate(w, overflow="crop")
             if line_y > 0:
                 out.append("\n")
+            out.append_text(row)
+            line_y += 1
 
         # 1. Optional clickable [CLIPBOARD] chip at line 0
         if clip_entries and line_y < h:
             item_idx, (kind, label, path, badge, access, _is_remote) = clip_entries[0]
-            clean_badge = clip(_single_line(badge) or "[CLIPBOARD]", 12).rstrip()
+            clean_badge = clip(_single_line(badge) or "[CLIPBOARD]", min(12, w)).rstrip()
             clean_target = _single_line(path or label)
             is_sel = item_idx == cur_idx
             self._row_paths.append((line_y, path, access))
             self._row_kinds.append((line_y, item_idx, kind, path, access))
+            row = Text(no_wrap=True, overflow="crop")
             if access != "ok":
                 lock_tag = " LOCKED" if access == "denied" else " OFFLINE"
                 rem = w - len(clean_badge) - len(lock_tag)
@@ -239,23 +255,23 @@ class MillerParentPane(Static):
                     chip_txt = f"{clean_badge} {tail_clip(clean_target, rem - 1)}{lock_tag}"
                 else:
                     chip_txt = clip(f"{clean_badge}{lock_tag}", w).rstrip()
-                out.append(chip_txt, style=locked_fg)
+                row.append(chip_txt, style=locked_fg)
             elif is_sel:
                 sel_bg = pal["selected"]
-                out.append("▸ ", style=f"bold {pal['accent']} on {sel_bg}")
-                out.append(clean_badge, style=f"bold {pal['ground']} on {pal['accent']}")
+                row.append("▸ ", style=f"bold {pal['accent']} on {sel_bg}")
+                row.append(clean_badge, style=f"bold {pal['ground']} on {pal['accent']}")
                 tail_budget = max(0, w - 2 - len(clean_badge) - 1)
-                if tail_budget > 0 and clean_target:
-                    out.append(
+                if tail_budget >= 4 and clean_target:
+                    row.append(
                         f" {tail_clip(clean_target, tail_budget)}",
                         style=f"bold {pal['ink']} on {sel_bg}",
                     )
             else:
-                out.append(clean_badge, style=f"bold {pal['ground']} on {pal['accent']}")
+                row.append(clean_badge, style=f"bold {pal['ground']} on {pal['accent']}")
                 tail_budget = max(0, w - len(clean_badge) - 1)
-                if tail_budget > 0 and clean_target:
-                    out.append(f" {tail_clip(clean_target, tail_budget)}", style=str(pal["ink"]))
-            line_y += 1
+                if tail_budget >= 4 and clean_target:
+                    row.append(f" {tail_clip(clean_target, tail_budget)}", style=str(pal["ink"]))
+            _emit_line(row)
 
         # 2. Deterministic height budget reserving DRIVES & MOUNTS rows (F-3)
         avail = max(0, h - line_y)
@@ -267,22 +283,22 @@ class MillerParentPane(Static):
 
         # 3. RECOMMENDED Smart Places section
         if place_entries and places_avail >= 2 and line_y < h:
-            _next_line()
+            hdr = Text(no_wrap=True, overflow="crop")
             if self.has_focus:
                 if w >= 24:
-                    out.append("★ RECOMMENDED", style=f"bold {pal['accent']}")
-                    out.append(" (AUTO) p·x", style=str(pal["dim"]))
+                    hdr.append("★ RECOMMENDED", style=f"bold {pal['accent']}")
+                    hdr.append(" (AUTO) p·x", style=str(pal["dim"]))
                 elif w >= 18:
-                    out.append("★ RECOMMENDED", style=f"bold {pal['accent']}")
-                    out.append(" p·x", style=str(pal["dim"]))
+                    hdr.append("★ RECOMMENDED", style=f"bold {pal['accent']}")
+                    hdr.append(" p·x", style=str(pal["dim"]))
                 else:
-                    out.append(clip("★ RECOMMENDED", w).rstrip(), style=f"bold {pal['accent']}")
+                    hdr.append(clip("★ RECOMMENDED", w).rstrip(), style=f"bold {pal['accent']}")
             elif w >= 20:
-                out.append("★ RECOMMENDED", style=f"bold {pal['accent']}")
-                out.append(" (AUTO)", style=str(pal["dim"]))
+                hdr.append("★ RECOMMENDED", style=f"bold {pal['accent']}")
+                hdr.append(" (AUTO)", style=str(pal["dim"]))
             else:
-                out.append(clip("★ RECOMMENDED", w).rstrip(), style=f"bold {pal['accent']}")
-            line_y += 1
+                hdr.append(clip("★ RECOMMENDED", w).rstrip(), style=f"bold {pal['accent']}")
+            _emit_line(hdr)
 
             place_cap = min(len(place_entries), places_avail - 1)
             place_active_rel = next(
@@ -293,45 +309,50 @@ class MillerParentPane(Static):
             for item_idx, (kind, label, path, badge, access, is_remote) in place_entries[p_start:p_end]:
                 if line_y >= h:
                     break
-                _next_line()
                 self._row_paths.append((line_y, path, access))
                 self._row_kinds.append((line_y, item_idx, kind, path, access))
-                clean_badge = clip(_single_line(badge) or "[PL]", 8).rstrip()
+                clean_badge = clip(_single_line(badge) or "[PL]", min(8, w)).rstrip()
                 clean_lbl = _single_line(label) or _single_line(Path(path).name or path)
                 is_sel = item_idx == cur_idx
+                row = Text(no_wrap=True, overflow="crop")
                 if access != "ok":
                     lock_tag = " LOCKED" if access == "denied" else " OFFLINE"
                     prefix = f"× {clean_badge} "
                     if w - len(prefix) - len(lock_tag) < 4:
                         prefix = "× "
-                    nw = max(4, w - len(prefix) - len(lock_tag))
-                    name_str = clip(clean_lbl, nw).rstrip()
-                    out.append(f"{prefix}{name_str}{lock_tag}", style=locked_fg)
+                    nw = max(0, w - len(prefix) - len(lock_tag))
+                    if nw >= 2:
+                        name_str = clip(clean_lbl, nw).rstrip()
+                        row.append(f"{prefix}{name_str}{lock_tag}", style=locked_fg)
+                    else:
+                        row.append(clip(f"× {clean_lbl}{lock_tag}", w).rstrip(), style=locked_fg)
                 else:
                     net_tag = " NET" if is_remote else ""
-                    nw = max(4, w - 2 - len(clean_badge) - 1 - len(net_tag))
-                    name_str = clip(clean_lbl, nw).rstrip()
+                    nw = max(0, w - 2 - len(clean_badge) - 1 - len(net_tag))
+                    name_str = clip(clean_lbl, nw).rstrip() if nw > 0 else ""
                     badge_style = _place_badge_style(pal, clean_badge)
                     if is_sel:
                         sel_bg = pal["selected"]
-                        out.append("▸ ", style=f"bold {pal['accent']} on {sel_bg}")
-                        out.append(clean_badge, style=f"{badge_style} on {sel_bg}")
-                        out.append(f" {name_str}", style=f"bold {pal['ink']} on {sel_bg}")
+                        row.append("▸ ", style=f"bold {pal['accent']} on {sel_bg}")
+                        row.append(clean_badge, style=f"{badge_style} on {sel_bg}")
+                        if name_str:
+                            row.append(f" {name_str}", style=f"bold {pal['ink']} on {sel_bg}")
                         if is_remote:
-                            out.append(" NET", style=f"bold {pal['warn']} on {sel_bg}")
+                            row.append(" NET", style=f"bold {pal['warn']} on {sel_bg}")
                     else:
-                        out.append("  ", style=str(pal["dim"]))
-                        out.append(clean_badge, style=badge_style)
-                        out.append(f" {name_str}", style=str(pal["ink"]))
+                        row.append("  ", style=str(pal["dim"]))
+                        row.append(clean_badge, style=badge_style)
+                        if name_str:
+                            row.append(f" {name_str}", style=str(pal["ink"]))
                         if is_remote:
-                            out.append(" NET", style=f"bold {pal['warn']}")
-                line_y += 1
+                            row.append(" NET", style=f"bold {pal['warn']}")
+                _emit_line(row)
 
         # 4. DRIVES & MOUNTS section (always reserved inside h)
         if drive_entries and line_y + 1 < h:
-            _next_line()
-            out.append(clip("DRIVES & MOUNTS", w).rstrip(), style=f"bold {pal['dim']}")
-            line_y += 1
+            dhdr = Text(no_wrap=True, overflow="crop")
+            dhdr.append(clip("DRIVES & MOUNTS", w).rstrip(), style=f"bold {pal['dim']}")
+            _emit_line(dhdr)
 
             drive_cap = max(0, h - line_y)
             cur_key = _safe_norm_key(getattr(app, "explorer_dir", ""))
@@ -352,7 +373,6 @@ class MillerParentPane(Static):
             for item_idx, (kind, label, path, badge, access, is_remote) in drive_entries[d_start:d_end]:
                 if line_y >= h:
                     break
-                _next_line()
                 self._row_paths.append((line_y, path, access))
                 self._row_kinds.append((line_y, item_idx, kind, path, access))
                 anc_lbl = _single_line(badge or label) or _single_line(path)
@@ -360,47 +380,51 @@ class MillerParentPane(Static):
                 is_sel = item_idx == cur_idx
                 is_cur = bool(cur_key) and _safe_norm_key(path) == cur_key
                 net_tag = " NET" if is_remote else ""
+                row = Text(no_wrap=True, overflow="crop")
                 if access != "ok":
                     lock_tag = " LOCKED" if access == "denied" else " OFFLINE"
-                    nw = max(4, w - 2 - len(net_tag) - len(lock_tag))
-                    lbl_str = clip(anc_lbl, nw).rstrip()
-                    out.append(f"× {lbl_str}{net_tag}{lock_tag}", style=locked_fg)
+                    nw = max(0, w - 2 - len(net_tag) - len(lock_tag))
+                    if nw >= 2:
+                        lbl_str = clip(anc_lbl, nw).rstrip()
+                        row.append(f"× {lbl_str}{net_tag}{lock_tag}", style=locked_fg)
+                    else:
+                        row.append(clip(f"× {anc_lbl}{lock_tag}", w).rstrip(), style=locked_fg)
                 else:
-                    path_budget = max(6, w - len(anc_lbl) - len(net_tag) - 5)
-                    path_str = tail_clip(clean_path, path_budget)
+                    lbl_budget = max(4, w - 2 - len(net_tag))
+                    anc_fit = clip(anc_lbl, lbl_budget).rstrip()
+                    rest_budget = max(0, w - 2 - len(anc_fit) - len(net_tag))
+                    path_str = tail_clip(clean_path, max(4, rest_budget - 2)) if rest_budget >= 6 else ""
                     if is_sel or is_cur:
                         sel_bg = pal["selected"]
                         marker = "▸ " if is_sel else "• "
-                        out.append(marker, style=f"bold {pal['accent']} on {sel_bg}")
-                        out.append(anc_lbl, style=f"bold {pal['accent']} on {sel_bg}")
+                        row.append(marker, style=f"bold {pal['accent']} on {sel_bg}")
+                        row.append(anc_fit, style=f"bold {pal['accent']} on {sel_bg}")
                         if is_remote:
-                            out.append(" NET", style=f"bold {pal['warn']} on {sel_bg}")
-                        rest_budget = max(0, w - 2 - len(anc_lbl) - len(net_tag))
-                        if rest_budget > 0:
+                            row.append(" NET", style=f"bold {pal['warn']} on {sel_bg}")
+                        if path_str:
                             rest = clip(f"  {path_str}", rest_budget).rstrip()
                             if rest:
-                                out.append(rest, style=f"{pal['ink']} on {sel_bg}")
+                                row.append(rest, style=f"{pal['ink']} on {sel_bg}")
                     else:
-                        out.append("  ", style=str(pal["dim"]))
-                        out.append(anc_lbl, style=str(pal["ink"]))
+                        row.append("  ", style=str(pal["dim"]))
+                        row.append(anc_fit, style=str(pal["ink"]))
                         if is_remote:
-                            out.append(" NET", style=f"bold {pal['warn']}")
-                        rest_budget = max(0, w - 2 - len(anc_lbl) - len(net_tag))
-                        if rest_budget > 0:
+                            row.append(" NET", style=f"bold {pal['warn']}")
+                        if path_str:
                             rest = clip(f"  {path_str}", rest_budget).rstrip()
                             if rest:
-                                out.append(rest, style=str(pal["dim"] if is_remote else pal["ink"]))
-                line_y += 1
+                                row.append(rest, style=str(pal["dim"] if is_remote else pal["ink"]))
+                _emit_line(row)
 
         if line_y == 0:
-            out.append("  (No places or drives)", style=str(pal["dim"]))
+            out.append(clip("  (No places or drives)", w).rstrip(), style=str(pal["dim"]))
         return out
 
     def render(self) -> Text:
         app: FolioApp = self.app  # type: ignore[assignment]
         pal = app.pal
         locked_fg = _locked_ink(app)
-        w = max(16, self.content_size.width or 24)
+        w = self.content_size.width if self.content_size.width > 0 else 24
         h = max(6, self.content_size.height or 24)
         out = Text(no_wrap=True, overflow="crop")
         self._row_paths = []

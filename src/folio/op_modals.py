@@ -561,9 +561,9 @@ class FuzzyWorkspaceHubModal(ModalScreen[str | None]):
         chips.append(" #auto ", style=f"bold {pal['ground']} on {pal['accent']}" if auto_active else str(pal["dim"]))
         for g in groups:
             clean_g = _single_line(g)
-            if not clean_g:
+            if not clean_g or clean_g.casefold() in {"all", "auto"}:
                 continue
-            g_active = q == f"#{g.casefold()}" and g.casefold() not in {"all", "auto"}
+            g_active = q == f"#{g.casefold()}"
             chips.append(
                 f" #{clean_g} ",
                 style=f"bold {pal['ground']} on {pal['accent']}" if g_active else str(pal["dim"]),

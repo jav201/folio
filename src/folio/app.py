@@ -30,7 +30,7 @@ from folio.actions import (
     open_terminal_in_folder,
     reveal_in_file_manager,
 )
-from folio.bookmarks import ARCHIVE_GROUP, DEFAULT_GROUP, BookmarkStore
+from folio.bookmarks import ARCHIVE_GROUP, DEFAULT_GROUP, BookmarkStorageError, BookmarkStore
 from folio.explorer import (
     DEEP_MAX_DEPTH,
     DEEP_MAX_DIRS,
@@ -379,6 +379,8 @@ def _step_accessible_places_index(
 
     if cur_idx < 0:
         return first_ok if delta > 0 else last_ok
+    if cur_idx >= n:
+        cur_idx = n
 
     if delta == 1:
         for i in range(cur_idx + 1, n):
@@ -399,14 +401,14 @@ def _step_accessible_places_index(
         for i in range(target + 1, n):
             if items[i][4] == "ok":
                 return i
-        for i in range(target - 1, cur_idx, -1):
+        for i in range(target - 1, min(cur_idx, n - 1), -1):
             if items[i][4] == "ok":
                 return i
         return cur_idx if (0 <= cur_idx < n and items[cur_idx][4] == "ok") else last_ok
     for i in range(target - 1, -1, -1):
         if items[i][4] == "ok":
             return i
-    for i in range(target + 1, cur_idx):
+    for i in range(target + 1, min(cur_idx, n)):
         if items[i][4] == "ok":
             return i
     return cur_idx if (0 <= cur_idx < n and items[cur_idx][4] == "ok") else first_ok
@@ -566,7 +568,7 @@ class FolioApp(App[None]):
     #inspector { width: 42%; height: 100%; background: $panel; border-left: tall $track; padding: 0 1; }
     #inspector.explorer-dossier { background: $panel; }
     #inspector:focus { border-left: heavy $accent; }
-    #explorer-parent { width: 23%; height: 100%; background: $ground; border-right: tall $track; padding: 0 1; }
+    #explorer-parent { width: 23%; height: 100%; background: $ground; border-right: tall $track; padding: 0 1; text-wrap: nowrap; text-overflow: clip; }
     #explorer-parent:focus { border-left: heavy $accent; }
     #explorer-center { width: 34%; height: 100%; background: $panel; border-right: tall $track; padding: 0 1; }
     #explorer-center:focus { border-left: heavy $accent; }
@@ -1232,6 +1234,7 @@ class FolioApp(App[None]):
                     self.query_one("#pane-b", SecondaryFolderPane).focus()
             elif pane == "explorer":
                 self._clear_explorer_finder(refresh=False)
+                self.explorer_places_rail = False
                 self._explorer_load_dir(resolved)
                 navigated = _safe_norm_key(self.explorer_dir) == res_key
                 if navigated and self.is_running:
@@ -1481,7 +1484,13 @@ class FolioApp(App[None]):
         if not self.explorer_is_places_rail_active():
             return
         items = self.explorer_places_rail_items()
-        if not items or not (0 <= self.explorer_places_cursor < len(items)):
+        if not items:
+            self.explorer_places_cursor = -1
+            self.log_event("Highlight a Recommended Smart Place to pin it")
+            return
+        if not (0 <= self.explorer_places_cursor < len(items)) or items[self.explorer_places_cursor][4] != "ok":
+            self._sync_places_cursor(items)
+        if not (0 <= self.explorer_places_cursor < len(items)):
             self.log_event("Highlight a Recommended Smart Place to pin it")
             return
         kind, label, path, _badge, access, _is_remote = items[self.explorer_places_cursor]
@@ -1520,7 +1529,11 @@ class FolioApp(App[None]):
         """Persist permanent dismissal for a Smart Place, remove from memory, and refresh surfaces."""
         if not is_valid_path_input(path):
             return False
-        dismissed = self.bookmarks.dismiss_place(path)
+        try:
+            dismissed = self.bookmarks.dismiss_place(path)
+        except (BookmarkStorageError, OSError) as exc:
+            self.log_event(_single_line(str(exc)), severity="warning")
+            return False
         target_key = _place_norm_key(path)
         if target_key:
             self.smart_places = tuple(
@@ -1540,7 +1553,13 @@ class FolioApp(App[None]):
         if not self.explorer_is_places_rail_active():
             return
         items = self.explorer_places_rail_items()
-        if not items or not (0 <= self.explorer_places_cursor < len(items)):
+        if not items:
+            self.explorer_places_cursor = -1
+            self.log_event("Highlight a Recommended Smart Place to hide it")
+            return
+        if not (0 <= self.explorer_places_cursor < len(items)) or items[self.explorer_places_cursor][4] != "ok":
+            self._sync_places_cursor(items)
+        if not (0 <= self.explorer_places_cursor < len(items)):
             self.log_event("Highlight a Recommended Smart Place to hide it")
             return
         kind, _label, path, _badge, _access, _is_remote = items[self.explorer_places_cursor]
@@ -1550,7 +1569,11 @@ class FolioApp(App[None]):
         self.dismiss_smart_place(path)
 
     def action_restore_dismissed_places(self) -> None:
-        restored = self.bookmarks.restore_dismissed_places()
+        try:
+            restored = self.bookmarks.restore_dismissed_places()
+        except (BookmarkStorageError, OSError) as exc:
+            self.log_event(_single_line(str(exc)), severity="warning")
+            return
         if restored:
             self.log_event(f"Restored {restored} dismissed Smart Place(s) · refreshing…")
         else:
@@ -1560,9 +1583,14 @@ class FolioApp(App[None]):
     def action_jump_clipboard_path(self) -> None:
         if isinstance(self.screen, ModalScreen) or isinstance(self.focused, Input):
             return
+        had_clip = self.clipboard_jump_path is not None
         raw = self._read_clipboard_safe()
         if raw is not None:
             self.clipboard_jump_path = detect_clipboard_path(raw, health_cache=self.health_cache)
+            if self.explorer_is_places_rail_active():
+                if had_clip and self.clipboard_jump_path is None and self.explorer_places_cursor > 0:
+                    self.explorer_places_cursor -= 1
+                self._sync_places_cursor(self.explorer_places_rail_items())
         clip = self.clipboard_jump_path
         if clip is None:
             self.log_event("No valid folder path in clipboard", severity="warning")
@@ -1572,6 +1600,10 @@ class FolioApp(App[None]):
         resolved, reason = self._validate_accessible_dir(clip.target_dir)
         if resolved is None:
             self.clipboard_jump_path = None
+            if self.explorer_is_places_rail_active():
+                if self.explorer_places_cursor > 0:
+                    self.explorer_places_cursor -= 1
+                self._sync_places_cursor(self.explorer_places_rail_items())
             self.log_event(
                 f"Clipboard folder {reason}: {_single_line(clip.target_dir)}",
                 severity="warning",
@@ -2414,6 +2446,9 @@ class FolioApp(App[None]):
 
     def _focus_pane_a_widget(self) -> None:
         if self.view_mode == "explorer":
+            if self.explorer_places_rail and self.size.width < 96:
+                self.explorer_places_rail = False
+                self.refresh_surfaces()
             target = "#explorer-right" if (self.explorer_finder_active or self._explorer_last_focus_pane == "right") else "#explorer-center"
             self.query_one(target).focus()
         else:
@@ -3078,6 +3113,7 @@ class FolioApp(App[None]):
     def explorer_glide_up(self) -> None:
         if self.explorer_finder_active:
             self._clear_explorer_finder(refresh=False)
+        self.explorer_places_rail = False
         if not self.explorer_dir:
             return
         pdir = parent_directory(self.explorer_dir)
@@ -4091,10 +4127,16 @@ class FolioApp(App[None]):
                     exp_center.set_class(narrow_explorer and self.explorer_narrow_show_files, "hidden")
                     exp_right.set_class(narrow_explorer and not self.explorer_narrow_show_files, "hidden")
                     if big:
-                        exp_parent.styles.width = "21%" if w >= 180 else "19%"
-                        exp_center.styles.width = "30%" if w >= 180 else "29%"
-                        exp_right.styles.width = "1fr"
-                        insp.styles.width = "34%" if w >= 180 else "32%"
+                        if self.explorer_places_rail:
+                            exp_parent.styles.width = "25%"
+                            exp_center.styles.width = "28%" if w >= 180 else "27%"
+                            exp_right.styles.width = "1fr"
+                            insp.styles.width = "33%" if w >= 180 else "30%"
+                        else:
+                            exp_parent.styles.width = "21%" if w >= 180 else "19%"
+                            exp_center.styles.width = "30%" if w >= 180 else "29%"
+                            exp_right.styles.width = "1fr"
+                            insp.styles.width = "34%" if w >= 180 else "32%"
                     else:
                         exp_parent.styles.width = None if narrow_explorer else "23%"
                         exp_center.styles.width = "100%" if narrow_explorer else "34%"
@@ -5287,6 +5329,8 @@ class FolioApp(App[None]):
         self._dispatch_pin_health_refresh()
         self._dispatch_places_refresh()
         self._refresh_clipboard_jump_path()
+        if self.explorer_is_places_rail_active():
+            self._sync_places_cursor(self.explorer_places_rail_items())
         if self.dual_open and self.pane_b_dir:
             self.pane_b_refresh(refresh=False)
         if self.view_mode == "explorer":

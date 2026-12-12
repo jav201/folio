@@ -113,9 +113,9 @@ FolioApp.refresh_surfaces
 req: R-RAIL-001
 in: FolioApp self
 out: None
-func: reveals #explorer-parent at full width when explorer_places_rail is active on narrow viewports (< 96 cols) and hides it when toggled off
+func: reveals #explorer-parent at full width when explorer_places_rail is active on narrow viewports (< 96 cols), widens #explorer-parent to 25% on wide viewports when Places rail is active, and hides it when toggled off; Explorer history replay (_step_nav_history), glide-up (explorer_glide_up), and narrow dual-split focus (_focus_pane_a_widget) reset explorer_places_rail=False before focusing #explorer-center
 module: src/folio/app.py
-examples: (T-130) 80x24 Explorer with `explorer_places_rail=True` -> `#explorer-parent` unhidden with width > 0
+examples: (T-130) 80x24 Explorer with `explorer_places_rail=True` -> `#explorer-parent` unhidden with width > 0; Alt+Left / u / S exits narrow rail before focusing `#explorer-center`
 
 FolioApp.action_escape_back
 req: R-RAIL-001

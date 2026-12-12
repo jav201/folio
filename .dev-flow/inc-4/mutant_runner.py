@@ -30,8 +30,8 @@ ANCHORS = [
     (
         "R-RAIL-002",
         "explorer_widgets.py",
-        "            for line_y, item_idx, _kind, _path, access in self._row_kinds:\n                if line_y == event.y:\n                    if access != \"ok\":\n                        return",
-        "            for line_y, item_idx, _kind, _path, access in self._row_kinds:\n                if line_y == event.y:\n                    if False and access != \"ok\":\n                        return",
+        "            for line_y, _item_idx, clicked_kind, clicked_path, access in self._row_kinds:\n                if line_y == event.y:\n                    if access != \"ok\":\n                        return\n                    target_key = _safe_norm_key(clicked_path)\n                    live_items = app.explorer_places_rail_items()\n                    live_idx = -1\n                    for idx, it in enumerate(live_items):\n                        if it[0] == clicked_kind and _safe_norm_key(it[2]) == target_key:\n                            if it[4] != \"ok\":\n                                return",
+        "            for line_y, _item_idx, clicked_kind, clicked_path, access in self._row_kinds:\n                if line_y == event.y:\n                    target_key = _safe_norm_key(clicked_path)\n                    live_items = app.explorer_places_rail_items()\n                    live_idx = -1\n                    for idx, it in enumerate(live_items):\n                        if it[0] == clicked_kind and _safe_norm_key(it[2]) == target_key:\n                            if False and it[4] != \"ok\":\n                                return",
     ),
     (
         "R-RAIL-003",
@@ -42,8 +42,8 @@ ANCHORS = [
     (
         "R-RAIL-004",
         "app.py",
-        "        dismissed = self.bookmarks.dismiss_place(path)\n        target_key = _place_norm_key(path)",
-        "        dismissed = True\n        target_key = _place_norm_key(path)",
+        "        try:\n            dismissed = self.bookmarks.dismiss_place(path)",
+        "        try:\n            dismissed = True",
     ),
     (
         "R-CLIP-001",

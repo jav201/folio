@@ -1,25 +1,25 @@
 mutant-run: 8 mutant(s)
 R-RAIL-001: KILLED
-    1 failed in 1.06s
+    1 failed in 0.70s
 
 R-RAIL-002: KILLED
-    1 failed, 5 passed in 7.17s
+    1 failed, 5 passed in 5.82s
 
 R-RAIL-003: KILLED
-    1 failed, 8 passed in 10.55s
+    1 failed, 8 passed in 8.36s
 
 R-RAIL-004: KILLED
-    1 failed, 11 passed in 12.57s
+    1 failed, 11 passed in 10.47s
 
 R-CLIP-001: KILLED
-    1 failed, 1 passed in 3.97s
+    1 failed, 1 passed in 3.33s
 
 R-LEG-001: KILLED
-    1 failed, 19 passed in 20.05s
+    1 failed, 19 passed in 16.43s
 
 R-HUB-001: KILLED
-    1 failed, 25 passed in 21.65s
+    1 failed, 25 passed in 17.49s
 
 R-HUB-002: KILLED
-    1 failed, 30 passed in 23.05s
+    1 failed, 30 passed in 22.16s
 

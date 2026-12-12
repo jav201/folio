@@ -1125,16 +1125,17 @@ async def test_r_clip_001_chip_rendered_sanitized_no_workbench_mount_leak_and_cl
         lines = parent_pane.render().plain.splitlines()
         assert "[CLIPBOARD]" in lines[0], f"Negative control: [CLIPBOARD] chip missing at top:\n{lines}"
 
-        # Sanitization check for malicious ANSI/OSC/newline clipboard strings
+        # Sanitization check for malicious ANSI/OSC/newline clipboard strings in rendered target_dir (F-15)
         saved_clip = app.clipboard_jump_path
         app.clipboard_jump_path = ClipboardPath(
             path=f"{clip_dir}\x1b]52;c;dGVzdA==\x1b\\\x1b[31m\nBad",
-            target_dir=str(clip_dir),
+            target_dir=f"{clip_dir}\x1b]52;c;dGVzdA==\x1b\\\x1b[31m\nEvilTarget",
             is_file=False,
             is_remote=False,
         )
         sanitized_chip_line = parent_pane.render().plain.splitlines()[0]
         assert "[CLIPBOARD]" in sanitized_chip_line
+        assert "Target" in sanitized_chip_line
         _assert_no_terminal_escapes(sanitized_chip_line)
         app.clipboard_jump_path = saved_clip
         app.refresh_surfaces()
@@ -1538,9 +1539,10 @@ async def test_r_hub_001_escape_sanitization_alt_g_auto_collision_and_80x24_fit(
 
     bm_file = tmp_path / "_isolated_folio_home" / "bookmarks.json"
     store = BookmarkStore(storage_path=bm_file)
-    # Real user group literally named "Auto" tests Alt+G cycle deduplication (F-8)
+    # Real user group literally named "Auto" tests Alt+G cycle deduplication (F-8) & chip dedup (F-16)
     store.pin(str(auto_grp_dir), label="MyAutoPin", group="Auto")
-    store.pin(str(work_grp_dir), label="MyWorkPin", group="Work")
+    # Escapes in group label verify CWE-150 sanitization of user group chips & rows (F-15)
+    store.pin(str(work_grp_dir), label="MyWorkPin", group="Work\x1b]52;c;ZGF0YQ==\x1b\\\x1b[31m\nEsc")
 
     app = _make_app(tmp_path, initial_path=sub_a, explore=True, bookmarks_path=bm_file)
     async with app.run_test(size=(80, 24), notifications=False) as pilot:
@@ -1922,3 +1924,147 @@ async def test_r_hub_002_hub_actions_preserved_on_bookmark_root_rows(tmp_path: P
         await pilot.press("alt+r")
         await pilot.pause()
         assert isinstance(app.screen, NamePromptModal)
+
+
+@pytest.mark.asyncio
+async def test_e5_f10_f11_f12_f13_f14_f16_f17_and_drive_activation(tmp_path: Path):
+    """E5 regression suite covering F-10..F-14, F-16, F-17, and R-RAIL-002 drive activation."""
+    from rich.cells import cell_len
+
+    sub_a, sub_b = _make_explorer_workspace(tmp_path)
+    p1 = tmp_path / "place_one"
+    p2 = tmp_path / "place_two"
+    clip_dir = tmp_path / "clip_dir"
+    drive_dir = tmp_path / "drive_root_dir"
+    for d in (p1, p2, clip_dir, drive_dir):
+        d.mkdir()
+
+    # F-10: _step_accessible_places_index must not raise IndexError when cur_idx > len(items)
+    shrunk = [
+        ("place", "P1", str(p1), "[GIT]", "ok", False),
+        ("place", "P2", str(p2), "[GIT]", "ok", False),
+    ]
+    assert app_mod._step_accessible_places_index(shrunk, 4, -1) == 1
+    assert app_mod._step_accessible_places_index(shrunk, 4, -2) == 0
+    assert app_mod._step_accessible_places_index(shrunk, 4, 1) == 1
+
+    # F-11 & F-14 & drive activation at 150x44 (also tests F-17 zero line-wrap at wide 150x44!)
+    app = _make_app(tmp_path, initial_path=sub_a, explore=True)
+    async with app.run_test(size=(150, 44), notifications=False) as pilot:
+        await _wait_workers(app, pilot)
+        app.smart_places = (
+            SmartPlace(label="PlaceOne_VeryLongFolderName", path=str(p1), source="repo", badge="[GIT]", score=90.0),
+            SmartPlace(label="PlaceTwo_VeryLongFolderName", path=str(p2), source="repo", badge="[GIT]", score=80.0),
+        )
+        app.clipboard_jump_path = ClipboardPath(path=str(clip_dir), target_dir=str(clip_dir), is_file=False, is_remote=False)
+        app.explorer_anchors = (AnchorRoot(label="DriveTarget", path=str(drive_dir), kind="mount", is_remote=False),)
+        await pilot.press("J")
+        await pilot.pause()
+
+        parent_pane = app.query_one("#explorer-parent", MillerParentPane)
+        rendered = parent_pane.render()
+        actual_w = parent_pane.content_size.width
+        assert actual_w >= 18, f"F-17: expected >=18 content cols at 150x44 wide Places rail, got {actual_w}"
+        for ln in rendered.plain.splitlines():
+            assert cell_len(ln) <= actual_w, f"F-17 line wrapped beyond {actual_w} cells: {ln!r}"
+
+        # F-11: simulate clipboard vanishing AFTER render BEFORE click on PlaceOne's rendered y
+        place_one_y = next(y for y, _idx, kind, path, _acc in parent_pane._row_kinds if kind == "place" and norm_key(path) == norm_key(str(p1)))
+        app.clipboard_jump_path = None
+        await pilot.click("#explorer-parent", offset=(3, place_one_y))
+        await _wait_workers(app, pilot)
+        assert norm_key(app.explorer_dir) == norm_key(str(p1)), "F-11: stale index click jumped to wrong folder!"
+
+        # R-RAIL-002 drive row activation via Enter
+        await pilot.press("J")
+        await pilot.pause()
+        await pilot.press("G")
+        await pilot.pause()
+        await pilot.press("enter")
+        await _wait_workers(app, pilot)
+        assert norm_key(app.explorer_dir) == norm_key(str(drive_dir))
+
+        # F-14: Alt+V clearing clipboard syncs cursor so pressing p pins visually selected Smart Place
+        await pilot.press("J")
+        await pilot.pause()
+        app.smart_places = (SmartPlace(label="OnlyPlace", path=str(p2), source="repo", badge="[GIT]", score=80.0),)
+        app.clipboard_jump_path = ClipboardPath(path=str(tmp_path / "gone_clip"), target_dir=str(tmp_path / "gone_clip"), is_file=False, is_remote=False)
+        app.explorer_places_cursor = 1
+        app.refresh_surfaces()
+        await pilot.pause()
+        app._read_clipboard_safe = lambda: None  # type: ignore[method-assign]
+        await pilot.press("alt+v")
+        await pilot.pause()
+        assert app.clipboard_jump_path is None
+        await pilot.press("p")
+        await pilot.pause()
+        assert app.bookmarks.is_pinned(str(p2)), "F-14: cursor desync prevented pinning visually highlighted OnlyPlace"
+
+    # F-12: Narrow 80x24 Places Rail must cleanly exit on Alt+Left, u, and S (never focus hidden #explorer-center)
+    app_n = _make_app(tmp_path, initial_path=sub_a, explore=True)
+    async with app_n.run_test(size=(80, 24), notifications=False) as pilot:
+        await _wait_workers(app_n, pilot)
+        app_n.explorer_jump_to_dir(str(sub_b))
+        await _wait_workers(app_n, pilot)
+
+        # Alt+Left from narrow Places rail
+        await pilot.press("J")
+        await pilot.pause()
+        assert app_n.explorer_places_rail is True
+        await pilot.press("alt+left")
+        await _wait_workers(app_n, pilot)
+        assert app_n.explorer_places_rail is False
+        center_n = app_n.query_one("#explorer-center", MillerCurrentPane)
+        assert not center_n.has_class("hidden")
+        assert app_n.focused is center_n
+
+        # Backspace (action_parent_folder -> explorer_glide_up) from narrow Places rail
+        await pilot.press("J")
+        await pilot.pause()
+        assert app_n.explorer_places_rail is True
+        await pilot.press("backspace")
+        await _wait_workers(app_n, pilot)
+        assert app_n.explorer_places_rail is False
+        assert not center_n.has_class("hidden")
+        assert app_n.focused is center_n
+
+        # S (dual split) from narrow Places rail
+        await pilot.press("J")
+        await pilot.pause()
+        assert app_n.explorer_places_rail is True
+        await pilot.press("S")
+        await pilot.pause()
+        assert app_n.explorer_places_rail is False
+        assert not center_n.has_class("hidden")
+        assert app_n.focused is center_n
+
+    # F-13: Read-only bookmarks dir must NOT crash dismiss_smart_place or action_restore_dismissed_places
+    ro_dir = tmp_path / "ro_bm_dir"
+    ro_dir.mkdir()
+    ro_bm = ro_dir / "bookmarks.json"
+    ro_store = BookmarkStore(storage_path=ro_bm)
+    ro_store.dismiss_place(str(p1))
+    ro_dir.chmod(0o555)
+    try:
+        app_ro = _make_app(tmp_path, initial_path=sub_a, explore=True, bookmarks_path=ro_bm)
+        async with app_ro.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app_ro, pilot)
+            assert app_ro.dismiss_smart_place(str(p2)) is False
+            app_ro.action_restore_dismissed_places()
+            await pilot.pause()
+            assert any(sev == "warning" for _ts, sev, _msg in app_ro.event_log.entries)
+    finally:
+        ro_dir.chmod(0o755)
+
+    # F-16: User group named "Auto" must not duplicate #auto chip in Workspace Hub
+    bm_f16 = tmp_path / "_isolated_folio_home" / "bm_f16.json"
+    store_f16 = BookmarkStore(storage_path=bm_f16)
+    store_f16.pin(str(p1), label="AutoPin", group="Auto")
+    app_f16 = _make_app(tmp_path, initial_path=sub_a, explore=True, bookmarks_path=bm_f16)
+    async with app_f16.run_test(size=(120, 34), notifications=False) as pilot:
+        await _wait_workers(app_f16, pilot)
+        await pilot.press("ctrl+o")
+        await pilot.pause()
+        assert isinstance(app_f16.screen, FuzzyWorkspaceHubModal)
+        chips_txt = app_f16.screen.query_one("#hub-chips", Static).render().plain
+        assert chips_txt.casefold().count("#auto") == 1, f"F-16 duplicate #auto chip: {chips_txt!r}"

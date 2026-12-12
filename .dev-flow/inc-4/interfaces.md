@@ -97,9 +97,10 @@
   - `Binding("J", "toggle_explorer_places_rail", "Places rail", show=False)`
   - `Binding("alt+v", "jump_clipboard_path", "Clipboard jump", show=False)`
   - Register `"Toggle Explorer Places rail (J)"`, `"Jump to clipboard path (Alt+V)"`, and `"Restore dismissed Smart Places"` (`action_restore_dismissed_places`) in `FolioCommands`.
-- **Narrow `80×24` & exit lifecycle (`F-2`):**
+- **Narrow `80×24` & exit lifecycle (`F-2`, `F-12`):**
   - In `refresh_surfaces()` (`w < 96`, not Finder): when `self.explorer_places_rail` is `True`, unhide `#explorer-parent` (`set_class(False, "hidden")`, `width = "100%"`) and hide `#explorer-center` & `#explorer-right`; when `False`, hide `#explorer-parent` (preserving `tests/test_explorer_ui.py:234`).
-  - Reset `self.explorer_places_rail = False` on: `action_toggle_explorer_places_rail` toggling OFF (returning focus to `#explorer-center`), `action_escape_back()` (when `self.explorer_places_rail` is `True`, returning focus to `#explorer-center`), `explorer_jump_to_dir()`, narrow `Tab` (`on_key`), and exiting Explorer to Workbench!
+  - On `big` wide screens (`w >= 145`, not Finder), when `self.explorer_places_rail` is `True`, allocate `#explorer-parent` `"25%"` (vs `"19%"` / `"21%"` for parent breadcrumbs) so Smart Places rows never suffer sub-16-col wrap crunch (`F-17`).
+  - Reset `self.explorer_places_rail = False` on: `action_toggle_explorer_places_rail` toggling OFF (returning focus to `#explorer-center`), `action_escape_back()` (when `self.explorer_places_rail` is `True`, returning focus to `#explorer-center`), `explorer_jump_to_dir()`, `_step_nav_history()` (Explorer branch, `Alt+←`/`Alt+→`), `explorer_glide_up()` (`u`/`Backspace`), `_focus_pane_a_widget()` when narrow `< 96` (`S`/`\` dual split), narrow `Tab` (`on_key`), and exiting Explorer to Workbench!
 - **Clipboard refresh lifecycle (`F-7`):**
   - `_refresh_clipboard_jump_path()` sets `self.clipboard_jump_path = detect_clipboard_path(self._read_clipboard_safe(), health_cache=self.health_cache)`.
   - Called on: Explorer entry (`action_toggle_explorer` into explorer), `action_toggle_explorer_places_rail` (turning ON), `action_rescan`, and `on_mount` ONLY when `self.view_mode == "explorer"` (zero clipboard subprocess on Workbench startup!).
