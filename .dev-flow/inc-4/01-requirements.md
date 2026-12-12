@@ -60,7 +60,7 @@
 ### R-HUB-002 Smart Place dismissal and action guards in Workspace Hub
 
 - **Story:** US-4
-- **Statement:** When the operator invokes dismiss, archive, or relink on a highlighted Smart Place row in Workspace Hub, the system shall persist permanent dismissal and rebuild the list on dismiss and log a non-crashing notice on archive or relink without mutating pins.
+- **Statement:** When the operator invokes dismiss, archive, relink, or rename group on a highlighted Smart Place row in Workspace Hub, the system shall persist permanent dismissal and rebuild the list on dismiss and log a non-crashing notice on archive, relink, or rename group without mutating pins.
 - **Pass threshold:** 3/3 Hub Smart Place actions
 - **Negative control:** a mutant that crashes with an unhandled error when archive or relink is pressed on a Smart Place row in Workspace Hub
 
@@ -70,18 +70,25 @@
 |---|---|---|
 | MillerParentPane.render | src/folio/explorer_widgets.py | R-RAIL-001, R-CLIP-001 |
 | MillerParentPane.on_click | src/folio/explorer_widgets.py | R-RAIL-002, R-CLIP-001 |
+| MillerParentPane.action_activate_row | src/folio/explorer_widgets.py | R-RAIL-002, R-CLIP-001 |
 | MillerParentPane.action_pin_place | src/folio/explorer_widgets.py | R-RAIL-003 |
 | MillerParentPane.action_dismiss_place | src/folio/explorer_widgets.py | R-RAIL-004 |
 | KeyLegendBar.render | src/folio/widgets.py | R-LEG-001 |
 | FuzzyWorkspaceHubModal._rebuild | src/folio/op_modals.py | R-HUB-001 |
+| FuzzyWorkspaceHubModal._highlighted_path | src/folio/op_modals.py | R-HUB-001 |
 | FuzzyWorkspaceHubModal.action_dismiss_selected | src/folio/op_modals.py | R-HUB-002 |
 | FuzzyWorkspaceHubModal.action_archive_selected | src/folio/op_modals.py | R-HUB-002 |
 | FuzzyWorkspaceHubModal.action_relink_selected | src/folio/op_modals.py | R-HUB-002 |
+| FuzzyWorkspaceHubModal.action_rename_group | src/folio/op_modals.py | R-HUB-002 |
 | FolioApp.action_toggle_explorer_places_rail | src/folio/app.py | R-RAIL-001 |
+| FolioApp.refresh_surfaces | src/folio/app.py | R-RAIL-001 |
+| FolioApp.action_escape_back | src/folio/app.py | R-RAIL-001 |
 | FolioApp.explorer_places_rail_items | src/folio/app.py | R-RAIL-001, R-RAIL-002, R-CLIP-001 |
 | FolioApp.explorer_move_parent | src/folio/app.py | R-RAIL-002 |
 | FolioApp.explorer_activate_places_rail_item | src/folio/app.py | R-RAIL-002, R-CLIP-001 |
 | FolioApp.explorer_pin_selected_place | src/folio/app.py | R-RAIL-003 |
+| FolioApp.dismiss_smart_place | src/folio/app.py | R-RAIL-004, R-HUB-002 |
 | FolioApp.explorer_dismiss_selected_place | src/folio/app.py | R-RAIL-004 |
 | FolioApp.action_restore_dismissed_places | src/folio/app.py | R-RAIL-004 |
 | FolioApp.action_jump_clipboard_path | src/folio/app.py | R-CLIP-001 |
+| FolioApp.open_folder_in_active_pane | src/folio/app.py | R-HUB-001 |
