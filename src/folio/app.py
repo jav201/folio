@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import subprocess
 import threading
 from collections.abc import Sequence
@@ -116,7 +117,23 @@ from folio.scanner import (
     apply_directory_update,
     finalize_scan_tree,
 )
-from folio.search import FileMatch, SearchResult, apply_match_counts, search_files
+from folio.search import (
+    REGEX_CHEAT_COMPACT,
+    REGEX_CHEAT_FULL,
+    ContentHit,
+    FileMatch,
+    SearchFinished,
+    SearchProgress,
+    SearchQuery,
+    SearchResult,
+    StreamSearchEvent,
+    apply_match_counts,
+    build_match_centered_preview,
+    filter_tree_rows,
+    parse_search_query,
+    search_directory_content,
+    search_files,
+)
 from folio.themes import BAR_FORMS, PALETTE_ORDER, PALETTES
 from folio.tools import (
     CommandRunResult,
@@ -248,6 +265,54 @@ class PlacesDiscoveredMessage(Message):
 
 
 PlacesDiscoveredMessage.handler_name = "on_places_discovered_message"
+
+
+class ExplorerContentEventMessage(Message):
+    def __init__(self, event: StreamSearchEvent) -> None:
+        super().__init__()
+        self.event = event
+
+
+# Pin handler_name AFTER class definition (Message.__init_subclass__ overwrites class-body values).
+ExplorerContentEventMessage.handler_name = "on_explorer_content_event_message"
+
+
+class _SearchFolioTree(FolioTree):
+    """FolioTree subclass delegating Workbench filtering to Search 2.0 `filter_tree_rows`."""
+
+    def rebuild(self, preserve: bool = True) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        selected_uid = self.current_entry().uid if preserve and self.current_entry() is not None else None
+        if app.content_search_active:
+            parsed = parse_search_query(app.content_query, mode="content", regex_flag=app.search_regex_mode)
+            self.rows = filter_tree_rows(
+                app.root,
+                app.expanded,
+                app.sort_mode,
+                parsed,
+                content_active=True,
+            )
+        else:
+            parsed = parse_search_query(app.filter_query, mode="name", regex_flag=app.search_regex_mode)
+            self.rows = filter_tree_rows(
+                app.root,
+                app.expanded,
+                app.sort_mode,
+                parsed,
+                content_active=False,
+            )
+        if not self.rows:
+            self.cursor = 0
+            self._offset = 0
+        else:
+            if selected_uid is not None:
+                self.cursor = next(
+                    (i for i, (entry, _, _) in enumerate(self.rows) if entry.uid == selected_uid),
+                    min(self.cursor, len(self.rows) - 1),
+                )
+            else:
+                self.cursor = min(self.cursor, len(self.rows) - 1)
+        self.refresh()
 
 
 def _safe_cwd() -> str:
@@ -499,8 +564,12 @@ class FolioCommands(Provider):
             ("Rename folder group", f"Rename group '{app.active_group}' across pins & destinations", app.action_rename_group),
             ("Delete folder group (migrate to General)", f"Delete '{app.active_group}' and keep all folders in General", app.action_delete_group),
             ("Pin / unpin folder (p)", f"Toggle folder in group '{app.active_group}' [1]-[9]", app.action_pin_toggle),
-            ("Instant filename filter (/)", "Focus instant filename/path filter", app.action_focus_filter),
-            ("Content search (Ctrl+F)", "Search text, binary ASCII/UTF-16LE, and OOXML files", app.action_content_search),
+            ("Instant filename filter (/)", "Focus instant filename/path filter (supports ext: and regex)", app.action_focus_filter),
+            ("Content search (Ctrl+F)", "Search text, binary ASCII/UTF-16LE, OOXML, and PDF files in Workbench or Explorer", app.action_content_search),
+            ("Toggle Regex search mode (Alt+R)", f"Regular expression search ({'ON' if app.search_regex_mode else 'OFF'}) with live cheat strip", app.action_toggle_search_regex),
+            ("Filter search by file extension (Alt+E)", "Insert or focus ext: token in unified search bar", app.action_focus_ext_filter),
+            ("Next content match (F3 / n)", "Step Match-Centered Dossier to next match line", app.action_next_content_match),
+            ("Previous content match (Shift+F3 / N)", "Step Match-Centered Dossier to previous match line", app.action_prev_content_match),
             ("Copy selected or marked path(s) (y)", "Write full paths to OS clipboard", app.action_copy_path),
             ("Open file with OS default app (e)", "Launch selected item via OS handler", app.action_open_os),
             ("Reveal in Explorer / file manager (x)", "Open folder or select file in OS FM", app.action_reveal_fm),
@@ -550,9 +619,11 @@ class FolioApp(App[None]):
 
     #top-bar { height: 1; background: $elevated; color: $ink; padding: 0 1; }
     #filter-row { height: 1; background: $panel; padding: 0 1; }
-    #filter-input { width: 1fr; height: 1; border: none; padding: 0 1; background: $panel; color: $ink; }
+    #search-mode-pill { width: auto; height: 1; padding: 0; text-wrap: nowrap; text-overflow: clip; }
+    #filter-input { width: 1fr; min-width: 18; height: 1; border: none; padding: 0 1; background: $panel; color: $ink; }
     #filter-input:focus { background: $selected; border-left: heavy $accent; }
-    #filter-badge { width: auto; height: 1; padding: 0 1; color: $source; }
+    #filter-badge { width: auto; height: 1; padding: 0 1; color: $source; text-wrap: nowrap; text-overflow: clip; }
+    #regex-cheat-strip { height: 1; background: $elevated; padding: 0 1; color: $dim; text-wrap: nowrap; text-overflow: clip; }
 
     #workspace { height: 1fr; }
     #dock { width: 25; height: 100%; background: $panel; border-right: tall $track; padding: 0 1; }
@@ -572,7 +643,7 @@ class FolioApp(App[None]):
     #explorer-parent:focus { border-left: heavy $accent; }
     #explorer-center { width: 34%; height: 100%; background: $panel; border-right: tall $track; padding: 0 1; }
     #explorer-center:focus { border-left: heavy $accent; }
-    #explorer-right { width: 1fr; height: 100%; background: $ground; padding: 0 1; }
+    #explorer-right { width: 1fr; height: 100%; background: $ground; padding: 0 1; text-wrap: nowrap; text-overflow: clip; }
     #explorer-right:focus { border-left: heavy $accent; }
 
     #event-log { height: 1; background: $panel; padding: 0 1; }
@@ -650,6 +721,10 @@ class FolioApp(App[None]):
         Binding("alt+h", "explorer_toggle_hidden", "Hidden", show=False),
         Binding("slash", "focus_filter", "Filter"),
         Binding("ctrl+f", "content_search", "Search", show=False),
+        Binding("alt+r", "toggle_search_regex", "Regex", show=False),
+        Binding("alt+e", "focus_ext_filter", "Ext filter", show=False),
+        Binding("f3", "next_content_match", "Next match", show=False),
+        Binding("shift+f3", "prev_content_match", "Prev match", show=False),
         Binding("y", "copy_path", "Path"),
         Binding("p", "pin_toggle", "Pin"),
         Binding("e", "open_os", "Open", show=False),
@@ -745,10 +820,13 @@ class FolioApp(App[None]):
         self.sort_mode = saved_sort if saved_sort in SORT_MODES else "name_asc"
         self.filter_query = ""
         self.search_input_mode = "name"  # "name" | "content"
+        self.search_regex_mode = False
         self.content_search_active = False
         self.content_search_running = False
         self.content_query = ""
         self.content_matches: dict[str, FileMatch] = {}
+        self.content_match_cursor: int = 0
+        self._last_match_preview_key: str = ""
         self.search_generation = 0
         self._search_cancel: threading.Event | None = None
         self.narrow_show_inspector = False
@@ -803,11 +881,25 @@ class FolioApp(App[None]):
         self.explorer_file_sort: str = saved_exp_filesort if saved_exp_filesort in EXPLORER_FILE_SORTS else "name_asc"
         self.explorer_find_sort: str = "rank"
         self._explorer_find_cancel: threading.Event | None = None
+        # Explorer inside-file content search state (inc-5)
+        self.explorer_content_active: bool = False
+        self.explorer_content_running: bool = False
+        self.explorer_content_root: str = ""
+        self.explorer_content_query: str = ""
+        self.explorer_content_hits: tuple[ContentHit, ...] = ()
+        self.explorer_content_dirs: int = 0
+        self.explorer_content_searched: int = 0
+        self.explorer_content_scanned_pdfs: int = 0
+        self.explorer_content_engine: str = ""
+        self.explorer_content_stop_reason: str = ""
+        self.explorer_content_generation: int = 0
+        self.explorer_content_last_seq: int = 0
+        self._explorer_content_cancel: threading.Event | None = None
         self._explorer_preview_gen: int = 0
         self._explorer_preview_timer: Timer | None = None
         self._explorer_folder_cache: dict[str, DirListing] = {}
         self._explorer_last_focus_pane: str = "center"
-        self._explorer_dossier_sig: tuple[str, str, bool, bool, int] | None = None
+        self._explorer_dossier_sig: tuple[object, ...] | None = None
         self.explorer_mark_anchor_center: int | None = None
         self.explorer_mark_anchor_right: int | None = None
         self.explorer_visual_pane: str = ""
@@ -889,12 +981,14 @@ class FolioApp(App[None]):
     def compose(self) -> ComposeResult:
         yield Static(id="top-bar")
         with Horizontal(id="filter-row"):
+            yield Static(id="search-mode-pill")
             yield Input(placeholder="/ filter files & folders · Esc clears", id="filter-input")
             yield Static(id="filter-badge")
+        yield Static(id="regex-cheat-strip", classes="hidden")
         with Horizontal(id="workspace"):
             yield QuickDock(id="dock")
             with Vertical(id="center-stack"):
-                yield FolioTree(id="tree")
+                yield _SearchFolioTree(id="tree")
                 with Horizontal(id="explorer-row", classes="hidden"):
                     yield MillerParentPane(id="explorer-parent", classes="hidden")
                     yield MillerCurrentPane(id="explorer-center", classes="hidden")
@@ -978,6 +1072,8 @@ class FolioApp(App[None]):
             self._search_cancel.set()
         if self._explorer_find_cancel is not None:
             self._explorer_find_cancel.set()
+        if self._explorer_content_cancel is not None:
+            self._explorer_content_cancel.set()
 
     def _cancel_pin_health_worker(self) -> None:
         if self._pin_health_cancel is not None:
@@ -1234,6 +1330,7 @@ class FolioApp(App[None]):
                     self.query_one("#pane-b", SecondaryFolderPane).focus()
             elif pane == "explorer":
                 self._clear_explorer_finder(refresh=False)
+                self._clear_explorer_content(refresh=False)
                 self.explorer_places_rail = False
                 self._explorer_load_dir(resolved)
                 navigated = _safe_norm_key(self.explorer_dir) == res_key
@@ -1329,11 +1426,16 @@ class FolioApp(App[None]):
             health_cache=self.health_cache,
         )
 
+    @property
+    def explorer_drawer_active(self) -> bool:
+        """Return True when Explorer right pane is showing either Filename Finder or Content Match Drawer."""
+        return bool(self.explorer_finder_active or self.explorer_content_active)
+
     def explorer_is_places_rail_active(self) -> bool:
         """Return True when Explorer left rail shows Smart Places & Drives."""
         return (
             self.view_mode == "explorer"
-            and not self.explorer_finder_active
+            and not self.explorer_drawer_active
             and (self.explorer_places_rail or self.explorer_parent_dir is None)
         )
 
@@ -1402,7 +1504,7 @@ class FolioApp(App[None]):
     def action_toggle_explorer_places_rail(self) -> None:
         if isinstance(self.screen, ModalScreen) or isinstance(self.focused, Input):
             return
-        if self.view_mode != "explorer" or self.explorer_finder_active:
+        if self.view_mode != "explorer" or self.explorer_drawer_active:
             return
         if self.explorer_parent_dir is None:
             if self.size.width < 96:
@@ -1721,7 +1823,7 @@ class FolioApp(App[None]):
             event.key == "tab"
             and self.view_mode == "explorer"
             and self.size.width < 96
-            and not self.explorer_finder_active
+            and not self.explorer_drawer_active
             and not self._is_pane_b_active()
             and not isinstance(self.screen, ModalScreen)
             and not isinstance(self.focused, Input)
@@ -1764,6 +1866,7 @@ class FolioApp(App[None]):
             pass
         if self.view_mode == "explorer":
             self._cancel_explorer_find()
+            self._clear_explorer_content(refresh=False, clear_input=False)
             self._cancel_explorer_preview()
             self.explorer_places_rail = False
             self.view_mode = "workbench"
@@ -1875,6 +1978,11 @@ class FolioApp(App[None]):
 
     def _pane_a_dir(self) -> str:
         if self.view_mode == "explorer":
+            if self.explorer_content_active:
+                chit = self._explorer_highlighted_content_hit()
+                if chit is not None and chit.folder_path:
+                    return chit.folder_path
+                return self.explorer_content_root or self.explorer_dir or ""
             if self.explorer_finder_active:
                 hit = self._explorer_highlighted_hit()
                 if hit is not None and hit.folder_path:
@@ -2449,7 +2557,7 @@ class FolioApp(App[None]):
             if self.explorer_places_rail and self.size.width < 96:
                 self.explorer_places_rail = False
                 self.refresh_surfaces()
-            target = "#explorer-right" if (self.explorer_finder_active or self._explorer_last_focus_pane == "right") else "#explorer-center"
+            target = "#explorer-right" if (self.explorer_drawer_active or self._explorer_last_focus_pane == "right") else "#explorer-center"
             self.query_one(target).focus()
         else:
             self.query_one("#tree", FolioTree).focus()
@@ -2544,7 +2652,25 @@ class FolioApp(App[None]):
         idx = max(0, min(self.explorer_right_cursor, len(hits) - 1))
         return hits[idx]
 
+    def _explorer_highlighted_content_hit(self) -> ContentHit | None:
+        hits = self.explorer_content_hits
+        if not hits:
+            return None
+        idx = max(0, min(self.explorer_right_cursor, len(hits) - 1))
+        return hits[idx]
+
     def _explorer_selected_entry(self) -> Entry | None:
+        if self.explorer_content_active:
+            chit = self._explorer_highlighted_content_hit()
+            if chit is not None:
+                return Entry(
+                    uid=norm_key(chit.path),
+                    name=chit.name,
+                    kind="file",
+                    path=chit.path,
+                    size=chit.size,
+                    filetype=Path(chit.name).suffix.lstrip(".").upper() or "File",
+                )
         if self.explorer_finder_active:
             hit = self._explorer_highlighted_hit()
             if hit is not None:
@@ -2563,7 +2689,7 @@ class FolioApp(App[None]):
             right_focused = False
             insp_focused = False
         right_selected = right_focused or (insp_focused and self._explorer_last_focus_pane == "right")
-        if right_selected and not self.explorer_finder_active:
+        if right_selected and not self.explorer_drawer_active:
             fl = self._explorer_highlighted_file()
             if fl is not None:
                 return Entry(
@@ -2977,26 +3103,42 @@ class FolioApp(App[None]):
             self.refresh_surfaces()
 
     def explorer_move_right(self, delta: int) -> None:
-        total = len(self.explorer_find_hits) if self.explorer_finder_active else len(self.explorer_right_listing.files)
+        if self.explorer_content_active:
+            total = len(self.explorer_content_hits)
+        elif self.explorer_finder_active:
+            total = len(self.explorer_find_hits)
+        else:
+            total = len(self.explorer_right_listing.files)
         if total <= 0:
             return
+        prev = self.explorer_right_cursor
         self.explorer_right_cursor = max(0, min(self.explorer_right_cursor + delta, total - 1))
+        if self.explorer_content_active and self.explorer_right_cursor != prev:
+            self.content_match_cursor = 0
         if self.explorer_visual_pane == "right" and self.explorer_visual_anchor is not None:
             self._explorer_apply_visual_span("right")
         self.refresh_surfaces()
 
     def explorer_set_right_cursor(self, idx: int) -> None:
-        total = len(self.explorer_find_hits) if self.explorer_finder_active else len(self.explorer_right_listing.files)
+        if self.explorer_content_active:
+            total = len(self.explorer_content_hits)
+        elif self.explorer_finder_active:
+            total = len(self.explorer_find_hits)
+        else:
+            total = len(self.explorer_right_listing.files)
         if total <= 0:
             return
+        prev = self.explorer_right_cursor
         self.explorer_right_cursor = max(0, min(idx, total - 1))
+        if self.explorer_content_active and self.explorer_right_cursor != prev:
+            self.content_match_cursor = 0
         self.query_one("#explorer-right", ExplorerFilesFinderPane).focus()
         if self.explorer_visual_pane == "right" and self.explorer_visual_anchor is not None:
             self._explorer_apply_visual_span("right")
         self.refresh_surfaces()
 
     def explorer_move_parent(self, delta: int) -> None:
-        if self.explorer_finder_active:
+        if self.explorer_drawer_active:
             return
         if self.explorer_is_places_rail_active():
             items = self.explorer_places_rail_items()
@@ -3048,6 +3190,8 @@ class FolioApp(App[None]):
             return
         if self.explorer_finder_active:
             self._clear_explorer_finder(refresh=False)
+        if self.explorer_content_active:
+            self._clear_explorer_content(refresh=False)
         self._explorer_load_dir(path)
         if self.is_running:
             self.query_one("#explorer-center", MillerCurrentPane).focus()
@@ -3058,6 +3202,7 @@ class FolioApp(App[None]):
             return
         self.explorer_places_rail = False
         self._clear_explorer_finder(refresh=False)
+        self._clear_explorer_content(refresh=False)
         self._explorer_load_dir(path)
         if self.is_running:
             self.query_one("#explorer-center", MillerCurrentPane).focus()
@@ -3113,6 +3258,8 @@ class FolioApp(App[None]):
     def explorer_glide_up(self) -> None:
         if self.explorer_finder_active:
             self._clear_explorer_finder(refresh=False)
+        if self.explorer_content_active:
+            self._clear_explorer_content(refresh=False)
         self.explorer_places_rail = False
         if not self.explorer_dir:
             return
@@ -3142,7 +3289,7 @@ class FolioApp(App[None]):
         return 0 <= idx < len(folders) and folders[idx].access == "ok"
 
     def _explorer_entries_for_pane(self, pane: str) -> tuple[list[Entry], str]:
-        if pane == "center" and not self.explorer_finder_active:
+        if pane == "center" and not self.explorer_drawer_active:
             root_ref = self.explorer_dir or _safe_cwd()
             entries = [
                 Entry(
@@ -3155,6 +3302,20 @@ class FolioApp(App[None]):
                     is_link=f.is_link,
                 )
                 for f in self.explorer_center_listing.folders
+            ]
+            return entries, root_ref
+        if self.explorer_content_active:
+            root_ref = self.explorer_content_root or self.explorer_dir or _safe_cwd()
+            entries = [
+                Entry(
+                    uid=norm_key(h.path),
+                    name=h.name,
+                    kind="file",
+                    path=h.path,
+                    size=h.size,
+                    filetype=Path(h.name).suffix.lstrip(".").upper() or "File",
+                )
+                for h in self.explorer_content_hits
             ]
             return entries, root_ref
         if self.explorer_finder_active:
@@ -3426,7 +3587,13 @@ class FolioApp(App[None]):
     def explorer_open_in_workbench(self) -> None:
         target_dir = ""
         select_file = ""
-        if self.explorer_finder_active:
+        if self.explorer_content_active:
+            chit = self._explorer_highlighted_content_hit()
+            if chit is not None:
+                target_dir = chit.folder_path
+                select_file = chit.path
+            self._clear_explorer_content(refresh=False, clear_input=False)
+        elif self.explorer_finder_active:
             hit = self._explorer_highlighted_hit()
             if hit is not None:
                 target_dir = hit.folder_path
@@ -3482,7 +3649,7 @@ class FolioApp(App[None]):
         self.explorer_find_generation += 1
         self.explorer_find_running = False
 
-    def _clear_explorer_finder(self, *, refresh: bool = True) -> None:
+    def _clear_explorer_finder(self, *, refresh: bool = True, clear_input: bool = True) -> None:
         self._cancel_explorer_find()
         self._explorer_clear_visual()
         self.explorer_mark_anchor_right = None
@@ -3495,14 +3662,183 @@ class FolioApp(App[None]):
         self.explorer_find_skipped_mounts = 0
         self.explorer_find_last_seq = 0
         self.explorer_right_cursor = 0
-        try:
-            inp = self.query_one("#filter-input", Input)
-            with inp.prevent(Input.Changed):
-                inp.value = ""
-        except Exception:
-            pass
+        if clear_input:
+            try:
+                inp = self.query_one("#filter-input", Input)
+                with inp.prevent(Input.Changed):
+                    inp.value = ""
+            except Exception:
+                pass
         if refresh:
             self.refresh_surfaces()
+
+    def _cancel_explorer_content(self) -> None:
+        if self._explorer_content_cancel is not None:
+            self._explorer_content_cancel.set()
+            self._explorer_content_cancel = None
+        self.explorer_content_generation += 1
+        self.explorer_content_running = False
+
+    def _clear_explorer_content(self, *, refresh: bool = True, clear_input: bool = True) -> None:
+        self._cancel_explorer_content()
+        self._explorer_clear_visual()
+        self.explorer_mark_anchor_right = None
+        self.explorer_content_active = False
+        self.explorer_content_query = ""
+        self.explorer_content_hits = ()
+        self.explorer_content_dirs = 0
+        self.explorer_content_searched = 0
+        self.explorer_content_scanned_pdfs = 0
+        self.explorer_content_engine = ""
+        self.explorer_content_stop_reason = ""
+        self.explorer_content_last_seq = 0
+        self.explorer_right_cursor = 0
+        self.content_match_cursor = 0
+        self._explorer_dossier_sig = None
+        if clear_input:
+            try:
+                inp = self.query_one("#filter-input", Input)
+                with inp.prevent(Input.Changed):
+                    inp.value = ""
+            except Exception:
+                pass
+        if refresh:
+            self.refresh_surfaces()
+
+    def _start_explorer_content_search(self, raw_query: str) -> None:
+        needle = raw_query.strip()
+        if not needle:
+            self._clear_explorer_content(refresh=True)
+            self.query_one("#explorer-center", MillerCurrentPane).focus()
+            return
+        parsed = parse_search_query(needle, mode="content", regex_flag=self.search_regex_mode)
+        if parsed.is_regex and parsed.regex_error:
+            self._cancel_explorer_content()
+            self.explorer_content_query = needle
+            self.explorer_content_hits = ()
+            self.explorer_content_stop_reason = "invalid_regex"
+            self.log_event(f"Invalid regex: {parsed.regex_error}", severity="warning")
+            self.refresh_surfaces()
+            return
+        if not parsed.pattern:
+            self.log_event("Enter a text or regex pattern to search inside files", severity="warning")
+            self.refresh_surfaces()
+            return
+        root_dir = (
+            self.explorer_content_root
+            if (self.explorer_content_active and self.explorer_content_root)
+            else (self.explorer_find_root if (self.explorer_finder_active and self.explorer_find_root) else self.explorer_dir)
+        )
+        if not root_dir or not safe_is_dir(root_dir):
+            self.log_event("Select a valid root folder before running content search", severity="warning")
+            return
+        if self.explorer_finder_active:
+            self._clear_explorer_finder(refresh=False, clear_input=False)
+        self._cancel_explorer_content()
+        self._explorer_clear_visual()
+        self.explorer_mark_anchor_right = None
+        gen = self.explorer_content_generation
+        cancel_ev = threading.Event()
+        self._explorer_content_cancel = cancel_ev
+        self.explorer_content_root = root_dir
+        if self.explorer_dir and norm_key(root_dir) == norm_key(self.explorer_dir):
+            self.explorer_find_root_folders = self.explorer_center_listing.folders
+        else:
+            self.explorer_find_root_folders = list_directory_split(
+                root_dir,
+                show_hidden=self.explorer_show_hidden,
+                health_cache=self.health_cache,
+            ).folders
+        self.explorer_content_query = needle
+        self.explorer_places_rail = False
+        self.explorer_content_active = True
+        self.explorer_content_running = True
+        self.explorer_content_hits = ()
+        self.explorer_content_dirs = 0
+        self.explorer_content_searched = 0
+        self.explorer_content_scanned_pdfs = 0
+        self.explorer_content_engine = ""
+        self.explorer_content_stop_reason = ""
+        self.explorer_content_last_seq = 0
+        self.explorer_right_cursor = 0
+        self.content_match_cursor = 0
+        self._explorer_last_focus_pane = "right"
+        self._explorer_dossier_sig = None
+        self.refresh_surfaces()
+
+        mode_lbl = "deep" if self.explorer_find_deep else "fast"
+        self.log_event(f"Content search '{_single_line(needle)}' under {_single_line(root_dir)} ({mode_lbl})…")
+        show_hid = self.explorer_show_hidden
+        max_depth = DEEP_MAX_DEPTH if self.explorer_find_deep else DEFAULT_MAX_DEPTH
+        max_dirs = DEEP_MAX_DIRS if self.explorer_find_deep else DEFAULT_MAX_DIRS
+        max_seconds = DEEP_MAX_SECONDS if self.explorer_find_deep else DEFAULT_MAX_SECONDS
+        health_snap = MappingProxyType(self._build_health_snapshot())
+        self.run_worker(
+            lambda: search_directory_content(
+                root_dir,
+                parsed,
+                gen,
+                cancel_event=cancel_ev,
+                on_event=lambda ev: self.post_message(ExplorerContentEventMessage(ev)),
+                max_dirs=max_dirs,
+                max_seconds=max_seconds,
+                max_depth=max_depth,
+                show_hidden=show_hid,
+                stay_on_filesystem=True,
+                health_cache=health_snap,
+            ),
+            name=f"explorer-content-{gen}",
+            group="folio-explorer-content",
+            thread=True,
+            exclusive=False,
+        )
+
+    def on_explorer_content_event_message(self, message: ExplorerContentEventMessage) -> None:
+        ev = message.event
+        if ev.generation != self.explorer_content_generation or not self.explorer_content_active:
+            return
+        if ev.seq and ev.seq <= self.explorer_content_last_seq:
+            return
+        self.explorer_content_last_seq = ev.seq
+        if isinstance(ev, SearchProgress):
+            self.explorer_content_hits = ev.hits
+            self.explorer_content_dirs = ev.dirs_scanned
+            self.explorer_content_searched = ev.searched_files
+            self.explorer_content_engine = ev.engine
+            self._refresh_search_chrome(self.size.width or 120)
+            self.query_one("#explorer-right", ExplorerFilesFinderPane).refresh()
+            if self.is_big_screen and self.explorer_content_hits:
+                self._refresh_explorer_dossier()
+            return
+        if isinstance(ev, SearchFinished):
+            self.explorer_content_running = False
+            if ev.cancelled:
+                self.refresh_surfaces()
+                return
+            self.explorer_content_hits = ev.hits
+            self.explorer_content_dirs = ev.dirs_scanned
+            self.explorer_content_searched = ev.searched_files
+            self.explorer_content_scanned_pdfs = ev.scanned_pdfs
+            self.explorer_content_engine = ev.engine
+            self.explorer_content_stop_reason = ev.stop_reason
+            self.explorer_right_cursor = max(0, min(self.explorer_right_cursor, max(0, len(ev.hits) - 1)))
+            self.content_match_cursor = 0
+            self._explorer_dossier_sig = None
+            self.refresh_surfaces()
+            total_hits = sum(h.count for h in ev.hits)
+            notes: list[str] = [f"engine {ev.engine.upper()}"]
+            if ev.scanned_pdfs:
+                notes.append(f"{ev.scanned_pdfs} scanned PDF(s) skipped")
+            if ev.stop_reason:
+                notes.append(ev.stop_reason.replace("_", " "))
+            if ev.denied:
+                notes.append(f"{ev.denied} denied")
+            if ev.stop_reason in {"dir_cap", "time_cap", "depth_cap"} and not self.explorer_find_deep:
+                notes.append("Alt+D deep")
+            self.log_event(
+                f"Content '{_single_line(ev.query)}' · {total_hits} hit(s) in {len(ev.hits)} file(s) · {' · '.join(notes)}",
+                severity="warning" if ev.stop_reason else "information",
+            )
 
     def _start_explorer_find(self, query: str) -> None:
         needle = query.strip()
@@ -3510,10 +3846,21 @@ class FolioApp(App[None]):
             self._clear_explorer_finder(refresh=True)
             self.query_one("#explorer-center", MillerCurrentPane).focus()
             return
+        parsed = parse_search_query(needle, mode="name", regex_flag=self.search_regex_mode)
+        if parsed.is_regex and parsed.regex_error:
+            self._cancel_explorer_find()
+            self.explorer_find_query = needle
+            self.explorer_find_hits = ()
+            self.explorer_find_stop_reason = "invalid_regex"
+            self.log_event(f"Invalid regex: {parsed.regex_error}", severity="warning")
+            self.refresh_surfaces()
+            return
         root_dir = self.explorer_find_root if (self.explorer_finder_active and self.explorer_find_root) else self.explorer_dir
         if not root_dir or not safe_is_dir(root_dir):
             self.log_event("Select a valid root folder before running Finder", severity="warning")
             return
+        if self.explorer_content_active:
+            self._clear_explorer_content(refresh=False, clear_input=False)
         self._cancel_explorer_find()
         self._explorer_clear_visual()
         self.explorer_mark_anchor_right = None
@@ -3542,7 +3889,7 @@ class FolioApp(App[None]):
         self.explorer_right_cursor = 0
         self.refresh_surfaces()
         mode_lbl = "deep" if self.explorer_find_deep else "fast"
-        self.log_event(f"Finding '{needle}' under {root_dir} ({self.explorer_find_scope} · {mode_lbl})…")
+        self.log_event(f"Finding '{_single_line(needle)}' under {_single_line(root_dir)} ({self.explorer_find_scope} · {mode_lbl})…")
         scope = self.explorer_find_scope
         show_hid = self.explorer_show_hidden
         max_depth = DEEP_MAX_DEPTH if self.explorer_find_deep else DEFAULT_MAX_DEPTH
@@ -3551,7 +3898,7 @@ class FolioApp(App[None]):
         self.run_worker(
             lambda: find_under_root(
                 root_dir,
-                needle,
+                parsed.pattern,
                 gen,
                 scope=scope,
                 show_hidden=show_hid,
@@ -3561,6 +3908,10 @@ class FolioApp(App[None]):
                 stay_on_filesystem=True,
                 cancel_event=cancel_ev,
                 on_update=lambda ev: self.post_message(ExplorerFindMessage(ev)),
+                extensions=parsed.extensions,
+                regex=parsed.is_regex,
+                compiled_regex=parsed.compiled,
+                regex_error=parsed.regex_error,
             ),
             name=f"explorer-find-{gen}",
             group="folio-explorer-find",
@@ -3635,13 +3986,19 @@ class FolioApp(App[None]):
             self._refresh_clipboard_jump_path()
             self._sync_places_cursor(self.explorer_places_rail_items())
             with inp.prevent(Input.Changed):
-                inp.value = self.explorer_find_query if self.explorer_finder_active else ""
+                if self.explorer_content_active:
+                    inp.value = self.explorer_content_query
+                elif self.explorer_finder_active:
+                    inp.value = self.explorer_find_query
+                else:
+                    inp.value = self.explorer_content_query if self.search_input_mode == "content" else self.explorer_find_query
             self.refresh_surfaces()
-            target = "#explorer-right" if self.explorer_finder_active else "#explorer-center"
+            target = "#explorer-right" if self.explorer_drawer_active else "#explorer-center"
             self.query_one(target).focus()
             self.log_event(f"Explorer mode · Miller crawler at {self.explorer_dir}")
         else:
             self._cancel_explorer_find()
+            self._cancel_explorer_content()
             self._cancel_explorer_nav_workers()
             self._cancel_explorer_preview()
             self._explorer_clear_visual()
@@ -3687,7 +4044,9 @@ class FolioApp(App[None]):
         self.explorer_find_deep = not self.explorer_find_deep
         lbl = f"DEEP (depth {DEEP_MAX_DEPTH} · {DEEP_MAX_DIRS:,} dirs)" if self.explorer_find_deep else f"FAST (depth {DEFAULT_MAX_DEPTH} · {DEFAULT_MAX_DIRS:,} dirs)"
         self.log_event(f"Finder budget: {lbl}")
-        if self.explorer_finder_active and self.explorer_find_query:
+        if self.explorer_content_active and self.explorer_content_query:
+            self._start_explorer_content_search(self.explorer_content_query)
+        elif self.explorer_finder_active and self.explorer_find_query:
             self._start_explorer_find(self.explorer_find_query)
         else:
             self.refresh_surfaces()
@@ -3703,19 +4062,28 @@ class FolioApp(App[None]):
         if self.explorer_dir:
             cur_sub = self._explorer_highlighted_folder()
             self._explorer_load_dir(self.explorer_dir, select_child=cur_sub.path if cur_sub else "", refresh=False)
-        if self.explorer_finder_active and self.explorer_find_query:
+        if self.explorer_content_active and self.explorer_content_query:
+            self._start_explorer_content_search(self.explorer_content_query)
+        elif self.explorer_finder_active and self.explorer_find_query:
             self._start_explorer_find(self.explorer_find_query)
         else:
             self.refresh_surfaces()
 
     def action_explorer_reveal_hit(self) -> None:
-        if self.view_mode != "explorer" or not self.explorer_finder_active:
+        if self.view_mode != "explorer" or not self.explorer_drawer_active:
             return
-        hit = self._explorer_highlighted_hit()
-        if hit is None:
-            return
-        folder = hit.folder_path
-        self._clear_explorer_finder(refresh=False)
+        if self.explorer_content_active:
+            chit = self._explorer_highlighted_content_hit()
+            if chit is None:
+                return
+            folder = chit.folder_path
+            self._clear_explorer_content(refresh=False)
+        else:
+            hit = self._explorer_highlighted_hit()
+            if hit is None:
+                return
+            folder = hit.folder_path
+            self._clear_explorer_finder(refresh=False)
         pdir = parent_directory(folder)
         if pdir is not None:
             self._explorer_load_dir(pdir, select_child=folder, refresh=True)
@@ -3771,6 +4139,30 @@ class FolioApp(App[None]):
     def _preview_for(self, entry: Entry | None) -> FilePreview | None:
         if entry is None or entry.kind != "file":
             return None
+        if (
+            self.view_mode == "workbench"
+            and self.content_search_active
+            and not self._is_pane_b_active()
+        ):
+            ek = norm_key(entry.path)
+            if ek != self._last_match_preview_key:
+                self._last_match_preview_key = ek
+                self.content_match_cursor = 0
+            fmatch = self.content_matches.get(ek)
+            if fmatch is not None and fmatch.excerpts:
+                idx = self.content_match_cursor % len(fmatch.excerpts)
+                ex = fmatch.excerpts[idx]
+                if ex.line_no > 0:
+                    # Bypass _preview_cache so normal HEAD previews are never poisoned (F-5)
+                    return build_match_centered_preview(
+                        entry.path,
+                        line_no=ex.line_no,
+                        col_start=ex.col_start,
+                        col_end=ex.col_end,
+                        match_index=idx,
+                        total_matches=len(fmatch.excerpts),
+                        query_label=self.content_query,
+                    )
         return self._preview_for_path(entry.path, entry.modified, entry.size, is_link=entry.is_link)
 
     def _cancel_explorer_preview(self) -> None:
@@ -3793,6 +4185,13 @@ class FolioApp(App[None]):
         self,
     ) -> tuple[str, str, bool, int | None, float | None, str, bool, str, DirListing | None, bool]:
         """Resolve (name, path, is_dir, size, modified, filetype, is_link, pinned_grp, existing_listing, is_finder)."""
+        if self.explorer_content_active:
+            chit = self._explorer_highlighted_content_hit()
+            if chit is None:
+                return ("", "", True, None, None, "Folder", False, "", None, True)
+            ftype = Path(chit.name).suffix.lstrip(".").upper() or "File"
+            grp = self._pinned_group_for_path(chit.folder_path)
+            return (chit.name, chit.path, False, chit.size, None, ftype, False, grp, None, True)
         if self.explorer_finder_active:
             hit = self._explorer_highlighted_hit()
             if hit is None:
@@ -3914,7 +4313,22 @@ class FolioApp(App[None]):
             self._resolve_explorer_dossier_target()
         )
         tall, hex_w = self._preview_profile()
-        sig = (path, grp, is_dir, is_finder, hex_w)
+        active_content_hit = self._explorer_highlighted_content_hit() if self.explorer_content_active else None
+        active_line_no = 0
+        active_ex_idx = 0
+        if active_content_hit is not None and active_content_hit.excerpts:
+            active_ex_idx = self.content_match_cursor % len(active_content_hit.excerpts)
+            active_line_no = active_content_hit.excerpts[active_ex_idx].line_no
+        sig: tuple[object, ...] = (
+            path,
+            grp,
+            is_dir,
+            is_finder,
+            hex_w,
+            self.explorer_content_active,
+            active_line_no,
+            active_ex_idx,
+        )
 
         if not path:
             self._cancel_explorer_preview()
@@ -3926,6 +4340,40 @@ class FolioApp(App[None]):
                 modified=None,
                 filetype="Folder",
                 is_finder=is_finder,
+            )
+            return
+
+        if self.explorer_content_active and active_content_hit is not None and not is_dir:
+            if not force and sig == self._explorer_dossier_sig:
+                return
+            if self._explorer_preview_timer is not None:
+                self._explorer_preview_timer.stop()
+                self._explorer_preview_timer = None
+            self._explorer_preview_gen += 1
+            self._explorer_dossier_sig = sig
+            ex = active_content_hit.excerpts[active_ex_idx] if active_content_hit.excerpts else None
+            # Bypass _preview_cache so normal HEAD previews stay unpoisoned (F-5)
+            pv = build_match_centered_preview(
+                path,
+                line_no=ex.line_no if ex is not None else 0,
+                col_start=ex.col_start if ex is not None else -1,
+                col_end=ex.col_end if ex is not None else -1,
+                match_index=active_ex_idx,
+                total_matches=max(1, len(active_content_hit.excerpts)),
+                query_label=self.explorer_content_query,
+            )
+            insp.update_explorer_view(
+                name=name,
+                path=path,
+                is_dir=False,
+                size=size,
+                modified=modified,
+                filetype=filetype,
+                pinned_group=grp,
+                preview=pv,
+                pending=False,
+                is_finder=True,
+                pane_badge=f"MATCH DOSSIER · {active_content_hit.count} HIT(S)",
             )
             return
 
@@ -4048,32 +4496,139 @@ class FolioApp(App[None]):
         )
 
     def on_selection_changed(self) -> None:
+        cur = self.selected_entry()
+        ek = norm_key(cur.path) if cur is not None else ""
+        if ek != self._last_match_preview_key:
+            self._last_match_preview_key = ek
+            self.content_match_cursor = 0
         self.prioritize_selection()
         self.refresh_surfaces()
 
-    def _update_explorer_filter_badge(self, narrow_explorer: bool) -> None:
+    def _active_raw_search_text(self) -> str:
+        try:
+            inp = self.query_one("#filter-input", Input)
+            if inp.has_focus:
+                return inp.value
+        except Exception:
+            pass
+        if self.view_mode == "explorer":
+            return self.explorer_content_query if self.search_input_mode == "content" else self.explorer_find_query
+        return self.content_query if self.search_input_mode == "content" else self.filter_query
+
+    def _refresh_search_chrome(self, total_w: int) -> None:
+        """Update unified Search 2.0 mode pill, width-capped badge, and conditional regex cheat strip."""
         pal = self.pal
-        root_lbl = Path(self.explorer_find_root or self.explorer_dir).name or (self.explorer_find_root or self.explorer_dir or "root")
-        badge = Text(no_wrap=True)
-        scope_lbl = "FOLDERS ONLY" if self.explorer_find_scope == "folders" else "FOLDERS+FILES"
-        deep_lbl = " · DEEP" if self.explorer_find_deep else ""
-        hid_lbl = " · HID ON" if self.explorer_show_hidden else (" · Alt+H hid" if not narrow_explorer else "")
-        if self.explorer_find_running:
-            badge.append(
-                f"FIND: {len(self.explorer_find_hits)} hits · {self.explorer_find_dirs} dirs…",
-                style=f"bold {pal['warn']}",
-            )
-        elif self.explorer_finder_active:
-            badge.append(
-                f"FIND: {len(self.explorer_find_hits)} hits · {scope_lbl}{deep_lbl} (Alt+F)" if not narrow_explorer else f"{len(self.explorer_find_hits)} hits · Alt+F",
-                style=f"bold {pal['accent']}",
-            )
+        narrow = total_w < 96
+        raw_text = self._active_raw_search_text()
+        parsed = parse_search_query(
+            raw_text,
+            mode="content" if self.search_input_mode == "content" else "name",
+            regex_flag=self.search_regex_mode,
+        )
+
+        # 1. Mode pill (<= 9 cells so #filter-input never collapses at 80x24)
+        pill = Text(no_wrap=True, overflow="crop")
+        if self.search_input_mode == "content":
+            lbl = " CONT " if narrow else " CONTENT "
+            pill.append(lbl, style=f"bold {pal['ground']} on {pal['accent']}")
         else:
-            badge.append(
-                f"FIND ROOT: {clip(root_lbl, 14).rstrip()} · Alt+F scope{deep_lbl}{hid_lbl}" if not narrow_explorer else f"ROOT: {clip(root_lbl, 10).rstrip()} · Alt+F",
-                style=str(pal["dim"]),
-            )
+            lbl = " NAME "
+            pill.append(lbl, style=f"bold {pal['ground']} on {pal['source']}")
+        self.query_one("#search-mode-pill", Static).update(pill)
+
+        # 2. Width-capped right badge showing ext:, .* REGEX, and live hit summary
+        max_badge_w = max(14, min(32, total_w - 30)) if narrow else max(28, min(62, total_w - 42))
+        badge = Text(no_wrap=True, overflow="crop")
+        if parsed.extensions:
+            ext_str = ",".join(e.lstrip(".") for e in parsed.extensions[:3])
+            if len(parsed.extensions) > 3:
+                ext_str += "+"
+            badge.append(f"ext:{ext_str}", style=f"bold {pal['ground']} on {pal['source']}")
+            badge.append(" ")
+        if self.search_regex_mode or parsed.is_regex:
+            r_bg = pal["alert"] if parsed.regex_error else pal["accent"]
+            badge.append(" .* ", style=f"bold {pal['ground']} on {r_bg}")
+            badge.append(" ")
+
+        if self.view_mode == "explorer":
+            if self.explorer_content_running:
+                eng = f"[{self.explorer_content_engine.upper()}] " if self.explorer_content_engine else ""
+                badge.append(
+                    f"{eng}{len(self.explorer_content_hits)}f searching…",
+                    style=f"bold {pal['warn']}",
+                )
+            elif self.explorer_content_active:
+                total_hits = sum(h.count for h in self.explorer_content_hits)
+                eng = f"[{self.explorer_content_engine.upper()}] " if self.explorer_content_engine else ""
+                badge.append(
+                    f"{eng}{total_hits}h/{len(self.explorer_content_hits)}f",
+                    style=f"bold {pal['accent']}",
+                )
+            elif self.explorer_find_running:
+                badge.append(
+                    f"FIND: {len(self.explorer_find_hits)} hits · {self.explorer_find_dirs}d…",
+                    style=f"bold {pal['warn']}",
+                )
+            elif self.explorer_finder_active:
+                badge.append(
+                    f"FIND: {len(self.explorer_find_hits)} hits · Alt+F",
+                    style=f"bold {pal['accent']}",
+                )
+            elif self.search_input_mode == "content":
+                badge.append("Enter runs · Alt+R .* · Alt+E ext:" if not narrow else "↵ · Alt+R .*", style=str(pal["source"]))
+            else:
+                root_lbl = Path(self.explorer_find_root or self.explorer_dir).name or (self.explorer_find_root or self.explorer_dir or "root")
+                badge.append(
+                    f"ROOT:{clip(root_lbl, 12).rstrip()} · ^F Content · Alt+R .*" if not narrow else "^F Cont · Alt+R .*",
+                    style=str(pal["dim"]),
+                )
+        else:
+            if self.content_search_running:
+                badge.append("CONTENT: searching…", style=f"bold {pal['warn']}")
+            elif self.content_search_active and self.content_query:
+                total_hits = sum(m.count for m in self.content_matches.values())
+                badge.append(f"{total_hits}h ({len(self.content_matches)}f)", style=f"bold {pal['accent']}")
+            elif self.search_input_mode == "content":
+                badge.append("Enter runs · Alt+R .* · Alt+E ext:" if not narrow else "↵ · Alt+R .*", style=f"bold {pal['source']}")
+            elif self.filter_query.strip():
+                try:
+                    n_rows = len(self.query_one("#tree", FolioTree).rows)
+                except Exception:
+                    n_rows = 0
+                badge.append(f"FILTER: {n_rows} hits", style=f"bold {pal['accent']}")
+            else:
+                badge.append("^F Content · Alt+R .* · Alt+E ext:" if not narrow else "^F Cont · Alt+R .*", style=str(pal["dim"]))
+
+        badge.truncate(max_badge_w, overflow="crop")
         self.query_one("#filter-badge", Static).update(badge)
+
+        # 3. Conditional single-row Regex Quick-Cheat strip (ZERO height when regex OFF)
+        strip = self.query_one("#regex-cheat-strip", Static)
+        show_strip = bool(self.search_regex_mode)
+        strip.set_class(not show_strip, "hidden")
+        if show_strip:
+            cheat = Text(no_wrap=True, overflow="crop")
+            hints = REGEX_CHEAT_COMPACT if narrow else REGEX_CHEAT_FULL
+            cheat.append("REGEX ", style=f"bold {pal['accent']}")
+            if parsed.regex_error:
+                err_clean = _single_line(parsed.regex_error)
+                status_txt = f"INVALID: {err_clean}"
+                hint_budget = max(0, total_w - 10 - len(status_txt) - 5)
+                if hint_budget >= 16:
+                    cheat.append(clip(hints, hint_budget).rstrip(), style=str(pal["dim"]))
+                    cheat.append(" | ", style=str(pal["track"]))
+                cheat.append(status_txt, style=f"bold {pal['alert']}")
+            else:
+                status_lbl = "VALID"
+                hint_budget = max(8, total_w - 10 - len(status_lbl) - 5)
+                cheat.append(clip(hints, hint_budget).rstrip(), style=str(pal["dim"]))
+                cheat.append(" | ", style=str(pal["track"]))
+                cheat.append(status_lbl, style=f"bold {pal['ready']}")
+            cheat.truncate(max(12, total_w - 2), overflow="crop")
+            strip.update(cheat)
+
+    def _update_explorer_filter_badge(self, narrow_explorer: bool) -> None:
+        self._refresh_search_chrome(80 if narrow_explorer else max(100, self.size.width or 120))
 
     def refresh_surfaces(self) -> None:
         w = max(40, self.size.width)
@@ -4104,16 +4659,16 @@ class FolioApp(App[None]):
             pane_b.set_class(not self.dual_open, "hidden")
             insp.set_class(not big, "hidden")
             insp.set_class(big, "explorer-dossier")
-            if self.explorer_finder_active:
+            if self.explorer_drawer_active:
                 exp_parent.set_class(narrow_explorer, "hidden")
                 exp_center.set_class(True, "hidden")
                 exp_right.set_class(False, "hidden")
                 if big:
-                    exp_parent.styles.width = "26%"
+                    exp_parent.styles.width = "22%" if self.explorer_content_active else "26%"
                     exp_right.styles.width = "1fr"
-                    insp.styles.width = "39%"
+                    insp.styles.width = "38%" if self.explorer_content_active else "39%"
                 else:
-                    exp_parent.styles.width = "26%"
+                    exp_parent.styles.width = "22%" if self.explorer_content_active else "26%"
                     exp_right.styles.width = "1fr"
             else:
                 show_narrow_places = narrow_explorer and self.explorer_places_rail
@@ -4209,14 +4764,24 @@ class FolioApp(App[None]):
             self.query_one("#top-bar", Static).update(top)
 
             inp = self.query_one("#filter-input", Input)
-            root_lbl = Path(self.explorer_find_root or self.explorer_dir).name or (self.explorer_find_root or self.explorer_dir or "root")
-            inp.placeholder = (
-                f"/ Find folders & files under {root_lbl}… · Enter runs · Esc clears"
-                if not narrow_explorer
-                else f"/ Find under {clip(root_lbl, 14).rstrip()}…"
-            )
+            root_lbl = Path(
+                (self.explorer_content_root if self.search_input_mode == "content" else self.explorer_find_root)
+                or self.explorer_dir
+            ).name or (self.explorer_dir or "root")
+            if self.search_input_mode == "content":
+                inp.placeholder = (
+                    f"Ctrl+F content search under {root_lbl} (ext:a2l,c · Alt+R regex) · Enter runs"
+                    if not narrow_explorer
+                    else f"^F content in {clip(root_lbl, 12).rstrip()}…"
+                )
+            else:
+                inp.placeholder = (
+                    f"/ Find folders & files under {root_lbl}… · ext: · Enter runs"
+                    if not narrow_explorer
+                    else f"/ Find under {clip(root_lbl, 14).rstrip()}…"
+                )
 
-            self._update_explorer_filter_badge(narrow_explorer)
+            self._refresh_search_chrome(w)
 
             exp_parent.refresh()
             exp_center.refresh()
@@ -4257,20 +4822,8 @@ class FolioApp(App[None]):
             top.append(right, style=str(pal["source"]))
         self.query_one("#top-bar", Static).update(top)
 
-        # Filter / Search badge
-        badge = Text()
-        if self.content_search_running:
-            badge.append("CONTENT: searching…", style=f"bold {pal['warn']}")
-        elif self.content_search_active and self.content_query:
-            total_hits = sum(m.count for m in self.content_matches.values())
-            badge.append(f"CONTENT: {total_hits} hits ({len(self.content_matches)} files)", style=f"bold {pal['accent']}")
-        elif self.search_input_mode == "content":
-            badge.append("CONTENT MODE · Enter runs", style=f"bold {pal['source']}")
-        elif self.filter_query.strip():
-            badge.append(f"FILTER: {len(tree.rows)} hits", style=f"bold {pal['accent']}")
-        else:
-            badge.append("NAME FILTER · ^F Content", style=str(pal["dim"]))
-        self.query_one("#filter-badge", Static).update(badge)
+        # Unified Search 2.0 chrome (mode pill, width-capped badge, conditional regex cheat strip)
+        self._refresh_search_chrome(w)
 
         dock.refresh()
         tree.refresh()
@@ -4336,19 +4889,30 @@ class FolioApp(App[None]):
         if event.input.id != "filter-input":
             return
         if self.view_mode == "explorer":
-            self.explorer_find_query = event.value
+            if self.search_input_mode == "content":
+                self.explorer_content_query = event.value
+            else:
+                self.explorer_find_query = event.value
+            self._refresh_search_chrome(self.size.width or 120)
             return
         if self.search_input_mode == "name":
             self.filter_query = event.value
             self.query_one("#tree", FolioTree).rebuild(preserve=True)
             self.refresh_surfaces()
+        else:
+            self._refresh_search_chrome(self.size.width or 120)
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         if event.input.id != "filter-input":
             return
         if self.view_mode == "explorer":
+            if self.search_input_mode == "content":
+                self._start_explorer_content_search(event.value)
+                target = "#explorer-right" if (self.explorer_content_active and event.value.strip()) else "#explorer-center"
+                self.query_one(target).focus()
+                return
             self._start_explorer_find(event.value)
-            target = "#explorer-right" if event.value.strip() else "#explorer-center"
+            target = "#explorer-right" if (self.explorer_finder_active and event.value.strip()) else "#explorer-center"
             self.query_one(target).focus()
             return
         if self.search_input_mode == "content":
@@ -4356,6 +4920,9 @@ class FolioApp(App[None]):
         self.query_one("#tree", FolioTree).focus()
 
     def action_focus_filter(self) -> None:
+        if isinstance(self.screen, ModalScreen):
+            return
+        self.search_input_mode = "name"
         inp = self.query_one("#filter-input", Input)
         if self.view_mode == "explorer":
             with inp.prevent(Input.Changed):
@@ -4363,26 +4930,152 @@ class FolioApp(App[None]):
             inp.focus()
             self.refresh_surfaces()
             return
-        self.search_input_mode = "name"
-        inp.placeholder = "/ filter files & folders · Esc clears"
+        inp.placeholder = "/ filter files & folders (ext:a2l,c · Alt+R regex) · Esc clears"
         with inp.prevent(Input.Changed):
             inp.value = self.filter_query
         inp.focus()
         self.refresh_surfaces()
 
     def action_content_search(self) -> None:
+        if isinstance(self.screen, ModalScreen):
+            return
         if self.view_mode == "explorer":
-            self.action_focus_filter()
+            self.search_input_mode = "content"
+            inp = self.query_one("#filter-input", Input)
+            with inp.prevent(Input.Changed):
+                inp.value = self.explorer_content_query
+            inp.focus()
+            self.refresh_surfaces()
             return
         if self.root is None:
             self.log_event("Open a folder before running content search", severity="warning")
             return
         self.search_input_mode = "content"
         inp = self.query_one("#filter-input", Input)
-        inp.placeholder = "Ctrl+F content search (text/binary/OOXML) · Enter runs · Esc clears"
-        inp.value = self.content_query
+        inp.placeholder = "Ctrl+F content search (text/binary/OOXML/PDF · ext: · Alt+R regex) · Enter runs"
+        with inp.prevent(Input.Changed):
+            inp.value = self.content_query
         inp.focus()
         self.refresh_surfaces()
+
+    def action_toggle_search_regex(self) -> None:
+        if isinstance(self.screen, ModalScreen):
+            return
+        self.search_regex_mode = not self.search_regex_mode
+        if self.view_mode == "workbench" and self.search_input_mode == "name":
+            self.query_one("#tree", FolioTree).rebuild(preserve=True)
+        self.refresh_surfaces()
+        state = "ON" if self.search_regex_mode else "OFF"
+        self.log_event(f"Regex search mode: {state}")
+
+    def action_focus_ext_filter(self) -> None:
+        if isinstance(self.screen, ModalScreen):
+            return
+        inp = self.query_one("#filter-input", Input)
+        cur_val = inp.value
+        m_ext = re.search(r"(?:^|\s)(ext:[^\s]*)", cur_val, flags=re.IGNORECASE)
+        if m_ext is not None:
+            pos = m_ext.end(1)
+            inp.focus()
+            inp.cursor_position = pos
+            self._refresh_search_chrome(self.size.width or 120)
+            return
+        new_val = f"ext: {cur_val}" if cur_val.strip() else "ext:"
+        with inp.prevent(Input.Changed):
+            inp.value = new_val
+        if self.view_mode == "explorer":
+            if self.search_input_mode == "content":
+                self.explorer_content_query = new_val
+            else:
+                self.explorer_find_query = new_val
+        elif self.search_input_mode == "name":
+            self.filter_query = new_val
+        inp.focus()
+        inp.cursor_position = 4
+        self._refresh_search_chrome(self.size.width or 120)
+
+    def _has_active_content_matches_for_nav(self) -> bool:
+        """True when active pane (non-modal, non-Input, non-Pane-B, non-Dock) has content matches to step."""
+        if isinstance(self.screen, ModalScreen) or isinstance(self.focused, Input):
+            return False
+        if self._is_pane_b_active():
+            return False
+        if getattr(self.focused, "id", "") == "dock":
+            return False
+        if self.view_mode == "explorer":
+            return bool(self.explorer_content_active and self.explorer_content_hits)
+        return bool(self.content_search_active and self.content_matches)
+
+    def _step_content_match(self, delta: int) -> None:
+        if isinstance(self.screen, ModalScreen):
+            return
+        if self.view_mode == "explorer":
+            if not self.explorer_content_active or not self.explorer_content_hits:
+                self.log_event("No active Explorer content matches · press Ctrl+F to search")
+                return
+            hits = self.explorer_content_hits
+            cur_i = max(0, min(self.explorer_right_cursor, len(hits) - 1))
+            hit = hits[cur_i]
+            n_ex = len(hit.excerpts)
+            if n_ex > 1:
+                nxt_ex = self.content_match_cursor + delta
+                if 0 <= nxt_ex < n_ex:
+                    self.content_match_cursor = nxt_ex
+                else:
+                    nxt_hit = (cur_i + (1 if delta > 0 else -1)) % len(hits)
+                    self.explorer_right_cursor = nxt_hit
+                    nxt_ex_len = len(hits[nxt_hit].excerpts)
+                    self.content_match_cursor = 0 if delta > 0 else max(0, nxt_ex_len - 1)
+            else:
+                nxt_hit = (cur_i + (1 if delta > 0 else -1)) % len(hits)
+                self.explorer_right_cursor = nxt_hit
+                nxt_ex_len = len(hits[nxt_hit].excerpts)
+                self.content_match_cursor = 0 if delta > 0 else max(0, nxt_ex_len - 1)
+            self._explorer_dossier_sig = None
+            self.refresh_surfaces()
+            return
+
+        if not self.content_search_active or not self.content_matches:
+            self.log_event("No active content matches · press Ctrl+F to search")
+            return
+        tree = self.query_one("#tree", FolioTree)
+        cur = tree.current_entry()
+        matching_rows = [
+            i for i, (entry, _, _) in enumerate(tree.rows)
+            if entry.kind == "file" and norm_key(entry.path) in self.content_matches
+        ]
+        if not matching_rows:
+            return
+        cur_row_idx = min(tree.cursor, len(tree.rows) - 1) if tree.rows else -1
+        if cur is None or cur.kind != "file" or norm_key(cur.path) not in self.content_matches:
+            target_row = matching_rows[0] if delta > 0 else matching_rows[-1]
+            tree.cursor = target_row
+            self._last_match_preview_key = norm_key(tree.rows[target_row][0].path)
+            self.content_match_cursor = 0
+            self.refresh_surfaces()
+            return
+        fm = self.content_matches[norm_key(cur.path)]
+        n_ex = len(fm.excerpts)
+        nxt_ex = self.content_match_cursor + delta
+        if n_ex > 1 and 0 <= nxt_ex < n_ex:
+            self.content_match_cursor = nxt_ex
+        else:
+            pos_in_matches = matching_rows.index(cur_row_idx) if cur_row_idx in matching_rows else 0
+            nxt_pos = (pos_in_matches + (1 if delta > 0 else -1)) % len(matching_rows)
+            target_row = matching_rows[nxt_pos]
+            tree.cursor = target_row
+            target_key = norm_key(tree.rows[target_row][0].path)
+            self._last_match_preview_key = target_key
+            nxt_fm = self.content_matches.get(target_key)
+            nxt_len = len(nxt_fm.excerpts) if nxt_fm is not None else 0
+            self.content_match_cursor = 0 if delta > 0 else max(0, nxt_len - 1)
+        self.refresh_surfaces()
+
+    def action_next_content_match(self) -> None:
+        self._step_content_match(1)
+
+    def action_prev_content_match(self) -> None:
+        self._step_content_match(-1)
 
     def _clear_content_search(self, *, reset_sort: bool = True) -> None:
         if self._search_cancel is not None:
@@ -4393,6 +5086,8 @@ class FolioApp(App[None]):
         self.content_search_running = False
         self.content_query = ""
         self.content_matches.clear()
+        self.content_match_cursor = 0
+        self._last_match_preview_key = ""
         apply_match_counts(self.root, {})
         if reset_sort and self.sort_mode == "matches_desc":
             self.sort_mode = "name_asc"
@@ -4406,6 +5101,15 @@ class FolioApp(App[None]):
             return
         if self.root is None:
             return
+        parsed = parse_search_query(needle, mode="content", regex_flag=self.search_regex_mode)
+        if parsed.is_regex and parsed.regex_error:
+            self.log_event(f"Invalid regex: {parsed.regex_error}", severity="warning")
+            self.refresh_surfaces()
+            return
+        if not parsed.pattern:
+            self.log_event("Enter a text or regex pattern to search inside files", severity="warning")
+            self.refresh_surfaces()
+            return
         if self._search_cancel is not None:
             self._search_cancel.set()
         self.search_generation += 1
@@ -4415,13 +5119,15 @@ class FolioApp(App[None]):
         self.content_query = needle
         self.content_search_active = True
         self.content_search_running = True
+        self.content_match_cursor = 0
+        self._last_match_preview_key = ""
         file_paths = [n.path for n in self.nodes_by_key.values() if n.kind == "file"]
         self.refresh_surfaces()
-        self.log_event(f"Searching {len(file_paths):,} files for '{needle}'…")
+        self.log_event(f"Searching {len(file_paths):,} files for '{_single_line(needle)}'…")
         self.run_worker(
             lambda: search_files(
                 file_paths,
-                needle,
+                parsed,
                 gen,
                 cancel_event=cancel_ev,
                 on_complete=lambda res: self.post_message(SearchDoneMessage(res)),
@@ -4440,15 +5146,22 @@ class FolioApp(App[None]):
         if res.cancelled:
             self.refresh_surfaces()
             return
+        if res.regex_error:
+            self.log_event(f"Invalid regex: {res.regex_error}", severity="warning")
+            self.refresh_surfaces()
+            return
         self.content_matches = dict(res.matches)
+        self.content_match_cursor = 0
         total_hits = apply_match_counts(self.root, self.content_matches)
         self.sort_mode = "matches_desc"
         self.query_one("#tree", FolioTree).rebuild(preserve=True)
         self.refresh_surfaces()
         parts = [
-            f"Content '{res.query}' · {total_hits} hit(s) in {len(res.matches)} file(s)",
+            f"Content '{_single_line(res.query)}' · {total_hits} hit(s) in {len(res.matches)} file(s)",
             f"{res.searched_files}/{res.total_files} searched",
         ]
+        if res.scanned_pdfs:
+            parts.append(f"{res.scanned_pdfs} scanned PDF(s) skipped")
         if res.unsupported:
             parts.append(f"{res.unsupported} unsupported")
         if res.denied:
@@ -4489,16 +5202,21 @@ class FolioApp(App[None]):
                 if self._is_pane_b_active():
                     self.query_one("#pane-b", SecondaryFolderPane).focus()
                 else:
-                    target = "#explorer-right" if self.explorer_finder_active else "#explorer-center"
+                    target = "#explorer-right" if self.explorer_drawer_active else "#explorer-center"
                     self.query_one(target).focus()
             elif self.query_one("#inspector", DossierInspector).has_focus:
                 if self._is_pane_b_active():
                     self.query_one("#pane-b", SecondaryFolderPane).focus()
                 else:
-                    target = "#explorer-right" if (self.explorer_finder_active or self._explorer_last_focus_pane == "right") else "#explorer-center"
+                    target = "#explorer-right" if (self.explorer_drawer_active or self._explorer_last_focus_pane == "right") else "#explorer-center"
                     self.query_one(target).focus()
             elif self.log_open:
                 self.action_toggle_log()
+            elif self.explorer_content_active:
+                self._clear_explorer_content(refresh=True)
+                self.search_input_mode = "name"
+                self.refresh_surfaces()
+                self.query_one("#explorer-center", MillerCurrentPane).focus()
             elif self.explorer_finder_active:
                 self._clear_explorer_finder(refresh=True)
                 self.query_one("#explorer-center", MillerCurrentPane).focus()
@@ -4710,6 +5428,10 @@ class FolioApp(App[None]):
                 return cur_b.path
             return self.pane_b_dir
         if self.view_mode == "explorer":
+            if self.explorer_content_active:
+                chit = self._explorer_highlighted_content_hit()
+                if chit is not None:
+                    return chit.folder_path
             if self.explorer_finder_active:
                 hit = self._explorer_highlighted_hit()
                 if hit is not None:
@@ -5201,6 +5923,10 @@ class FolioApp(App[None]):
         if self._is_pane_b_active():
             return self.pane_b_dir or None
         if self.view_mode == "explorer":
+            if self.explorer_content_active:
+                chit = self._explorer_highlighted_content_hit()
+                if chit is not None:
+                    return chit.folder_path
             if self.explorer_finder_active:
                 hit = self._explorer_highlighted_hit()
                 if hit is not None:
@@ -5223,6 +5949,9 @@ class FolioApp(App[None]):
         return None
 
     def action_new_file(self) -> None:
+        if self._has_active_content_matches_for_nav():
+            self.action_next_content_match()
+            return
         parent = self._target_parent_for_create(kind="file")
         if not parent:
             self.log_event("Open a folder first", severity="warning")
@@ -5269,6 +5998,9 @@ class FolioApp(App[None]):
         )
 
     def action_new_folder(self) -> None:
+        if self._has_active_content_matches_for_nav():
+            self.action_prev_content_match()
+            return
         parent = self._target_parent_for_create(kind="folder")
         if not parent:
             self.log_event("Open a folder first", severity="warning")
@@ -5346,10 +6078,12 @@ class FolioApp(App[None]):
             sub = self._explorer_highlighted_folder()
             self._explorer_load_dir(self.explorer_dir, select_child=sub.path if sub else "", refresh=False)
             self._explorer_last_focus_pane = prev_last_focus
-            if not self.explorer_finder_active and self.explorer_right_listing.files:
+            if not self.explorer_drawer_active and self.explorer_right_listing.files:
                 self.explorer_right_cursor = max(0, min(prev_right_idx, len(self.explorer_right_listing.files) - 1))
             self.refresh_surfaces()
-            if self.explorer_finder_active and self.explorer_find_query:
+            if self.explorer_content_active and self.explorer_content_query:
+                self._start_explorer_content_search(self.explorer_content_query)
+            elif self.explorer_finder_active and self.explorer_find_query:
                 self._start_explorer_find(self.explorer_find_query)
             else:
                 self.log_event(f"Refreshed {self.explorer_dir}")
@@ -5467,7 +6201,7 @@ class FolioApp(App[None]):
         elif self._is_pane_b_active():
             self.query_one("#pane-b", SecondaryFolderPane).focus()
         elif self.view_mode == "explorer":
-            target = "#explorer-right" if self.explorer_finder_active else "#explorer-center"
+            target = "#explorer-right" if self.explorer_drawer_active else "#explorer-center"
             self.query_one(target).focus()
         else:
             self.query_one("#tree", FolioTree).focus()

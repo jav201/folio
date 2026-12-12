@@ -1,0 +1,974 @@
+FFFFFFFFFFFFFFFFFFFFFFFFFF                                               [100%]
+=================================== FAILURES ===================================
+_______________ test_workbench_live_ext_regex_and_invalid_filter _______________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_workbench_live_ext_regex_0')
+
+    @pytest.mark.asyncio
+    async def test_workbench_live_ext_regex_and_invalid_filter(tmp_path: Path) -> None:
+        ws = _build_search_workspace(tmp_path)
+        app = _make_app(tmp_path, ws, explore=False)
+    
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_for_scan(app, pilot)
+            tree = app.query_one("#tree", FolioTree)
+            assert isinstance(tree, FolioTree)
+    
+            # Extension-only live filter narrows strictly to `.a2l` files and auto-expands `cal`
+            await pilot.press("slash")
+            await pilot.pause()
+            inp = app.query_one("#filter-input", Input)
+            assert app.focused is inp
+    
+            inp.value = "ext:a2l"
+            await pilot.pause()
+>           assert set(_tree_file_names(tree)) == {"calib_01.a2l", "calib_02.a2l", "other.a2l"}
+E           AssertionError: assert set() == {'calib_01.a2..., 'other.a2l'}
+E             
+E             Extra items in the right set:
+E             'calib_01.a2l'
+E             'calib_02.a2l'
+E             'other.a2l'
+E             Use -v to get more diff
+
+tests/test_inc5_ui.py:297: AssertionError
+_____________ test_explorer_finder_ext_regex_dir_trap_and_invalid ______________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_explorer_finder_ext_regex0')
+
+    @pytest.mark.asyncio
+    async def test_explorer_finder_ext_regex_dir_trap_and_invalid(tmp_path: Path) -> None:
+        ws = _build_search_workspace(tmp_path)
+        app = _make_app(tmp_path, ws, explore=True)
+    
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await pilot.pause()
+            await pilot.press("slash")
+            await pilot.pause()
+            inp = app.query_one("#filter-input", Input)
+            assert app.focused is inp
+    
+            # Extension filter in Explorer `/` Finder strictly matches `.a2l` files (excluding `dir_trap.a2l/` directory)
+            inp.value = "ext:a2l"
+            await pilot.press("enter")
+            await _wait_for_find(app, pilot)
+            await pilot.pause()
+    
+            assert app.explorer_finder_active is True
+            hit_names = [h.name for h in app.explorer_find_hits]
+>           assert set(hit_names) == {"calib_01.a2l", "calib_02.a2l", "other.a2l"}
+E           AssertionError: assert set() == {'calib_01.a2..., 'other.a2l'}
+E             
+E             Extra items in the right set:
+E             'calib_01.a2l'
+E             'calib_02.a2l'
+E             'other.a2l'
+E             Use -v to get more diff
+
+tests/test_inc5_ui.py:343: AssertionError
+____ test_workbench_match_centered_dossier_stepping_cache_bypass_and_pane_b ____
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_workbench_match_centered_0')
+
+    @pytest.mark.asyncio
+    async def test_workbench_match_centered_dossier_stepping_cache_bypass_and_pane_b(tmp_path: Path) -> None:
+        ws = _build_multiline_match_workspace(tmp_path)
+        app = _make_app(tmp_path, ws, explore=False)
+    
+        async with app.run_test(size=(140, 38), notifications=False) as pilot:
+            await _wait_for_scan(app, pilot)
+    
+            # Expand `sub` and prime normal HEAD preview in _preview_cache
+            tree = app.query_one("#tree", FolioTree)
+            sub_path = str(ws / "sub")
+            app.expanded.add(norm_key(sub_path))
+            tree.rebuild(preserve=False)
+            await pilot.pause()
+    
+            await _select_tree_entry(app, pilot, "multi_hit.txt")
+            normal_dossier = _dossier_plain(app)
+            assert "HEADER_LINE_0001_UNIQUE_TOP" in normal_dossier
+            assert "TARGET_TOKEN_ALPHA_FIRST" not in normal_dossier
+    
+            # Trigger Workbench content search via Ctrl+F
+            await pilot.press("ctrl+f")
+            await pilot.pause()
+            inp = app.query_one("#filter-input", Input)
+            inp.value = "TARGET_TOKEN"
+            await pilot.press("enter")
+            await _wait_for_wb_search(app, pilot)
+            await pilot.pause()
+            assert app.content_search_active is True
+    
+            # Select ancestor folder `sub`, then press F3 -> jumps to first matching file (`multi_hit.txt`) at L0040
+            await _select_tree_entry(app, pilot, "sub")
+            await pilot.press("f3")
+            await pilot.pause()
+    
+            selected = tree.rows[tree.cursor][0]
+>           assert not Path(selected.path).is_dir()
+E           AssertionError: assert not True
+E            +  where True = is_dir()
+E            +    where is_dir = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_workbench_match_centered_0/dossier_ws/sub').is_dir
+E            +      where PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_workbench_match_centered_0/dossier_ws/sub') = Path('/tmp/pytest-of-javiergranados/pytest-1012/test_workbench_match_centered_0/dossier_ws/sub')
+E            +        where '/tmp/pytest-of-javiergranados/pytest-1012/test_workbench_match_centered_0/dossier_ws/sub' = Entry(uid='/tmp/pytest-of-javiergranados/pytest-1012/test_workbench_match_centered_0/dossier_ws/sub', name='sub', kind...ned_at='15:54:42', scan_generation=1, has_complete=True, matches=2, direct_buckets={}, bucket_totals={}, children=[])]).path
+
+tests/test_inc5_ui.py:410: AssertionError
+______________ test_explorer_match_centered_dossier_and_stepping _______________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_explorer_match_centered_d0')
+
+    @pytest.mark.asyncio
+    async def test_explorer_match_centered_dossier_and_stepping(tmp_path: Path) -> None:
+        ws = _build_multiline_match_workspace(tmp_path)
+        app = _make_app(tmp_path, ws, explore=True, layout_mode="big")
+    
+        async with app.run_test(size=(150, 38), notifications=False) as pilot:
+            await pilot.pause()
+            await pilot.press("ctrl+f")
+            await pilot.pause()
+            inp = app.query_one("#filter-input", Input)
+            inp.value = "TARGET_TOKEN"
+            await pilot.press("enter")
+            await _wait_for_explorer_content(app, pilot)
+            await pilot.pause()
+    
+>           assert app.explorer_content_active is True
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'FolioApp' object has no attribute 'explorer_content_active'
+
+tests/test_inc5_ui.py:494: AttributeError
+__________ test_unified_top_bar_mode_pill_ctrl_f_and_slash_both_views __________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_unified_top_bar_mode_pill0')
+
+    @pytest.mark.asyncio
+    async def test_unified_top_bar_mode_pill_ctrl_f_and_slash_both_views(tmp_path: Path) -> None:
+        ws = _build_search_workspace(tmp_path)
+        app = _make_app(tmp_path, ws, explore=False)
+    
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_for_scan(app, pilot)
+>           pill = app.query_one("#search-mode-pill", Static)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_inc5_ui.py:551: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FolioApp(title='FolioApp', classes={'-theme-corgi', '-dark-mode'}, pseudo_classes={'dark', 'focus'})
+selector = '#search-mode-pill'
+expect_type = <class 'textual.widgets._static.Static'>
+
+    def query_one(
+        self,
+        selector: str | type[QueryType],
+        expect_type: type[QueryType] | None = None,
+    ) -> QueryType | Widget:
+        """Get a widget from this widget's children that matches a selector or widget type.
+    
+        Args:
+            selector: A selector or widget type.
+            expect_type: Require the object be of the supplied type, or None for any type.
+    
+        Raises:
+            WrongType: If the wrong type was found.
+            NoMatches: If no node matches the query.
+    
+        Returns:
+            A widget matching the selector.
+        """
+        _rich_traceback_omit = True
+    
+        base_node = self._get_dom_base()
+    
+        if isinstance(selector, str):
+            query_selector = selector
+        else:
+            query_selector = selector.__name__
+    
+        if is_id_selector(query_selector):
+            cache_key = (base_node._nodes._updates, query_selector, expect_type)
+            cached_result = base_node._query_one_cache.get(cache_key)
+            if cached_result is not None:
+                return cached_result
+            if (
+                node := walk_breadth_search_id(
+                    base_node, query_selector[1:], with_root=False
+                )
+            ) is not None:
+                if expect_type is not None and not isinstance(node, expect_type):
+                    raise WrongType(
+                        f"Node matching {query_selector!r} is the wrong type; expected type {expect_type.__name__!r}, found {node}"
+                    )
+                base_node._query_one_cache[cache_key] = node
+                return node
+>           raise NoMatches(f"No nodes match {query_selector!r} on {base_node!r}")
+E           textual.css.query.NoMatches: No nodes match '#search-mode-pill' on Screen(id='_default')
+
+../../../../../miniforge3/envs/deskenv/lib/python3.12/site-packages/textual/dom.py:1505: NoMatches
+________ test_unified_top_bar_narrow_80x24_compact_pill_and_input_width ________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_unified_top_bar_narrow_800')
+
+    @pytest.mark.asyncio
+    async def test_unified_top_bar_narrow_80x24_compact_pill_and_input_width(tmp_path: Path) -> None:
+        ws = _build_search_workspace(tmp_path)
+        app = _make_app(tmp_path, ws, explore=True)
+    
+        async with app.run_test(size=(80, 24), notifications=False) as pilot:
+            await pilot.pause()
+>           pill = app.query_one("#search-mode-pill", Static)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_inc5_ui.py:601: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FolioApp(title='FolioApp', classes={'-theme-corgi', '-dark-mode'}, pseudo_classes={'dark', 'focus'})
+selector = '#search-mode-pill'
+expect_type = <class 'textual.widgets._static.Static'>
+
+    def query_one(
+        self,
+        selector: str | type[QueryType],
+        expect_type: type[QueryType] | None = None,
+    ) -> QueryType | Widget:
+        """Get a widget from this widget's children that matches a selector or widget type.
+    
+        Args:
+            selector: A selector or widget type.
+            expect_type: Require the object be of the supplied type, or None for any type.
+    
+        Raises:
+            WrongType: If the wrong type was found.
+            NoMatches: If no node matches the query.
+    
+        Returns:
+            A widget matching the selector.
+        """
+        _rich_traceback_omit = True
+    
+        base_node = self._get_dom_base()
+    
+        if isinstance(selector, str):
+            query_selector = selector
+        else:
+            query_selector = selector.__name__
+    
+        if is_id_selector(query_selector):
+            cache_key = (base_node._nodes._updates, query_selector, expect_type)
+            cached_result = base_node._query_one_cache.get(cache_key)
+            if cached_result is not None:
+                return cached_result
+            if (
+                node := walk_breadth_search_id(
+                    base_node, query_selector[1:], with_root=False
+                )
+            ) is not None:
+                if expect_type is not None and not isinstance(node, expect_type):
+                    raise WrongType(
+                        f"Node matching {query_selector!r} is the wrong type; expected type {expect_type.__name__!r}, found {node}"
+                    )
+                base_node._query_one_cache[cache_key] = node
+                return node
+>           raise NoMatches(f"No nodes match {query_selector!r} on {base_node!r}")
+E           textual.css.query.NoMatches: No nodes match '#search-mode-pill' on Screen(id='_default')
+
+../../../../../miniforge3/envs/deskenv/lib/python3.12/site-packages/textual/dom.py:1505: NoMatches
+____________ test_unified_top_bar_alt_r_toggle_and_idempotent_alt_e ____________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_unified_top_bar_alt_r_tog0')
+
+    @pytest.mark.asyncio
+    async def test_unified_top_bar_alt_r_toggle_and_idempotent_alt_e(tmp_path: Path) -> None:
+        ws = _build_search_workspace(tmp_path)
+        app = _make_app(tmp_path, ws, explore=False)
+    
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_for_scan(app, pilot)
+            inp = app.query_one("#filter-input", Input)
+    
+>           assert app.search_regex_mode is False
+                   ^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'FolioApp' object has no attribute 'search_regex_mode'
+
+tests/test_inc5_ui.py:629: AttributeError
+__________ test_unified_top_bar_modal_screen_blocks_search_shortcuts ___________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_unified_top_bar_modal_scr0')
+
+    @pytest.mark.asyncio
+    async def test_unified_top_bar_modal_screen_blocks_search_shortcuts(tmp_path: Path) -> None:
+        ws = _build_search_workspace(tmp_path)
+        app = _make_app(tmp_path, ws, explore=False)
+    
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_for_scan(app, pilot)
+            inp = app.query_one("#filter-input", Input)
+>           pill = app.query_one("#search-mode-pill", Static)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_inc5_ui.py:670: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FolioApp(title='FolioApp', classes={'-theme-corgi', '-dark-mode'}, pseudo_classes={'dark', 'focus'})
+selector = '#search-mode-pill'
+expect_type = <class 'textual.widgets._static.Static'>
+
+    def query_one(
+        self,
+        selector: str | type[QueryType],
+        expect_type: type[QueryType] | None = None,
+    ) -> QueryType | Widget:
+        """Get a widget from this widget's children that matches a selector or widget type.
+    
+        Args:
+            selector: A selector or widget type.
+            expect_type: Require the object be of the supplied type, or None for any type.
+    
+        Raises:
+            WrongType: If the wrong type was found.
+            NoMatches: If no node matches the query.
+    
+        Returns:
+            A widget matching the selector.
+        """
+        _rich_traceback_omit = True
+    
+        base_node = self._get_dom_base()
+    
+        if isinstance(selector, str):
+            query_selector = selector
+        else:
+            query_selector = selector.__name__
+    
+        if is_id_selector(query_selector):
+            cache_key = (base_node._nodes._updates, query_selector, expect_type)
+            cached_result = base_node._query_one_cache.get(cache_key)
+            if cached_result is not None:
+                return cached_result
+            if (
+                node := walk_breadth_search_id(
+                    base_node, query_selector[1:], with_root=False
+                )
+            ) is not None:
+                if expect_type is not None and not isinstance(node, expect_type):
+                    raise WrongType(
+                        f"Node matching {query_selector!r} is the wrong type; expected type {expect_type.__name__!r}, found {node}"
+                    )
+                base_node._query_one_cache[cache_key] = node
+                return node
+>           raise NoMatches(f"No nodes match {query_selector!r} on {base_node!r}")
+E           textual.css.query.NoMatches: No nodes match '#search-mode-pill' on Screen(id='_default')
+
+../../../../../miniforge3/envs/deskenv/lib/python3.12/site-packages/textual/dom.py:1505: NoMatches
+________ test_regex_cheat_strip_hidden_by_default_and_toggled_by_alt_r _________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_regex_cheat_strip_hidden_0')
+
+    @pytest.mark.asyncio
+    async def test_regex_cheat_strip_hidden_by_default_and_toggled_by_alt_r(tmp_path: Path) -> None:
+        ws = _build_search_workspace(tmp_path)
+        app = _make_app(tmp_path, ws, explore=False)
+    
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_for_scan(app, pilot)
+>           strip = app.query_one("#regex-cheat-strip", Static)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_inc5_ui.py:704: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FolioApp(title='FolioApp', classes={'-theme-corgi', '-dark-mode'}, pseudo_classes={'dark', 'focus'})
+selector = '#regex-cheat-strip'
+expect_type = <class 'textual.widgets._static.Static'>
+
+    def query_one(
+        self,
+        selector: str | type[QueryType],
+        expect_type: type[QueryType] | None = None,
+    ) -> QueryType | Widget:
+        """Get a widget from this widget's children that matches a selector or widget type.
+    
+        Args:
+            selector: A selector or widget type.
+            expect_type: Require the object be of the supplied type, or None for any type.
+    
+        Raises:
+            WrongType: If the wrong type was found.
+            NoMatches: If no node matches the query.
+    
+        Returns:
+            A widget matching the selector.
+        """
+        _rich_traceback_omit = True
+    
+        base_node = self._get_dom_base()
+    
+        if isinstance(selector, str):
+            query_selector = selector
+        else:
+            query_selector = selector.__name__
+    
+        if is_id_selector(query_selector):
+            cache_key = (base_node._nodes._updates, query_selector, expect_type)
+            cached_result = base_node._query_one_cache.get(cache_key)
+            if cached_result is not None:
+                return cached_result
+            if (
+                node := walk_breadth_search_id(
+                    base_node, query_selector[1:], with_root=False
+                )
+            ) is not None:
+                if expect_type is not None and not isinstance(node, expect_type):
+                    raise WrongType(
+                        f"Node matching {query_selector!r} is the wrong type; expected type {expect_type.__name__!r}, found {node}"
+                    )
+                base_node._query_one_cache[cache_key] = node
+                return node
+>           raise NoMatches(f"No nodes match {query_selector!r} on {base_node!r}")
+E           textual.css.query.NoMatches: No nodes match '#regex-cheat-strip' on Screen(id='_default')
+
+../../../../../miniforge3/envs/deskenv/lib/python3.12/site-packages/textual/dom.py:1505: NoMatches
+__ test_regex_cheat_strip_live_sanitized_red_error_on_malformed_escape_input ___
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_regex_cheat_strip_live_sa0')
+
+    @pytest.mark.asyncio
+    async def test_regex_cheat_strip_live_sanitized_red_error_on_malformed_escape_input(tmp_path: Path) -> None:
+        ws = _build_search_workspace(tmp_path)
+        app = _make_app(tmp_path, ws, explore=False)
+    
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_for_scan(app, pilot)
+>           strip = app.query_one("#regex-cheat-strip", Static)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_inc5_ui.py:736: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FolioApp(title='FolioApp', classes={'-theme-corgi', '-dark-mode'}, pseudo_classes={'dark', 'focus'})
+selector = '#regex-cheat-strip'
+expect_type = <class 'textual.widgets._static.Static'>
+
+    def query_one(
+        self,
+        selector: str | type[QueryType],
+        expect_type: type[QueryType] | None = None,
+    ) -> QueryType | Widget:
+        """Get a widget from this widget's children that matches a selector or widget type.
+    
+        Args:
+            selector: A selector or widget type.
+            expect_type: Require the object be of the supplied type, or None for any type.
+    
+        Raises:
+            WrongType: If the wrong type was found.
+            NoMatches: If no node matches the query.
+    
+        Returns:
+            A widget matching the selector.
+        """
+        _rich_traceback_omit = True
+    
+        base_node = self._get_dom_base()
+    
+        if isinstance(selector, str):
+            query_selector = selector
+        else:
+            query_selector = selector.__name__
+    
+        if is_id_selector(query_selector):
+            cache_key = (base_node._nodes._updates, query_selector, expect_type)
+            cached_result = base_node._query_one_cache.get(cache_key)
+            if cached_result is not None:
+                return cached_result
+            if (
+                node := walk_breadth_search_id(
+                    base_node, query_selector[1:], with_root=False
+                )
+            ) is not None:
+                if expect_type is not None and not isinstance(node, expect_type):
+                    raise WrongType(
+                        f"Node matching {query_selector!r} is the wrong type; expected type {expect_type.__name__!r}, found {node}"
+                    )
+                base_node._query_one_cache[cache_key] = node
+                return node
+>           raise NoMatches(f"No nodes match {query_selector!r} on {base_node!r}")
+E           textual.css.query.NoMatches: No nodes match '#regex-cheat-strip' on Screen(id='_default')
+
+../../../../../miniforge3/envs/deskenv/lib/python3.12/site-packages/textual/dom.py:1505: NoMatches
+______ test_regex_cheat_strip_live_validation_in_explorer_and_redos_guard ______
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_regex_cheat_strip_live_va0')
+
+    @pytest.mark.asyncio
+    async def test_regex_cheat_strip_live_validation_in_explorer_and_redos_guard(tmp_path: Path) -> None:
+        ws = _build_search_workspace(tmp_path)
+        app = _make_app(tmp_path, ws, explore=True)
+    
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await pilot.pause()
+>           strip = app.query_one("#regex-cheat-strip", Static)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_inc5_ui.py:775: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = FolioApp(title='FolioApp', classes={'-theme-corgi', '-dark-mode'}, pseudo_classes={'dark', 'focus'})
+selector = '#regex-cheat-strip'
+expect_type = <class 'textual.widgets._static.Static'>
+
+    def query_one(
+        self,
+        selector: str | type[QueryType],
+        expect_type: type[QueryType] | None = None,
+    ) -> QueryType | Widget:
+        """Get a widget from this widget's children that matches a selector or widget type.
+    
+        Args:
+            selector: A selector or widget type.
+            expect_type: Require the object be of the supplied type, or None for any type.
+    
+        Raises:
+            WrongType: If the wrong type was found.
+            NoMatches: If no node matches the query.
+    
+        Returns:
+            A widget matching the selector.
+        """
+        _rich_traceback_omit = True
+    
+        base_node = self._get_dom_base()
+    
+        if isinstance(selector, str):
+            query_selector = selector
+        else:
+            query_selector = selector.__name__
+    
+        if is_id_selector(query_selector):
+            cache_key = (base_node._nodes._updates, query_selector, expect_type)
+            cached_result = base_node._query_one_cache.get(cache_key)
+            if cached_result is not None:
+                return cached_result
+            if (
+                node := walk_breadth_search_id(
+                    base_node, query_selector[1:], with_root=False
+                )
+            ) is not None:
+                if expect_type is not None and not isinstance(node, expect_type):
+                    raise WrongType(
+                        f"Node matching {query_selector!r} is the wrong type; expected type {expect_type.__name__!r}, found {node}"
+                    )
+                base_node._query_one_cache[cache_key] = node
+                return node
+>           raise NoMatches(f"No nodes match {query_selector!r} on {base_node!r}")
+E           textual.css.query.NoMatches: No nodes match '#regex-cheat-strip' on Screen(id='_default')
+
+../../../../../miniforge3/envs/deskenv/lib/python3.12/site-packages/textual/dom.py:1505: NoMatches
+_________ test_explorer_async_content_search_streams_and_clears_finder _________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_explorer_async_content_se0')
+
+    @pytest.mark.asyncio
+    async def test_explorer_async_content_search_streams_and_clears_finder(tmp_path: Path) -> None:
+>       from folio.search import ContentHit
+E       ImportError: cannot import name 'ContentHit' from 'folio.search' (/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Pilot-Tester-self-9860b839/src/folio/search.py)
+
+tests/test_inc5_ui.py:809: ImportError
+____ test_explorer_content_event_message_discards_stale_generation_and_seq _____
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_explorer_content_event_me0')
+
+    @pytest.mark.asyncio
+    async def test_explorer_content_event_message_discards_stale_generation_and_seq(tmp_path: Path) -> None:
+>       from folio.app import ExplorerContentEventMessage
+E       ImportError: cannot import name 'ExplorerContentEventMessage' from 'folio.app' (/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Pilot-Tester-self-9860b839/src/folio/app.py)
+
+tests/test_inc5_ui.py:852: ImportError
+_____________ test_explorer_content_search_honors_alt_d_deep_mode ______________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_explorer_content_search_h0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7aa6ce923f50>
+
+    @pytest.mark.asyncio
+    async def test_explorer_content_search_honors_alt_d_deep_mode(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+>       real_search_dir = search_mod.search_directory_content
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'folio.search' has no attribute 'search_directory_content'
+
+tests/test_inc5_ui.py:949: AttributeError
+_ test_explorer_content_search_escape_cancels_and_restores_center_wide_and_narrow _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_explorer_content_search_e0')
+
+    @pytest.mark.asyncio
+    async def test_explorer_content_search_escape_cancels_and_restores_center_wide_and_narrow(tmp_path: Path) -> None:
+        ws = _build_search_workspace(tmp_path)
+    
+        for size in ((120, 34), (80, 24)):
+            app = _make_app(tmp_path, ws, explore=True)
+            async with app.run_test(size=size, notifications=False) as pilot:
+                await pilot.pause()
+                await pilot.press("ctrl+f")
+                await pilot.pause()
+                inp = app.query_one("#filter-input", Input)
+                inp.value = "TORQUE_LIMIT_420"
+                await pilot.press("enter")
+                await _wait_for_explorer_content(app, pilot)
+                await pilot.pause()
+    
+                right = app.query_one("#explorer-right", ExplorerFilesFinderPane)
+                center = app.query_one("#explorer-center", MillerCurrentPane)
+>               assert app.explorer_content_active is True
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E               AttributeError: 'FolioApp' object has no attribute 'explorer_content_active'
+
+tests/test_inc5_ui.py:1019: AttributeError
+____________ test_explorer_content_search_reveal_and_open_workbench ____________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_explorer_content_search_r0')
+
+    @pytest.mark.asyncio
+    async def test_explorer_content_search_reveal_and_open_workbench(tmp_path: Path) -> None:
+        ws = _build_search_workspace(tmp_path)
+        app = _make_app(tmp_path, ws, explore=True)
+    
+        # `g` reveals hit folder; `Enter` opens hit folder in Workbench
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await pilot.pause()
+            await pilot.press("ctrl+f")
+            await pilot.pause()
+            inp = app.query_one("#filter-input", Input)
+            inp.value = "CALIB_PARAM_01"
+            await pilot.press("enter")
+            await _wait_for_explorer_content(app, pilot)
+            await pilot.pause()
+    
+>           assert app.explorer_content_active is True
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'FolioApp' object has no attribute 'explorer_content_active'
+
+tests/test_inc5_ui.py:1049: AttributeError
+_____________ test_explorer_content_search_unmount_signals_cancel ______________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_explorer_content_search_u0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7aa6ceb1b080>
+
+    @pytest.mark.asyncio
+    async def test_explorer_content_search_unmount_signals_cancel(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+>       from folio.search import SearchFinished
+E       ImportError: cannot import name 'SearchFinished' from 'folio.search' (/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Pilot-Tester-self-9860b839/src/folio/search.py)
+
+tests/test_inc5_ui.py:1093: ImportError
+_ test_match_drawer_elevated_header_highlight_and_panel_metadata_all_palettes[corgi] _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_match_drawer_elevated_hea0')
+palette_name = 'corgi'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("palette_name", ["corgi", "darkside", "ledger"])
+    async def test_match_drawer_elevated_header_highlight_and_panel_metadata_all_palettes(
+        tmp_path: Path,
+        palette_name: str,
+    ) -> None:
+        ws = _build_search_workspace(tmp_path)
+        app = _make_app(tmp_path, ws, explore=True, palette_name=palette_name)
+    
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await pilot.pause()
+            await pilot.press("ctrl+f")
+            await pilot.pause()
+            inp = app.query_one("#filter-input", Input)
+            inp.value = "TORQUE_LIMIT_420"
+            await pilot.press("enter")
+            await _wait_for_explorer_content(app, pilot)
+            await pilot.pause()
+    
+>           assert app.explorer_content_active is True
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'FolioApp' object has no attribute 'explorer_content_active'
+
+tests/test_inc5_ui.py:1172: AttributeError
+_ test_match_drawer_elevated_header_highlight_and_panel_metadata_all_palettes[darkside] _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_match_drawer_elevated_hea1')
+palette_name = 'darkside'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("palette_name", ["corgi", "darkside", "ledger"])
+    async def test_match_drawer_elevated_header_highlight_and_panel_metadata_all_palettes(
+        tmp_path: Path,
+        palette_name: str,
+    ) -> None:
+        ws = _build_search_workspace(tmp_path)
+        app = _make_app(tmp_path, ws, explore=True, palette_name=palette_name)
+    
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await pilot.pause()
+            await pilot.press("ctrl+f")
+            await pilot.pause()
+            inp = app.query_one("#filter-input", Input)
+            inp.value = "TORQUE_LIMIT_420"
+            await pilot.press("enter")
+            await _wait_for_explorer_content(app, pilot)
+            await pilot.pause()
+    
+>           assert app.explorer_content_active is True
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'FolioApp' object has no attribute 'explorer_content_active'
+
+tests/test_inc5_ui.py:1172: AttributeError
+_ test_match_drawer_elevated_header_highlight_and_panel_metadata_all_palettes[ledger] _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_match_drawer_elevated_hea2')
+palette_name = 'ledger'
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("palette_name", ["corgi", "darkside", "ledger"])
+    async def test_match_drawer_elevated_header_highlight_and_panel_metadata_all_palettes(
+        tmp_path: Path,
+        palette_name: str,
+    ) -> None:
+        ws = _build_search_workspace(tmp_path)
+        app = _make_app(tmp_path, ws, explore=True, palette_name=palette_name)
+    
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await pilot.pause()
+            await pilot.press("ctrl+f")
+            await pilot.pause()
+            inp = app.query_one("#filter-input", Input)
+            inp.value = "TORQUE_LIMIT_420"
+            await pilot.press("enter")
+            await _wait_for_explorer_content(app, pilot)
+            await pilot.pause()
+    
+>           assert app.explorer_content_active is True
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'FolioApp' object has no attribute 'explorer_content_active'
+
+tests/test_inc5_ui.py:1172: AttributeError
+_____ test_match_drawer_sanitizes_cwe150_and_preserves_literal_rich_markup _____
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_match_drawer_sanitizes_cw0')
+
+    @pytest.mark.asyncio
+    async def test_match_drawer_sanitizes_cwe150_and_preserves_literal_rich_markup(tmp_path: Path) -> None:
+>       from folio.app import ExplorerContentEventMessage
+E       ImportError: cannot import name 'ExplorerContentEventMessage' from 'folio.app' (/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Pilot-Tester-self-9860b839/src/folio/app.py)
+
+tests/test_inc5_ui.py:1238: ImportError
+_______ test_match_drawer_strict_single_line_cell_width_wide_and_narrow ________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_match_drawer_strict_singl0')
+
+    @pytest.mark.asyncio
+    async def test_match_drawer_strict_single_line_cell_width_wide_and_narrow(tmp_path: Path) -> None:
+        ws = tmp_path / "width_ws"
+        deep = ws / "very_long_folder_name_segment_alpha_beta_gamma"
+        deep.mkdir(parents=True)
+        long_file = deep / "calibration_表_super_long_filename_0123456789_abcdef_ghijkl.a2l"
+        long_file.write_text(
+            "prefix_数据_" + ("X" * 40) + " TORQUE_WIDTH_CHECK " + ("表" * 40) + "_suffix\n",
+            encoding="utf-8",
+        )
+    
+        for size in ((120, 34), (80, 24)):
+            app = _make_app(tmp_path, ws, explore=True)
+            async with app.run_test(size=size, notifications=False) as pilot:
+                await pilot.pause()
+                await pilot.press("ctrl+f")
+                await pilot.pause()
+                inp = app.query_one("#filter-input", Input)
+                inp.value = "TORQUE_WIDTH_CHECK"
+                await pilot.press("enter")
+                await _wait_for_explorer_content(app, pilot)
+                await pilot.pause()
+    
+                pane = app.query_one("#explorer-right", ExplorerFilesFinderPane)
+>               assert app.explorer_content_active is True
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E               AttributeError: 'FolioApp' object has no attribute 'explorer_content_active'
+
+tests/test_inc5_ui.py:1341: AttributeError
+_______ test_match_drawer_click_select_space_mark_and_dual_pane_a_banner _______
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_match_drawer_click_select0')
+
+    @pytest.mark.asyncio
+    async def test_match_drawer_click_select_space_mark_and_dual_pane_a_banner(tmp_path: Path) -> None:
+        ws = _build_search_workspace(tmp_path)
+        app = _make_app(tmp_path, ws, explore=True)
+    
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await pilot.pause()
+            await pilot.press("ctrl+f")
+            await pilot.pause()
+            inp = app.query_one("#filter-input", Input)
+            inp.value = "TORQUE_LIMIT_420"
+            await pilot.press("enter")
+            await _wait_for_explorer_content(app, pilot)
+            await pilot.pause()
+    
+>           assert len(app.explorer_content_hits) >= 2
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'FolioApp' object has no attribute 'explorer_content_hits'
+
+tests/test_inc5_ui.py:1368: AttributeError
+_______________ test_command_palette_registers_search_2_actions ________________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_command_palette_registers0')
+
+    @pytest.mark.asyncio
+    async def test_command_palette_registers_search_2_actions(tmp_path: Path) -> None:
+        ws = _build_search_workspace(tmp_path)
+        app = _make_app(tmp_path, ws, explore=False)
+    
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_for_scan(app, pilot)
+            provider = FolioCommands(app.screen)
+            items = provider._items()
+            assert len(items) > 0
+    
+            combined_entries = [(f"{label} | {desc}", cb) for label, desc, cb in items]
+    
+            regex_entries = [
+                cb for text, cb in combined_entries
+                if re.search(r"(?i)\balt\+r\b", text) and "regex" in text.lower()
+            ]
+            ext_entries = [
+                cb for text, cb in combined_entries
+                if re.search(r"(?i)\balt\+e\b", text) and ("ext" in text.lower() or "extension" in text.lower())
+            ]
+            next_entries = [
+                cb for text, cb in combined_entries
+                if re.search(r"(?i)(?<!shift\+)\bf3\b", text) and "next" in text.lower() and "match" in text.lower()
+            ]
+            prev_entries = [
+                cb for text, cb in combined_entries
+                if re.search(r"(?i)\bshift\+f3\b", text) and ("prev" in text.lower() or "previous" in text.lower()) and "match" in text.lower()
+            ]
+    
+>           assert len(regex_entries) >= 1, f"Missing Alt+R regex toggle command in palette: {[t for t, _ in combined_entries]}"
+E           AssertionError: Missing Alt+R regex toggle command in palette: ['Toggle Explorer / Miller Crawler (f) | Current mode: WORKBENCH', 'Toggle Explorer Places rail (J) | Places rail: OFF', 'Jump to clipboard path (Alt+V) | Jump active pane to path currently on clipboard', 'Restore dismissed Smart Places | 0 dismissed place(s)', 'Toggle Dual-Folder Split (S) | Stacked Pane A / Pane B (OFF)', 'Switch Active Dual Pane (\\ / Alt+↑↓) | Active pane: Pane A', 'Cycle drives & root anchors (d) | Jump across ~, drives, or mounts in Explorer', 'Toggle Explorer Finder scope (Alt+F) | Current scope: ALL', 'Toggle Explorer Finder Fast / Deep cap (Alt+D) | Current budget: FAST', 'Toggle hidden & ignored dirs (Alt+H) | Hidden visible: OFF', 'Reveal Finder hit in Miller crawler (g) | Jump Miller columns to highlighted Finder result', 'Sort Explorer folders (o on Folders) | Current folder sort: NAME A-Z', 'Sort Explorer files (o on Files / Shift+O) | Current file sort: NAME A-Z', 'Open local folder (a) | Scan a folder into the workbench', 'Jump to path / Smart Places (Ctrl+L) | Fuzzy jump, clipboard path, Tab completion', 'Navigate Back in active pane (Alt+Left) | Step backward through pane history', 'Navigate Forward in active pane (Alt+Right) | Step forward through pane history', 'Go up to parent folder (Backspace / u) | Navigate up one directory level (..)', 'Workspace Hub — all groups & frecency (Ctrl+O) | Fuzzy search, archive/restore, filter #group', 'Switch active group ([ / ]) | Current group: General', 'Assign folder to group (Ctrl+G) | Organize current or selected folder into a named group', "Rename folder group | Rename group 'General' across pins & destinations", "Delete folder group (migrate to General) | Delete 'General' and keep all folders in General", "Pin / unpin folder (p) | Toggle folder in group 'General' [1]-[9]", 'Instant filename filter (/) | Focus instant filename/path filter', 'Content search (Ctrl+F) | Search text, binary ASCII/UTF-16LE, and OOXML files', 'Copy selected or marked path(s) (y) | Write full paths to OS clipboard', 'Open file with OS default app (e) | Launch selected item via OS handler', 'Reveal in Explorer / file manager (x) | Open folder or select file in OS FM', 'Open terminal here (!) | Spawn a terminal in the selected folder', "Send to / Run tool or PowerShell script (s) | Run tools.json entries or '> alias' on selection", 'Run ad-hoc PowerShell command (:) | Type any $PROFILE alias or inline {path}/{marked} command', 'Copy marked / selected (c) | Open pre-flight Copy review dialog', 'Move marked / selected (m) | Open pre-flight Move review dialog', 'Zip marked / Extract .zip (z) | Bundle items into .zip or safely extract selected .zip', 'Delete / Move to OS Trash (D / Del) | Reversible OS Recycle Bin / Trash · confirm with f / y / Enter', 'Rename selected item (R) | Safely rename file or folder in place', 'New file — exact literal extension (n) | Create empty file using exact typed name/extension', 'New folder (N) | Create a new subfolder in active location', 'Rescan current folder (r) | Refresh filesystem metadata', 'Cycle sort order (o) | Current: NAME A-Z', 'Cycle bar style (b) | Current: BLOCK (block/braille/line)', 'Cycle palette (t) | Current: Corgi', 'Cycle Big-Screen layout mode (w) | Current: COMPACT (auto/big/compact)', 'Clear marked queue (X) | 0 item(s) marked', 'Toggle Cockpit console / event log (l) | Collapse/expand Cockpit console or event history', 'Keymap help (?) | Show all keyboard shortcuts', 'Quit & cd to selected folder (Q) | Exit folio and hand off selected directory to shell wrapper']
+E           assert 0 >= 1
+E            +  where 0 = len([])
+
+tests/test_inc5_ui.py:1441: AssertionError
+__ test_contextual_n_and_N_preserve_new_modals_outside_matches_and_in_pane_b ___
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_contextual_n_and_N_preser0')
+
+    @pytest.mark.asyncio
+    async def test_contextual_n_and_N_preserve_new_modals_outside_matches_and_in_pane_b(tmp_path: Path) -> None:
+        ws = _build_multiline_match_workspace(tmp_path)
+        app = _make_app(tmp_path, ws, explore=False)
+    
+        async with app.run_test(size=(130, 36), notifications=False) as pilot:
+            await _wait_for_scan(app, pilot)
+    
+            # 1. Workbench outside active content search: `n` -> New File modal, `N` -> New Folder modal
+            await pilot.press("n")
+            await pilot.pause()
+            assert isinstance(app.screen, NamePromptModal)
+            await pilot.press("escape")
+            await pilot.pause()
+    
+            await pilot.press("N")
+            await pilot.pause()
+            assert isinstance(app.screen, NamePromptModal)
+            await pilot.press("escape")
+            await pilot.pause()
+    
+            # 2. Workbench with active content search but 0 hits still preserves New File modal
+            await pilot.press("ctrl+f")
+            await pilot.pause()
+            inp = app.query_one("#filter-input", Input)
+            inp.value = "DEFINITELY_ZERO_HITS_TOKEN_XYZ"
+            await pilot.press("enter")
+            await _wait_for_wb_search(app, pilot)
+            await pilot.pause()
+            app.query_one("#tree", FolioTree).focus()
+            await pilot.pause()
+    
+            await pilot.press("n")
+            await pilot.pause()
+            assert isinstance(app.screen, NamePromptModal)
+            await pilot.press("escape")
+            await pilot.pause()
+    
+            # 3. Workbench WITH active content matches, but Dual Split Pane B active -> preserves New File / New Folder modals!
+            await pilot.press("ctrl+f")
+            await pilot.pause()
+            inp.value = "TARGET_TOKEN"
+            await pilot.press("enter")
+            await _wait_for_wb_search(app, pilot)
+            await pilot.pause()
+            assert app.content_search_active is True
+    
+            await _open_dual_split_and_focus_pane_b(app, pilot)
+>           cursor_before = app.content_match_cursor
+                            ^^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'FolioApp' object has no attribute 'content_match_cursor'
+
+tests/test_inc5_ui.py:1501: AttributeError
+_ test_contextual_n_and_N_step_active_content_matches_in_workbench_and_explorer _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1012/test_contextual_n_and_N_step_a0')
+
+    @pytest.mark.asyncio
+    async def test_contextual_n_and_N_step_active_content_matches_in_workbench_and_explorer(tmp_path: Path) -> None:
+        ws = _build_multiline_match_workspace(tmp_path)
+        app = _make_app(tmp_path, ws, explore=False)
+    
+        async with app.run_test(size=(140, 38), notifications=False) as pilot:
+            await _wait_for_scan(app, pilot)
+    
+            # 1. Workbench with active content matches -> `n`/`N` step matches without opening NamePromptModal
+            await pilot.press("ctrl+f")
+            await pilot.pause()
+            inp = app.query_one("#filter-input", Input)
+            inp.value = "TARGET_TOKEN"
+            await pilot.press("enter")
+            await _wait_for_wb_search(app, pilot)
+            await pilot.pause()
+    
+            await _select_tree_entry(app, pilot, "multi_hit.txt")
+>           assert app.content_match_cursor == 0
+                   ^^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'FolioApp' object has no attribute 'content_match_cursor'
+
+tests/test_inc5_ui.py:1557: AttributeError
+=========================== short test summary info ============================
+FAILED tests/test_inc5_ui.py::test_workbench_live_ext_regex_and_invalid_filter
+FAILED tests/test_inc5_ui.py::test_explorer_finder_ext_regex_dir_trap_and_invalid
+FAILED tests/test_inc5_ui.py::test_workbench_match_centered_dossier_stepping_cache_bypass_and_pane_b
+FAILED tests/test_inc5_ui.py::test_explorer_match_centered_dossier_and_stepping
+FAILED tests/test_inc5_ui.py::test_unified_top_bar_mode_pill_ctrl_f_and_slash_both_views
+FAILED tests/test_inc5_ui.py::test_unified_top_bar_narrow_80x24_compact_pill_and_input_width
+FAILED tests/test_inc5_ui.py::test_unified_top_bar_alt_r_toggle_and_idempotent_alt_e
+FAILED tests/test_inc5_ui.py::test_unified_top_bar_modal_screen_blocks_search_shortcuts
+FAILED tests/test_inc5_ui.py::test_regex_cheat_strip_hidden_by_default_and_toggled_by_alt_r
+FAILED tests/test_inc5_ui.py::test_regex_cheat_strip_live_sanitized_red_error_on_malformed_escape_input
+FAILED tests/test_inc5_ui.py::test_regex_cheat_strip_live_validation_in_explorer_and_redos_guard
+FAILED tests/test_inc5_ui.py::test_explorer_async_content_search_streams_and_clears_finder
+FAILED tests/test_inc5_ui.py::test_explorer_content_event_message_discards_stale_generation_and_seq
+FAILED tests/test_inc5_ui.py::test_explorer_content_search_honors_alt_d_deep_mode
+FAILED tests/test_inc5_ui.py::test_explorer_content_search_escape_cancels_and_restores_center_wide_and_narrow
+FAILED tests/test_inc5_ui.py::test_explorer_content_search_reveal_and_open_workbench
+FAILED tests/test_inc5_ui.py::test_explorer_content_search_unmount_signals_cancel
+FAILED tests/test_inc5_ui.py::test_match_drawer_elevated_header_highlight_and_panel_metadata_all_palettes[corgi]
+FAILED tests/test_inc5_ui.py::test_match_drawer_elevated_header_highlight_and_panel_metadata_all_palettes[darkside]
+FAILED tests/test_inc5_ui.py::test_match_drawer_elevated_header_highlight_and_panel_metadata_all_palettes[ledger]
+FAILED tests/test_inc5_ui.py::test_match_drawer_sanitizes_cwe150_and_preserves_literal_rich_markup
+FAILED tests/test_inc5_ui.py::test_match_drawer_strict_single_line_cell_width_wide_and_narrow
+FAILED tests/test_inc5_ui.py::test_match_drawer_click_select_space_mark_and_dual_pane_a_banner
+FAILED tests/test_inc5_ui.py::test_command_palette_registers_search_2_actions
+FAILED tests/test_inc5_ui.py::test_contextual_n_and_N_preserve_new_modals_outside_matches_and_in_pane_b
+FAILED tests/test_inc5_ui.py::test_contextual_n_and_N_step_active_content_matches_in_workbench_and_explorer
+26 failed in 8.14s

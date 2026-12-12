@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import re
 import threading
 import time
 from collections import deque
@@ -21,6 +22,7 @@ from folio.fs_safe import (
     to_native_path,
 )
 from folio.models import SORT_MODES, classify_suffix, norm_key
+from folio.search import matches_extensions, validate_regex
 
 DEFAULT_MAX_FIND_HITS = 500
 DEFAULT_MAX_DEPTH = 8
@@ -494,6 +496,10 @@ def find_under_root(
     on_update: Callable[[FindEvent], None] | None = None,
     clock: Callable[[], float] = time.monotonic,
     dev_for_path: Callable[[str], int | None] | None = None,
+    extensions: tuple[str, ...] = (),
+    regex: bool = False,
+    compiled_regex: re.Pattern[str] | None = None,
+    regex_error: str = "",
 ) -> FindFinished:
     """Breadth-first, cancellable folder/file finder anchored at `root`.
 
@@ -510,7 +516,14 @@ def find_under_root(
     """
     del batch_dirs, batch_hits  # Legacy count knobs superseded by time-throttled emits.
     clean_scope = "folders" if scope == "folders" else "all"
-    tokens = tuple(tok for tok in query.casefold().split() if tok)
+    norm_exts = tuple(
+        sorted({e if e.startswith(".") else f".{e}" for e in (x.strip().lower() for x in extensions) if e})
+    )
+    active_regex: re.Pattern[str] | None = compiled_regex if regex else None
+    active_regex_err = regex_error if regex else ""
+    if regex and active_regex is None and not active_regex_err and query.strip():
+        active_regex, active_regex_err = validate_regex(query.strip())
+    tokens = () if regex else tuple(tok for tok in query.casefold().split() if tok)
     seq = 0
     valid_root = is_valid_path_input(root)
     root_abs = ""
@@ -552,7 +565,11 @@ def find_under_root(
     if not valid_root:
         return _finish([], 0, 1, 0)
 
-    if not tokens or max_hits <= 0:
+    if regex and active_regex_err:
+        return _finish([], 0, 0, 0, stop_reason="invalid_regex")
+
+    has_pattern = (active_regex is not None) if regex else bool(tokens)
+    if (not has_pattern and not norm_exts) or max_hits <= 0:
         return _finish([], 0, 0, 0)
 
     if not safe_is_dir(root_abs):
@@ -703,14 +720,32 @@ def find_under_root(
                     if clean_scope == "folders" and not real_dir:
                         continue
 
-                    # Basename participation + remaining-token check (eliminates descendant spam & hot-loop concat).
-                    if remaining_tokens:
-                        if not all(tok in name_cf for tok in remaining_tokens):
+                    if norm_exts:
+                        if real_dir or not matches_extensions(name, norm_exts):
                             continue
-                    elif not any(tok in name_cf for tok in tokens):
-                        continue
 
                     rel_norm = f"{cur_rel}/{name}" if cur_rel else name
+
+                    if regex and active_regex is not None:
+                        if active_regex.search(name) is not None:
+                            rank = 0
+                        else:
+                            m_rel = active_regex.search(rel_norm)
+                            basename_start = len(rel_norm) - len(name)
+                            if m_rel is None or m_rel.end() <= basename_start:
+                                continue
+                            rank = 1
+                    elif tokens:
+                        # Basename participation + remaining-token check (eliminates descendant spam & hot-loop concat).
+                        if remaining_tokens:
+                            if not all(tok in name_cf for tok in remaining_tokens):
+                                continue
+                        elif not any(tok in name_cf for tok in tokens):
+                            continue
+                        rank = 0 if all(tok in name_cf for tok in tokens) else 1
+                    else:
+                        rank = 0
+
                     size_val: int | None = None
                     if not real_dir:
                         try:
@@ -719,7 +754,6 @@ def find_under_root(
                         except (OSError, RuntimeError, ValueError):
                             size_val = None
 
-                    rank = 0 if all(tok in name_cf for tok in tokens) else 1
                     hits.append(
                         FindHit(
                             path=child_path,

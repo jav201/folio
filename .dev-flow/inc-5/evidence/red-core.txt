@@ -1,0 +1,353 @@
+FFFFFFFFFFFFFFFFFFFFFFFFF                                                [100%]
+=================================== FAILURES ===================================
+_________ test_parse_search_query_extensions_globs_override_and_spaces _________
+
+    def test_parse_search_query_extensions_globs_override_and_spaces():
+>       from folio.search import SearchQuery, parse_search_query
+E       ImportError: cannot import name 'SearchQuery' from 'folio.search' (/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-Core-Tester-self-8e32da07/src/folio/search.py)
+
+tests/test_inc5_core.py:147: ImportError
+__________ test_parse_search_query_slash_regex_and_metachar_rejection __________
+
+    def test_parse_search_query_slash_regex_and_metachar_rejection():
+>       from folio.search import parse_search_query
+E       ImportError: cannot import name 'parse_search_query' from 'folio.search' (/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-Core-Tester-self-8e32da07/src/folio/search.py)
+
+tests/test_inc5_core.py:194: ImportError
+__________ test_validate_regex_valid_case_sensitivity_and_length_cap ___________
+
+    def test_validate_regex_valid_case_sensitivity_and_length_cap():
+>       from folio.search import MAX_REGEX_PATTERN_LEN, validate_regex
+E       ImportError: cannot import name 'MAX_REGEX_PATTERN_LEN' from 'folio.search' (/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-Core-Tester-self-8e32da07/src/folio/search.py)
+
+tests/test_inc5_core.py:238: ImportError
+_____ test_validate_regex_redos_nested_quantifier_and_cwe150_sanitization ______
+
+    def test_validate_regex_redos_nested_quantifier_and_cwe150_sanitization():
+>       from folio.search import validate_regex
+E       ImportError: cannot import name 'validate_regex' from 'folio.search' (/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-Core-Tester-self-8e32da07/src/folio/search.py)
+
+tests/test_inc5_core.py:272: ImportError
+_________ test_matches_extensions_empty_case_insensitive_and_mismatch __________
+
+    def test_matches_extensions_empty_case_insensitive_and_mismatch():
+>       from folio.search import matches_extensions
+E       ImportError: cannot import name 'matches_extensions' from 'folio.search' (/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-Core-Tester-self-8e32da07/src/folio/search.py)
+
+tests/test_inc5_core.py:296: ImportError
+________ test_filter_tree_rows_ext_only_literal_regex_and_invalid_regex ________
+
+    def test_filter_tree_rows_ext_only_literal_regex_and_invalid_regex():
+>       from folio.search import filter_tree_rows, parse_search_query
+E       ImportError: cannot import name 'filter_tree_rows' from 'folio.search' (/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-Core-Tester-self-8e32da07/src/folio/search.py)
+
+tests/test_inc5_core.py:312: ImportError
+_______ test_filter_tree_rows_content_active_and_empty_query_delegation ________
+
+    def test_filter_tree_rows_content_active_and_empty_query_delegation():
+>       from folio.search import filter_tree_rows, parse_search_query
+E       ImportError: cannot import name 'filter_tree_rows' from 'folio.search' (/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-Core-Tester-self-8e32da07/src/folio/search.py)
+
+tests/test_inc5_core.py:348: ImportError
+_ test_find_under_root_extension_filter_excludes_mismatched_files_and_ext_named_dirs _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1006/test_find_under_root_extension0')
+
+    def test_find_under_root_extension_filter_excludes_mismatched_files_and_ext_named_dirs(tmp_path: Path):
+        (tmp_path / "calib").mkdir()
+        (tmp_path / "calib" / "map_01.a2l").write_text("a", encoding="utf-8")
+        (tmp_path / "calib" / "map_02.A2L").write_text("b", encoding="utf-8")
+        (tmp_path / "calib" / "map_notes.txt").write_text("c", encoding="utf-8")
+        # Directory whose name ends with .a2l must be traversed, NOT emitted as an extension hit!
+        (tmp_path / "backup.a2l").mkdir()
+        (tmp_path / "backup.a2l" / "inner_map.a2l").write_text("d", encoding="utf-8")
+        (tmp_path / "backup.a2l" / "readme.md").write_text("e", encoding="utf-8")
+    
+        # Extension-only query (empty pattern)
+>       res_ext = find_under_root(tmp_path, "", generation=1, extensions=(".a2l",))
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: find_under_root() got an unexpected keyword argument 'extensions'
+
+tests/test_inc5_core.py:382: TypeError
+___ test_find_under_root_regex_self_compile_basename_guard_and_invalid_regex ___
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1006/test_find_under_root_regex_sel0')
+
+    def test_find_under_root_regex_self_compile_basename_guard_and_invalid_regex(tmp_path: Path):
+        tdir = tmp_path / "torque_dir"
+        tdir.mkdir()
+        (tdir / "torque_calib.a2l").write_text("1", encoding="utf-8")
+        (tdir / "calib_01.a2l").write_text("2", encoding="utf-8")
+        (tdir / "readme.md").write_text("3", encoding="utf-8")
+        (tdir / "utils.py").write_text("4", encoding="utf-8")
+        (tmp_path / "other.txt").write_text("5", encoding="utf-8")
+    
+        # regex=True with compiled_regex=None must self-compile cleanly
+>       res_self = find_under_root(
+            tmp_path,
+            r"^calib_\d+\.a2l$",
+            generation=10,
+            regex=True,
+            compiled_regex=None,
+        )
+E       TypeError: find_under_root() got an unexpected keyword argument 'regex'
+
+tests/test_inc5_core.py:407: TypeError
+____ test_search_files_text_literal_regex_line_no_and_snippet_relative_cols ____
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1006/test_search_files_text_literal0')
+
+    def test_search_files_text_literal_regex_line_no_and_snippet_relative_cols(tmp_path: Path):
+>       from folio.search import parse_search_query
+E       ImportError: cannot import name 'parse_search_query' from 'folio.search' (/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-Core-Tester-self-8e32da07/src/folio/search.py)
+
+tests/test_inc5_core.py:456: ImportError
+__ test_search_files_extension_skip_before_open_symlink_and_zero_width_guard ___
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1006/test_search_files_extension_sk0')
+
+    def test_search_files_extension_skip_before_open_symlink_and_zero_width_guard(tmp_path: Path):
+        keep = tmp_path / "keep.a2l"
+        keep.write_text("line1\ntorque_ok\nline3\nline4\nline5\n", encoding="utf-8")
+        skip_txt = tmp_path / "skip.txt"
+        skip_txt.write_text("torque_should_skip\n", encoding="utf-8")
+        corrupt_docx = tmp_path / "corrupt.docx"
+        corrupt_docx.write_bytes(b"not a zip archive")
+        missing_txt = tmp_path / "does_not_exist.txt"
+    
+        # Non-matching extensions must be skipped BEFORE lstat/open (0 unsupported, 0 denied)
+>       res_ext = search_files(
+            [str(keep), str(skip_txt), str(corrupt_docx), str(missing_txt)],
+            "torque",
+            generation=1,
+            extensions=(".a2l",),
+        )
+E       TypeError: search_files() got an unexpected keyword argument 'extensions'
+
+tests/test_inc5_core.py:508: TypeError
+___ test_search_files_binary_ascii_utf16le_and_ooxml_regex_with_zip_bomb_cap ___
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1006/test_search_files_binary_ascii0')
+
+    def test_search_files_binary_ascii_utf16le_and_ooxml_regex_with_zip_bomb_cap(tmp_path: Path):
+        binf = tmp_path / "ecu.bin"
+        binf.write_bytes(
+            b"\x00\x01\x02"
+            + b"CAL_TORQUE_420"
+            + b"\x00\x00\x00\x00"
+            + "CAL_TORQUE_900".encode("utf-16-le")
+            + b"\x00\x00"
+        )
+    
+        docx = tmp_path / "spec.docx"
+        _make_docx(docx, "Verified peak TORQUE_888 Nm on dyno run 4")
+    
+        # Literal binary + OOXML
+        res_lit = search_files([str(binf), str(docx)], "torque_", generation=1)
+        bin_lit = res_lit.matches[norm_key(str(binf))]
+        assert bin_lit.count >= 2
+        assert any("ASCII" in e.location for e in bin_lit.excerpts)
+        assert any("UTF-16LE" in e.location for e in bin_lit.excerpts)
+    
+        # Regex binary (both ASCII and UTF-16LE) + OOXML
+>       res_re = search_files([str(binf), str(docx)], r"TORQUE_\d{3}", generation=2, regex=True)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: search_files() got an unexpected keyword argument 'regex'
+
+tests/test_inc5_core.py:560: TypeError
+______ test_search_files_pdf_text_flatedecode_and_scanned_pdf_accounting _______
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1006/test_search_files_pdf_text_fla0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x79d37e9dfd10>
+
+    def test_search_files_pdf_text_flatedecode_and_scanned_pdf_accounting(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        import folio.search as search_mod
+    
+        plain_pdf = tmp_path / "plain.pdf"
+        plain_pdf.write_bytes(_build_minimal_pdf(b"BT /F1 12 Tf 72 720 Td (TORQUE_MAX 240) Tj ET\n", compress=False))
+    
+        flate_pdf = tmp_path / "flate.pdf"
+        flate_pdf.write_bytes(
+            _build_minimal_pdf(b"BT /F1 12 Tf 72 720 Td (FLATEDECODE_TORQUE_99) Tj ET\n", compress=True)
+        )
+    
+        scanned_pdf = tmp_path / "scanned.pdf"
+        scanned_pdf.write_bytes(_build_minimal_pdf(b"q 100 0 0 100 0 0 cm Q\n", compress=False))
+    
+        encrypted_pdf = tmp_path / "encrypted.pdf"
+        encrypted_pdf.write_bytes(_build_encrypted_pdf_stub())
+    
+        # Pass 1: host environment (uses pdftotext when available)
+>       res_host = search_files(
+            [str(plain_pdf), str(flate_pdf), str(scanned_pdf)],
+            r"TORQUE_(MAX|99)",
+            generation=1,
+            regex=True,
+        )
+E       TypeError: search_files() got an unexpected keyword argument 'regex'
+
+tests/test_inc5_core.py:604: TypeError
+____ test_search_files_cwe150_sanitizes_excerpts_preserving_highlight_span _____
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1006/test_search_files_cwe150_sanit0')
+
+    def test_search_files_cwe150_sanitizes_excerpts_preserving_highlight_span(tmp_path: Path):
+        evil = tmp_path / "escapes.log"
+        evil.write_text(
+            "ok\n"
+            "\x1b]0;owned_title\x07\x1b[31mPREFIX \x07TORQUE_ALERT\x9b0m\x1b[0m suffix\n",
+            encoding="utf-8",
+        )
+    
+        res = search_files([str(evil)], "TORQUE_ALERT", generation=1)
+        fm = res.matches[norm_key(str(evil))]
+        assert fm.count == 1
+        ex = fm.excerpts[0]
+>       assert ex.line_no == 2
+               ^^^^^^^^^^
+E       AttributeError: 'MatchExcerpt' object has no attribute 'line_no'
+
+tests/test_inc5_core.py:653: AttributeError
+_____ test_stream_content_search_progress_cancel_hit_cap_and_invalid_regex _____
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1006/test_stream_content_search_pro0')
+
+    def test_stream_content_search_progress_cancel_hit_cap_and_invalid_regex(tmp_path: Path):
+>       from folio.search import (
+            ContentHit,
+            SearchFinished,
+            SearchProgress,
+            parse_search_query,
+            stream_content_search,
+        )
+E       ImportError: cannot import name 'ContentHit' from 'folio.search' (/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-Core-Tester-self-8e32da07/src/folio/search.py)
+
+tests/test_inc5_core.py:663: ImportError
+_________________ test_detect_rg_executable_present_and_absent _________________
+
+    def test_detect_rg_executable_present_and_absent():
+>       from folio.search import detect_rg_executable
+E       ImportError: cannot import name 'detect_rg_executable' from 'folio.search' (/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-Core-Tester-self-8e32da07/src/folio/search.py)
+
+tests/test_inc5_core.py:741: ImportError
+______ test_search_directory_content_rg_argv_hardening_and_hyphen_pattern ______
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1006/test_search_directory_content_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x79d37ecd27b0>
+
+    def test_search_directory_content_rg_argv_hardening_and_hyphen_pattern(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+>       from folio.search import detect_rg_executable, parse_search_query, search_directory_content
+E       ImportError: cannot import name 'detect_rg_executable' from 'folio.search' (/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-Core-Tester-self-8e32da07/src/folio/search.py)
+
+tests/test_inc5_core.py:753: ImportError
+_ test_search_directory_content_rg_utf8_char_offsets_and_cp1252_bytes_fallback _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1006/test_search_directory_content_1')
+
+    def test_search_directory_content_rg_utf8_char_offsets_and_cp1252_bytes_fallback(tmp_path: Path):
+>       from folio.search import detect_rg_executable, parse_search_query, search_directory_content
+E       ImportError: cannot import name 'detect_rg_executable' from 'folio.search' (/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-Core-Tester-self-8e32da07/src/folio/search.py)
+
+tests/test_inc5_core.py:798: ImportError
+_ test_search_directory_content_rg_lookaround_exit2_and_nontext_ext_fallback_to_python _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1006/test_search_directory_content_2')
+
+    def test_search_directory_content_rg_lookaround_exit2_and_nontext_ext_fallback_to_python(tmp_path: Path):
+>       from folio.search import detect_rg_executable, parse_search_query, search_directory_content
+E       ImportError: cannot import name 'detect_rg_executable' from 'folio.search' (/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-Core-Tester-self-8e32da07/src/folio/search.py)
+
+tests/test_inc5_core.py:830: ImportError
+_______ test_search_directory_content_rg_cancellation_and_invalid_regex ________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1006/test_search_directory_content_3')
+
+    def test_search_directory_content_rg_cancellation_and_invalid_regex(tmp_path: Path):
+>       from folio.search import (
+            SearchProgress,
+            detect_rg_executable,
+            parse_search_query,
+            search_directory_content,
+        )
+E       ImportError: cannot import name 'SearchProgress' from 'folio.search' (/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-Core-Tester-self-8e32da07/src/folio/search.py)
+
+tests/test_inc5_core.py:863: ImportError
+_ test_search_directory_content_python_fallback_denied_health_cache_mounts_and_budgets _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1006/test_search_directory_content_4')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x79d37e9dd0d0>
+
+    def test_search_directory_content_python_fallback_denied_health_cache_mounts_and_budgets(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+>       from folio.search import parse_search_query, search_directory_content
+E       ImportError: cannot import name 'parse_search_query' from 'folio.search' (/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-Core-Tester-self-8e32da07/src/folio/search.py)
+
+tests/test_inc5_core.py:927: ImportError
+_ test_build_match_centered_preview_centers_around_line_with_marker_and_clamps_edges _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1006/test_build_match_centered_prev0')
+
+    def test_build_match_centered_preview_centers_around_line_with_marker_and_clamps_edges(tmp_path: Path):
+>       from folio.search import build_match_centered_preview
+E       ImportError: cannot import name 'build_match_centered_preview' from 'folio.search' (/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-Core-Tester-self-8e32da07/src/folio/search.py)
+
+tests/test_inc5_core.py:1047: ImportError
+_ test_build_match_centered_preview_strips_cwe150_escapes_and_caps_line_length _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1006/test_build_match_centered_prev1')
+
+    def test_build_match_centered_preview_strips_cwe150_escapes_and_caps_line_length(tmp_path: Path):
+>       from folio.search import build_match_centered_preview
+E       ImportError: cannot import name 'build_match_centered_preview' from 'folio.search' (/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-Core-Tester-self-8e32da07/src/folio/search.py)
+
+tests/test_inc5_core.py:1096: ImportError
+_ test_build_match_centered_preview_handles_symlink_missing_invalid_and_denied_paths _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1006/test_build_match_centered_prev2')
+
+    def test_build_match_centered_preview_handles_symlink_missing_invalid_and_denied_paths(tmp_path: Path):
+>       from folio.search import build_match_centered_preview
+E       ImportError: cannot import name 'build_match_centered_preview' from 'folio.search' (/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-Core-Tester-self-8e32da07/src/folio/search.py)
+
+tests/test_inc5_core.py:1126: ImportError
+_ test_build_match_centered_preview_safe_non_dumping_fallback_for_non_line_and_binary _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1006/test_build_match_centered_prev3')
+
+    def test_build_match_centered_preview_safe_non_dumping_fallback_for_non_line_and_binary(tmp_path: Path):
+>       from folio.search import build_match_centered_preview
+E       ImportError: cannot import name 'build_match_centered_preview' from 'folio.search' (/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-Core-Tester-self-8e32da07/src/folio/search.py)
+
+tests/test_inc5_core.py:1160: ImportError
+=========================== short test summary info ============================
+FAILED tests/test_inc5_core.py::test_parse_search_query_extensions_globs_override_and_spaces
+FAILED tests/test_inc5_core.py::test_parse_search_query_slash_regex_and_metachar_rejection
+FAILED tests/test_inc5_core.py::test_validate_regex_valid_case_sensitivity_and_length_cap
+FAILED tests/test_inc5_core.py::test_validate_regex_redos_nested_quantifier_and_cwe150_sanitization
+FAILED tests/test_inc5_core.py::test_matches_extensions_empty_case_insensitive_and_mismatch
+FAILED tests/test_inc5_core.py::test_filter_tree_rows_ext_only_literal_regex_and_invalid_regex
+FAILED tests/test_inc5_core.py::test_filter_tree_rows_content_active_and_empty_query_delegation
+FAILED tests/test_inc5_core.py::test_find_under_root_extension_filter_excludes_mismatched_files_and_ext_named_dirs
+FAILED tests/test_inc5_core.py::test_find_under_root_regex_self_compile_basename_guard_and_invalid_regex
+FAILED tests/test_inc5_core.py::test_search_files_text_literal_regex_line_no_and_snippet_relative_cols
+FAILED tests/test_inc5_core.py::test_search_files_extension_skip_before_open_symlink_and_zero_width_guard
+FAILED tests/test_inc5_core.py::test_search_files_binary_ascii_utf16le_and_ooxml_regex_with_zip_bomb_cap
+FAILED tests/test_inc5_core.py::test_search_files_pdf_text_flatedecode_and_scanned_pdf_accounting
+FAILED tests/test_inc5_core.py::test_search_files_cwe150_sanitizes_excerpts_preserving_highlight_span
+FAILED tests/test_inc5_core.py::test_stream_content_search_progress_cancel_hit_cap_and_invalid_regex
+FAILED tests/test_inc5_core.py::test_detect_rg_executable_present_and_absent
+FAILED tests/test_inc5_core.py::test_search_directory_content_rg_argv_hardening_and_hyphen_pattern
+FAILED tests/test_inc5_core.py::test_search_directory_content_rg_utf8_char_offsets_and_cp1252_bytes_fallback
+FAILED tests/test_inc5_core.py::test_search_directory_content_rg_lookaround_exit2_and_nontext_ext_fallback_to_python
+FAILED tests/test_inc5_core.py::test_search_directory_content_rg_cancellation_and_invalid_regex
+FAILED tests/test_inc5_core.py::test_search_directory_content_python_fallback_denied_health_cache_mounts_and_budgets
+FAILED tests/test_inc5_core.py::test_build_match_centered_preview_centers_around_line_with_marker_and_clamps_edges
+FAILED tests/test_inc5_core.py::test_build_match_centered_preview_strips_cwe150_escapes_and_caps_line_length
+FAILED tests/test_inc5_core.py::test_build_match_centered_preview_handles_symlink_missing_invalid_and_denied_paths
+FAILED tests/test_inc5_core.py::test_build_match_centered_preview_safe_non_dumping_fallback_for_non_line_and_binary
+25 failed in 0.31s

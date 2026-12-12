@@ -13,6 +13,7 @@ from textual.widgets import Static
 from folio.explorer import EXPLORER_SORT_LABELS, FileItem, FindHit, FolderItem
 from folio.fs_safe import is_valid_path_input
 from folio.models import clip, fmt_bytes, fmt_time, norm_key
+from folio.search import ContentHit
 from folio.themes import PALETTES
 from folio.widgets import tail_clip
 
@@ -21,6 +22,7 @@ if TYPE_CHECKING:
 
 _HIGHLIGHT_EXTS = frozenset({"A2L", "S19", "BIN", "HEX", "PY", "JSON", "CSV", "PS1", "YAML", "YML", "TOML"})
 _ANSI_OSC_RE = re.compile(r"(?:\x1b\]|\x9d)[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c|$)")
+_ANSI_DCS_RE = re.compile(r"(?:\x1bP|\x90)[^\x1b\x9c]*(?:\x1b\\|\x9c|$)")
 _ANSI_CSI_RE = re.compile(r"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]")
 _ANSI_ESC_RE = re.compile(r"\x1b[@-Z\\-_]")
 _LINE_BREAK_RE = re.compile(r"[\r\n\x0b\x0c\x85\u2028\u2029]+")
@@ -40,6 +42,7 @@ def _single_line(text: str) -> str:
     if not text:
         return text
     cleaned = _ANSI_OSC_RE.sub("", text)
+    cleaned = _ANSI_DCS_RE.sub("", cleaned)
     cleaned = _ANSI_CSI_RE.sub("", cleaned)
     cleaned = _ANSI_ESC_RE.sub("", cleaned)
     cleaned = _LINE_BREAK_RE.sub(" ", cleaned)
@@ -120,9 +123,12 @@ class MillerParentPane(Static):
         fn = getattr(app, "explorer_is_places_rail_active", None)
         return bool(fn()) if callable(fn) else False
 
+    def _drawer_active(self, app: FolioApp) -> bool:
+        return bool(app.explorer_finder_active or getattr(app, "explorer_content_active", False))
+
     def _move(self, delta: int) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
-        if app.explorer_finder_active:
+        if self._drawer_active(app):
             return
         app.explorer_move_parent(delta)
 
@@ -134,7 +140,7 @@ class MillerParentPane(Static):
 
     def action_first_row(self) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
-        if app.explorer_finder_active:
+        if self._drawer_active(app):
             app.action_explorer_reveal_hit()
             return
         app.explorer_move_parent(-10_000)
@@ -144,7 +150,7 @@ class MillerParentPane(Static):
 
     def action_activate_row(self) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
-        if app.explorer_finder_active:
+        if self._drawer_active(app):
             app.query_one("#explorer-right", ExplorerFilesFinderPane).focus()
             return
         if self._places_rail_active(app):
@@ -168,7 +174,7 @@ class MillerParentPane(Static):
 
     def on_click(self, event: events.Click) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
-        if app.explorer_finder_active:
+        if self._drawer_active(app):
             return
         if self._places_rail_active(app):
             for line_y, _item_idx, clicked_kind, clicked_path, access in self._row_kinds:
@@ -430,10 +436,15 @@ class MillerParentPane(Static):
         self._row_paths = []
         self._row_kinds = []
 
-        if app.explorer_finder_active:
-            root_path = app.explorer_find_root or app.explorer_dir
+        if self._drawer_active(app):
+            root_path = (
+                (getattr(app, "explorer_content_root", "") or app.explorer_dir)
+                if getattr(app, "explorer_content_active", False)
+                else (app.explorer_find_root or app.explorer_dir)
+            )
             root_name = _single_line(Path(root_path).name or root_path)
-            out.append("FIND ROOT\n", style=f"bold {pal['accent']}")
+            hdr_title = "SEARCH ROOT\n" if getattr(app, "explorer_content_active", False) else "FIND ROOT\n"
+            out.append(hdr_title, style=f"bold {pal['accent']}")
             out.append("─" * w + "\n", style=str(pal["track"]))
             out.append(f"▾ {clip(root_name, max(6, w - 3)).rstrip()}\n", style=f"bold {pal['accent']} on {pal['selected']}")
             cap = max(1, h - 3)
@@ -860,14 +871,14 @@ class ExplorerFilesFinderPane(Static):
 
     def action_reveal_or_top(self) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
-        if app.explorer_finder_active:
+        if app.explorer_finder_active or getattr(app, "explorer_content_active", False):
             app.action_explorer_reveal_hit()
         else:
             self._move(-100_000)
 
     def action_back_to_center(self) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
-        if app.explorer_finder_active:
+        if app.explorer_finder_active or getattr(app, "explorer_content_active", False):
             return
         app.explorer_focus_center()
 
@@ -897,15 +908,16 @@ class ExplorerFilesFinderPane(Static):
 
     def on_click(self, event: events.Click) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
+        drawer_on = bool(app.explorer_finder_active or getattr(app, "explorer_content_active", False))
         if event.y == 0 and self._sort_span is not None:
             sx0, sx1 = self._sort_span
             if sx0 <= event.x < sx1:
                 if app.explorer_finder_active:
                     app.explorer_cycle_find_sort()
-                else:
+                elif not getattr(app, "explorer_content_active", False):
                     app.explorer_cycle_file_sort()
                 return
-        if event.y == 1 and not app.explorer_finder_active:
+        if event.y == 1 and not drawer_on:
             for x0, x1, col_mode in self._col_spans:
                 if x0 <= event.x < x1:
                     app.explorer_set_file_sort(col_mode)
@@ -1063,12 +1075,272 @@ class ExplorerFilesFinderPane(Static):
             out.append(" Open", style=str(pal["dim"]))
         return out
 
+    def _render_content_drawer(self, app: FolioApp, w: int, h: int) -> Text:
+        """Render Option A streaming Content Match Drawer with elevated header & shaded metadata column."""
+        pal = app.pal
+        out = Text(no_wrap=True, overflow="crop")
+        self._row_indices = []
+        self._sort_span = None
+        self._col_spans = []
+
+        hits: tuple[ContentHit, ...] = tuple(getattr(app, "explorer_content_hits", ()))
+        running = bool(getattr(app, "explorer_content_running", False))
+        engine = str(getattr(app, "explorer_content_engine", "") or "").upper()
+        stop_reason = str(getattr(app, "explorer_content_stop_reason", "") or "")
+        scanned_pdfs = int(getattr(app, "explorer_content_scanned_pdfs", 0) or 0)
+        dirs_n = int(getattr(app, "explorer_content_dirs", 0) or 0)
+        root_raw = str(getattr(app, "explorer_content_root", "") or app.explorer_dir)
+        root_lbl = tail_clip(_single_line(root_raw), max(10, w - 44))
+        total_hits = sum(hit.count for hit in hits)
+
+        def _emit(row: Text) -> None:
+            row.truncate(w, overflow="crop")
+            out.append_text(row)
+            out.append("\n")
+
+        # Line 0: Banner & status summary
+        hdr0 = Text(no_wrap=True, overflow="crop")
+        dual_open = bool(getattr(app, "dual_open", False))
+        if dual_open:
+            is_a = str(getattr(app, "dual_active_pane", "A")) == "A"
+            role_txt = (
+                (" PANE A · ACTIVE " if is_a else " PANE A · → TARGET ")
+                if w >= 58
+                else (" A·ACT " if is_a else " A→TGT ")
+            )
+            role_style = f"bold {pal['ground']} on {pal['accent']}" if is_a else f"bold {pal['ground']} on {pal['ready']}"
+            hdr0.append(role_txt, style=role_style)
+            hdr0.append(" ")
+
+        eng_tag = f"[{engine}] " if engine else ""
+        mode_tag = " [DEEP]" if app.explorer_find_deep else ""
+        prefix_txt = f"CONTENT MATCHES {eng_tag}" if w >= 48 else f"MATCHES {eng_tag}"
+        hdr0.append(prefix_txt, style=f"bold {pal['accent']}")
+
+        reason_map = {
+            "hit_cap": "hit cap",
+            "dir_cap": "dir cap",
+            "time_cap": "time cap",
+            "depth_cap": "depth cap",
+            "invalid_regex": "invalid regex",
+        }
+        parts: list[str] = []
+        if running:
+            parts.append("searching…")
+        elif stop_reason:
+            parts.append(reason_map.get(stop_reason, stop_reason))
+        if scanned_pdfs > 0:
+            parts.append(f"{scanned_pdfs} scanned PDF")
+        if stop_reason in {"dir_cap", "time_cap", "depth_cap"} and not app.explorer_find_deep:
+            parts.append("Alt+D deep")
+        status_tail = f" · {' · '.join(parts)}" if parts else ""
+        hdr_color = pal["alert"] if stop_reason == "invalid_regex" else (pal["warn"] if (running or stop_reason) else pal["source"])
+        if w >= 54:
+            meta0 = f"{mode_tag.strip() + ' ' if mode_tag else ''}{total_hits} hits ({len(hits)} files) · {root_lbl}{status_tail}"
+        else:
+            meta0 = f"{total_hits}h/{len(hits)}f ({dirs_n}d){status_tail}"
+        hdr0.append(meta0, style=str(hdr_color))
+        _emit(hdr0)
+
+        # Layout widths for columns: [prefix(2)] [FILE:LINE] [ ] [MATCH EXCERPT] [ ] [HITS SIZE (shaded)]
+        show_size = w >= 54
+        meta_w = 13 if show_size else 5
+        rem = max(12, w - 2 - meta_w - 2)
+        file_w = max(12, min(32, rem // 2 if w < 64 else (rem * 42) // 100))
+        snip_w = max(0, rem - file_w - 1)
+
+        # Line 1: Full-width elevated shaded column header band
+        hdr_bg = f"on {pal['elevated']}"
+        hdr1 = Text(no_wrap=True, overflow="crop")
+        hdr1.append("  ", style=f"{pal['dim']} {hdr_bg}")
+        hdr1.append(f"{'FILE : LINE':<{file_w}}", style=f"bold {pal['accent']} {hdr_bg}")
+        cx = 2 + file_w
+        if snip_w >= 8:
+            hdr1.append(" ", style=hdr_bg)
+            hdr1.append(f"{'MATCH EXCERPT':<{snip_w}}", style=f"bold {pal['dim']} {hdr_bg}")
+            cx += 1 + snip_w
+        hdr1.append(" ", style=hdr_bg)
+        meta_hdr = f"{'HITS':>4} {'SIZE':>7}" if show_size else f"{'HITS':>4}"
+        hdr1.append(f"{meta_hdr:>{meta_w}}", style=f"bold {pal['dim']} {hdr_bg}")
+        cx += 1 + meta_w
+        if cx < w:
+            hdr1.append(" " * (w - cx), style=hdr_bg)
+        _emit(hdr1)
+
+        # Line 2: Divider
+        out.append("─" * w + "\n", style=str(pal["track"]))
+
+        if not hits:
+            if running:
+                row_e = Text(f"  Searching inside files under {tail_clip(_single_line(root_raw), max(10, w - 32))}…", style=str(pal["warn"]), no_wrap=True, overflow="crop")
+                _emit(row_e)
+            elif stop_reason == "invalid_regex":
+                row_e = Text("  ! Invalid regular expression · fix syntax or press Alt+R", style=f"bold {pal['alert']}", no_wrap=True, overflow="crop")
+                _emit(row_e)
+            else:
+                _emit(Text("  No content matches found.", style=str(pal["dim"]), no_wrap=True, overflow="crop"))
+                if scanned_pdfs > 0:
+                    _emit(Text(f"  {scanned_pdfs} scanned PDF(s) skipped (no extractable text).", style=str(pal["warn"]), no_wrap=True, overflow="crop"))
+                _emit(Text("  Alt+R regex · Alt+E ext: · Alt+D deep · Esc clears", style=str(pal["dim"]), no_wrap=True, overflow="crop"))
+            return out
+
+        cap = max(1, h - 5)
+        cur_idx = max(0, min(app.explorer_right_cursor, len(hits) - 1))
+        start, end = _window_slice(len(hits), cur_idx, cap)
+        meta_bg = f"on {pal['panel']}"
+        line_y = 3
+        active_ex_idx = int(getattr(app, "content_match_cursor", 0) or 0)
+
+        for idx in range(start, end):
+            hit = hits[idx]
+            is_sel = idx == cur_idx
+            is_marked = app.marked.contains(hit.path)
+            self._row_indices.append((line_y, idx))
+
+            ex = None
+            if hit.excerpts:
+                ex_i = active_ex_idx % len(hit.excerpts) if is_sel else 0
+                ex = hit.excerpts[ex_i]
+
+            loc_tag = f":{_single_line(ex.location)}" if (ex is not None and ex.location) else ""
+            if len(loc_tag) > max(6, file_w // 2):
+                loc_tag = clip(loc_tag, max(6, file_w // 2)).rstrip()
+            rel_budget = max(4, file_w - len(loc_tag))
+            rel_txt = tail_clip(_single_line(hit.rel_path), rel_budget)
+            file_cell = f"{rel_txt}{loc_tag}"
+            if len(file_cell) < file_w:
+                file_pad = " " * (file_w - len(file_cell))
+            else:
+                file_pad = ""
+
+            cnt_txt = f"{hit.count:>3}×" if hit.count < 1000 else "999+"
+            sz_txt = fmt_bytes(hit.size) if hit.size is not None else "—"
+            meta_cell = f"{cnt_txt:>4} {sz_txt:>7}" if show_size else f"{cnt_txt:>4}"
+            meta_cell = clip(meta_cell, meta_w)
+            if len(meta_cell) < meta_w:
+                meta_cell = f"{meta_cell:>{meta_w}}"
+
+            prefix = "▸*" if (is_sel and is_marked) else ("▸ " if is_sel else ("* " if is_marked else "  "))
+            row = Text(no_wrap=True, overflow="crop")
+            if is_sel:
+                sel_bg = f"on {pal['selected']}"
+                row.append(prefix, style=f"bold {pal['accent']} {sel_bg}")
+                row.append(rel_txt, style=f"bold {pal['ink']} {sel_bg}")
+                if loc_tag:
+                    row.append(loc_tag, style=f"bold {pal['accent']} {sel_bg}")
+                if file_pad:
+                    row.append(file_pad, style=sel_bg)
+                if snip_w >= 8:
+                    row.append(" ", style=sel_bg)
+                    self._append_excerpt_cell(row, ex, snip_w, pal, selected=True)
+                row.append(" ", style=sel_bg)
+                row.append(meta_cell, style=f"bold {pal['accent']} {sel_bg}")
+                rem_pad = w - row.cell_len
+                if rem_pad > 0:
+                    row.append(" " * rem_pad, style=sel_bg)
+            else:
+                row.append(prefix, style=f"bold {pal['accent']}" if is_marked else str(pal["dim"]))
+                row.append(rel_txt, style=f"bold {pal['accent']}" if is_marked else str(pal["source"]))
+                if loc_tag:
+                    row.append(loc_tag, style=str(pal["dim"]))
+                if file_pad:
+                    row.append(file_pad)
+                if snip_w >= 8:
+                    row.append(" ")
+                    self._append_excerpt_cell(row, ex, snip_w, pal, selected=False)
+                row.append(" ", style=meta_bg)
+                row.append(meta_cell, style=f"{pal['ink']} {meta_bg}")
+                rem_pad = w - row.cell_len
+                if rem_pad > 0:
+                    row.append(" " * rem_pad, style=meta_bg)
+
+            _emit(row)
+            line_y += 1
+
+        foot = Text(no_wrap=True, overflow="crop")
+        if w >= 60:
+            foot.append("  n/N", style=f"bold {pal['accent']}")
+            foot.append(" match · ", style=str(pal["dim"]))
+            foot.append("↵", style=f"bold {pal['accent']}")
+            foot.append(" Open · ", style=str(pal["dim"]))
+            foot.append("g", style=f"bold {pal['accent']}")
+            foot.append(" reveal · ", style=str(pal["dim"]))
+            foot.append("Alt+R", style=f"bold {pal['accent']}")
+            foot.append(" regex · ", style=str(pal["dim"]))
+            foot.append("Esc", style=f"bold {pal['accent']}")
+            foot.append(" clear", style=str(pal["dim"]))
+        else:
+            foot.append("  n/N", style=f"bold {pal['accent']}")
+            foot.append(" hit · ", style=str(pal["dim"]))
+            foot.append("g", style=f"bold {pal['accent']}")
+            foot.append(" tree · ", style=str(pal["dim"]))
+            foot.append("Esc", style=f"bold {pal['accent']}")
+            foot.append(" clear", style=str(pal["dim"]))
+        foot.truncate(w, overflow="crop")
+        out.append_text(foot)
+        return out
+
+    @staticmethod
+    def _append_excerpt_cell(
+        row: Text,
+        ex: object | None,
+        snip_w: int,
+        pal: dict[str, str],
+        *,
+        selected: bool,
+    ) -> None:
+        """Append sanitized, width-bounded match excerpt with highlighted match span."""
+        base_style = f"bold {pal['ink']} on {pal['selected']}" if selected else str(pal["ink"])
+        hl_style = f"bold {pal['ground']} on {pal['accent']}"
+        if ex is None:
+            row.append(" " * snip_w, style=base_style)
+            return
+        raw_txt = _single_line(str(getattr(ex, "text", "") or ""))
+        cs = int(getattr(ex, "col_start", -1))
+        ce = int(getattr(ex, "col_end", -1))
+        if not raw_txt:
+            row.append(" " * snip_w, style=base_style)
+            return
+        # Window excerpt around [cs, ce] if wider than snip_w
+        if len(raw_txt) > snip_w:
+            if 0 <= cs <= ce <= len(raw_txt):
+                win_start = max(0, cs - max(4, snip_w // 4))
+                win_end = min(len(raw_txt), win_start + max(1, snip_w - 1))
+                if win_end - win_start < max(1, snip_w - 1):
+                    win_start = max(0, win_end - max(1, snip_w - 1))
+                prefix = "…" if win_start > 0 else ""
+                body_len = max(1, snip_w - len(prefix))
+                sliced = raw_txt[win_start : win_start + body_len]
+                disp = prefix + sliced
+                shift = len(prefix) - win_start
+                cs = max(len(prefix), min(len(disp), cs + shift))
+                ce = max(cs, min(len(disp), ce + shift))
+            else:
+                disp = clip(raw_txt, snip_w).rstrip()
+                cs, ce = -1, -1
+        else:
+            disp = raw_txt
+
+        if 0 <= cs < ce <= len(disp):
+            if cs > 0:
+                row.append(disp[:cs], style=base_style)
+            row.append(disp[cs:ce], style=hl_style)
+            if ce < len(disp):
+                row.append(disp[ce:], style=base_style)
+        else:
+            row.append(disp, style=base_style)
+        pad = snip_w - len(disp)
+        if pad > 0:
+            row.append(" " * pad, style=base_style)
+
     def render(self) -> Text:
         app: FolioApp = self.app  # type: ignore[assignment]
-        w = max(24, self.content_size.width or 48)
+        w = self.content_size.width if self.content_size.width > 0 else 48
         h = max(8, self.content_size.height or 24)
+        if getattr(app, "explorer_content_active", False):
+            return self._render_content_drawer(app, w, h)
         if app.explorer_finder_active:
-            return self._render_finder(app, w, h)
+            return self._render_finder(app, max(24, w), h)
 
         pal = app.pal
         out = Text(no_wrap=True, overflow="crop")
