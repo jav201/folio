@@ -33,3 +33,5 @@
 2026-12-12T20:23:03Z · dev-flow E3 inc-3 Design review · checks 1 ran · 1 pass · 0 fail · findings 9 · major 8 · ruled 9 · after E2 · PASS · model gemini-4-neon
 2026-12-12T20:24:15Z · dev-flow E4 inc-3 Build · checks 4 ran · 4 pass · 0 fail · tests 79 · skipped 0 · expected 0 · links 4 · gaps 0 · cases 46 · mutants 11 · killed 11 · ruled 0 · after E2 · PASS · model gemini-4-neon
 2026-12-12T20:25:24Z · dev-flow E5 inc-3 Validate · checks 5 ran · 5 pass · 0 fail · tests 79 · skipped 0 · expected 0 · us 2 · req 11 · ears 11 · slice 18 · warnings 0 · links 5 · gaps 0 · sections 5 · evidence 8 · cases 46 · after E4 · PASS · model gemini-4-neon
+2026-12-12T20:27:12Z · dev-flow E1 inc-4 Requirements · checks 3 ran · 2 pass · 1 fail · increments 6 · stories 9 · us 2 · req 8 · ears 6 · slice 17 · warnings 0 · links 1 · gaps 0 · after E0 · FAIL · model gemini-4-neon
+2026-12-12T20:27:22Z · dev-flow E1 inc-4 Requirements · checks 3 ran · 3 pass · 0 fail · increments 6 · stories 9 · us 2 · req 8 · ears 8 · slice 17 · warnings 0 · links 1 · gaps 0 · after E0 · PASS · model gemini-4-neon
