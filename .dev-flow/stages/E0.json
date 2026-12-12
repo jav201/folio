@@ -1,0 +1,25 @@
+{
+ "form": 2,
+ "skill": "dev-flow",
+ "stage": "E0",
+ "unit": "",
+ "title": "Plan",
+ "result": "PASS",
+ "summary": "dev-flow E0 Plan \u00b7 checks 1 ran \u00b7 1 pass \u00b7 0 fail \u00b7 increments 6 \u00b7 stories 9 \u00b7 PASS",
+ "time": "2026-12-12T17:22:14Z",
+ "checks_sha256": "e98b122d9a9164b2047ec68f8b7d66dcf4e6fe5c1a01fd725dcf915568f830b3",
+ "inputs_sha256": "3bee0f55f052a7fc8d1a413ba9a88a8e23f733a862da76209b9b39bc40428b42",
+ "requires": [],
+ "results": [
+  {
+   "id": "E0-plan",
+   "exit": 0,
+   "passed": true,
+   "counts": {
+    "increments": 6,
+    "stories": 9
+   }
+  }
+ ],
+ "seal": "75f175e4d3e08eb006d2174405518ef3bfc5ef3508b44582dc8d4c445ac8d0a2"
+}

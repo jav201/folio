@@ -1,0 +1,201 @@
+{
+  "title": "folio v2.0 Revamp — Round 6: Smart Places, Network-Safe Locked Folders, Search 2.0 (Ext+Regex), and Built-In Bash Terminal",
+  "subtitle": "3 structurally distinct architectures compared across 3 scenes x 2 pinned sizes (150x44 half-1440p and 120x34 laptop). Pick one option OR recombine surfaces (e.g., Option C's bottom-grouped locked folders + Option A's Search bar + Option B's right-height Bash split).",
+  "question": "Which option — or per-surface recombination (Smart Places, Locked Folders, Search 2.0, Built-In Bash) — should we lock before Stage E1 requirements?",
+  "variants": [
+    {
+      "id": "A",
+      "name": "Option A — Integrated Rail & Slide-Up Drawers (Zero-Mode-Switch Continuity)",
+      "summary": "Keeps Smart Places + Drives inside Explorer's left rail, auto-skips inline grayed-out restricted folders, runs Search 2.0 from a unified top bar (+ conditional 1-row Regex cheat strip) with match-centered Dossier, and slides a full-width Bash terminal up from the bottom (` / Ctrl+T).",
+      "pros": [
+        "Zero modal popups: Smart Places, Explorer folders, Search 2.0, and Bash all live inside the main folio layout seamlessly",
+        "Full-width Bottom Bash Drawer preserves long lines for grep/git/pipes while files stay visible directly above",
+        "Inline dimmed locked folders auto-skip smoothly on up/down with zero cursor stalls"
+      ],
+      "cons": [
+        "Bottom Bash Drawer shares vertical height (~11-14 rows), so very long command output scrolls more than a full-height side split",
+        "Smart Places are in Explorer's left rail rather than permanently visible inside Workbench QuickDock"
+      ],
+      "frames": [
+        {
+          "label": "Scene 1 · Smart Places + [NET] Drive + Auto-Skip Locked (150x44)",
+          "path": "captures/png/optA__places_net_150x44.png",
+          "size": "150x44",
+          "callouts": [
+            "Left rail combines Auto-Recommended Smart Places ([1D], [VS], [QA], [GIT], [CD]) above Drives ([NET] + offline indicator)",
+            "Restricted SMB folders render muted gray with locked badge and auto-skip cleanly; Ctrl+L top bar surfaces detected Clipboard path"
+          ]
+        },
+        {
+          "label": "Scene 1 · Smart Places + [NET] Drive + Auto-Skip Locked (120x34)",
+          "path": "captures/png/optA__places_net_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "At 120x34 Dossier tucks cleanly so Smart Places, Folders, and Live Files remain wide and unclipped"
+          ]
+        },
+        {
+          "label": "Scene 2 · Unified Search 2.0 (Content + ext: + Regex Cheat) (150x44)",
+          "path": "captures/png/optA__search_regex_150x44.png",
+          "size": "150x44",
+          "callouts": [
+            "Top bar holds Pattern + [CONTENT] + [ext:a2l,c,h] + [.* REGEX] pills; conditional 1-row Regex Cheat + VALID indicator below",
+            "Live Dossier jumps straight to line 14 with illuminated regex match span instead of fixed head/tail"
+          ]
+        },
+        {
+          "label": "Scene 2 · Unified Search 2.0 (Content + ext: + Regex Cheat) (120x34)",
+          "path": "captures/png/optA__search_regex_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "Match list + match-centered preview + Regex Cheat strip all remain readable at laptop 120x34"
+          ]
+        },
+        {
+          "label": "Scene 3 · Slide-Up Full-Width Bottom Bash Terminal (150x44)",
+          "path": "captures/png/optA__bash_term_150x44.png",
+          "size": "150x44",
+          "callouts": [
+            "Full-width Git Bash drawer runs grep/git/wc with ANSI colors, synced cwd, {path}/{marked} tokens, and Alt+! fullscreen handoff"
+          ]
+        },
+        {
+          "label": "Scene 3 · Slide-Up Full-Width Bottom Bash Terminal (120x34)",
+          "path": "captures/png/optA__bash_term_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "Left rail tucks at 120x34 while Folders, Files, Dossier, and full-width Bash drawer all fit cleanly"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "name": "Option B — Launchpad Deck + Split Search Sheet + Full-Height Right Bash",
+      "summary": "Uses a rich toggleable Smart Places Launchpad Deck (with full paths + Clipboard banner), allows hovering locked folders so the inspector explains WinError 5 (blocking open/mark), opens a dedicated 2-row Search 2.0 Sheet with clickable Regex preset chips, and swaps the right Dossier slot into a full-height Bash terminal.",
+      "pros": [
+        "Full-height Right Bash Terminal (~38 rows!) gives generous room for long grep, find, and git log sessions without squishing file lists",
+        "Smart Places Launchpad shows full Windows paths + freshness timestamps + prominent Clipboard Path banner, then disappears completely once browsing",
+        "Dedicated Search 2.0 Sheet separates Pattern and Ext inputs cleanly with preset regex chips; hoverable locked folders still let you press y to copy the path"
+      ],
+      "cons": [
+        "Opening Right Bash temporarily replaces the Live Dossier preview until toggled back",
+        "Allowing cursor hover on locked folders adds extra down-arrow steps when scrolling through many restricted IT folders"
+      ],
+      "frames": [
+        {
+          "label": "Scene 1 · Smart Places Launchpad + Hover-Locked Inspector (150x44)",
+          "path": "captures/png/optB__places_net_150x44.png",
+          "size": "150x44",
+          "callouts": [
+            "Launchpad lists full paths + ages + Clipboard Path Detected banner; right panel explains NTFS ACL denial on hovered locked folder while blocking open/mark"
+          ]
+        },
+        {
+          "label": "Scene 1 · Smart Places Launchpad + Hover-Locked Inspector (120x34)",
+          "path": "captures/png/optB__places_net_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "All three panels stay crisp at 120x34 with zero overlap"
+          ]
+        },
+        {
+          "label": "Scene 2 · Dedicated Split Search 2.0 Sheet + Regex Presets (150x44)",
+          "path": "captures/png/optB__search_regex_150x44.png",
+          "size": "150x44",
+          "callouts": [
+            "Structured Pattern + Ext header with clickable Regex preset chips (\\d+, a|b, ^start, end$, .*) above a wide 56/44 match+preview split"
+          ]
+        },
+        {
+          "label": "Scene 2 · Dedicated Split Search 2.0 Sheet + Regex Presets (120x34)",
+          "path": "captures/png/optB__search_regex_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "Sheet maximizes preview width for match-centered code inspection at 120x34"
+          ]
+        },
+        {
+          "label": "Scene 3 · Full-Height Right-Column Bash Split (150x44)",
+          "path": "captures/png/optB__bash_term_150x44.png",
+          "size": "150x44",
+          "callouts": [
+            "Swaps Dossier into a 38-row tall embedded Bash pane beside full-height Folders + Files"
+          ]
+        },
+        {
+          "label": "Scene 3 · Full-Height Right-Column Bash Split (120x34)",
+          "path": "captures/png/optB__bash_term_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "Full vertical height for Bash output even on a 34-row laptop window"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "name": "Option C — Persistent QuickDock Auto-Places + Bottom-Grouped Restricted + Tabbed Console",
+      "summary": "Puts AUTO-PLACES [a-e] permanently inside QuickDock (visible in both Workbench and Explorer), separates all restricted folders under a bottom dimmed divider (100% uninterrupted accessible folders at top), and upgrades the bottom Cockpit into a 3-tab Workbench Console ([1 BASH] [2 QUEUE] [3 LOG]).",
+      "pros": [
+        "Separating restricted folders under a bottom divider keeps the accessible folder list 100% clean and uninterrupted while still showing what is locked",
+        "Auto-Places [a-e] + [v] Clipboard stay 1 key away inside QuickDock across BOTH Workbench and Explorer",
+        "Tabbed Bottom Console unifies Bash, Marked Queue, and Activity Log into one familiar dock slot without losing QuickDock or Dossier"
+      ],
+      "cons": [
+        "Persistent QuickDock uses 23-25 columns permanently, giving slightly narrower center panes at 120x34",
+        "Bottom-grouping locked folders departs from strict alphabetical order (accessible sorted first, locked sorted below)"
+      ],
+      "frames": [
+        {
+          "label": "Scene 1 · Persistent QuickDock Auto-Places + Bottom-Grouped Locked (150x44)",
+          "path": "captures/png/optC__places_net_150x44.png",
+          "size": "150x44",
+          "callouts": [
+            "QuickDock shows Pins [1-3] + AUTO-PLACES [a-e] + [v] Clipboard + Drives; center pane groups 4 accessible folders above a muted RESTRICTED (4) divider"
+          ]
+        },
+        {
+          "label": "Scene 1 · Persistent QuickDock Auto-Places + Bottom-Grouped Locked (120x34)",
+          "path": "captures/png/optC__places_net_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "Clean 3-pane layout at 120x34 with zero locked-folder clutter interrupting the top list"
+          ]
+        },
+        {
+          "label": "Scene 2 · Inline Search 2.0 + QuickDock + Match Dossier (150x44)",
+          "path": "captures/png/optC__search_regex_150x44.png",
+          "size": "150x44",
+          "callouts": [
+            "QuickDock stays visible on left while Search 2.0 streams regex+ext hits in center and match-centered preview on right"
+          ]
+        },
+        {
+          "label": "Scene 2 · Inline Search 2.0 + QuickDock + Match Dossier (120x34)",
+          "path": "captures/png/optC__search_regex_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "Compact laptop fit preserving QuickDock + hits + match-centered Dossier"
+          ]
+        },
+        {
+          "label": "Scene 3 · Tabbed Bottom Console ([1 BASH] [2 QUEUE] [3 LOG]) (150x44)",
+          "path": "captures/png/optC__bash_term_150x44.png",
+          "size": "150x44",
+          "callouts": [
+            "Unifies Bash, Marked Queue, and Activity Log into 1 tabbed bottom panel while QuickDock, Folders, Files, and Dossier stay visible"
+          ]
+        },
+        {
+          "label": "Scene 3 · Tabbed Bottom Console ([1 BASH] [2 QUEUE] [3 LOG]) (120x34)",
+          "path": "captures/png/optC__bash_term_120x34.png",
+          "size": "120x34",
+          "callouts": [
+            "Compact tabbed bottom Bash fits cleanly at 120x34"
+          ]
+        }
+      ]
+    }
+  ]
+}
