@@ -95,6 +95,7 @@
 | discover_vscode_places | src/folio/places.py | R-PL-003 |
 | discover_shell_history_places | src/folio/places.py | R-PL-003 |
 | discover_places | src/folio/places.py | R-PL-004 |
+| read_clipboard_text | src/folio/places.py | R-PL-005 |
 | detect_clipboard_path | src/folio/places.py | R-PL-005 |
 | complete_path_prefix | src/folio/places.py | R-PL-005 |
 | BookmarkStore.dismiss_place | src/folio/bookmarks.py | R-BK-003 |
