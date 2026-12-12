@@ -124,12 +124,20 @@ def _option_texts(ol: OptionList) -> list[str]:
     return texts
 
 
+def _strip_win_prefix(path: str) -> str:
+    if path.startswith("\\\\?\\UNC\\"):
+        return "\\\\" + path[8:]
+    if path.startswith("\\\\?\\"):
+        return path[4:]
+    return path
+
+
 def _setup_denied_dir(
     path: Path,
     monkeypatch: pytest.MonkeyPatch,
     cleanup_paths: list[Path],
 ) -> None:
-    """Make `path` truly unreadable via chmod 0o000; fall back to os.scandir fault if running as root."""
+    """Make `path` truly unreadable via chmod 0o000; fall back to os.scandir fault if running as root or on Windows."""
     path.mkdir(parents=True, exist_ok=True)
     os.chmod(path, 0o000)
     cleanup_paths.append(path)
@@ -139,12 +147,12 @@ def _setup_denied_dir(
     except PermissionError:
         return
 
-    denied_key = norm_key(str(path))
+    denied_key = norm_key(_strip_win_prefix(str(path)))
     orig_scandir = os.scandir
 
     def _wrapped_scandir(target="."):
         raw = os.fspath(target)
-        if norm_key(str(raw)) == denied_key:
+        if norm_key(_strip_win_prefix(str(raw))) == denied_key:
             raise PermissionError(errno.EACCES, "Permission denied", raw)
         return orig_scandir(target)
 

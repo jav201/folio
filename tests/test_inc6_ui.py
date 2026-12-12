@@ -16,6 +16,7 @@ import json
 import os
 import shlex
 import signal
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -164,7 +165,30 @@ async def _wait_for_pid_file(pid_file: Path, pilot: Any, timeout: float = 3.0) -
     return None
 
 
+def _sleeper_cmd(pid_file: Path, seconds: int = 20) -> str:
+    if os.name == "nt":
+        py_exe = sys.executable.replace("\\", "/")
+        pf = str(pid_file).replace("\\", "/")
+        script = f"import os,pathlib,time;pathlib.Path({pf!r}).write_text(str(os.getpid()),encoding='utf-8');time.sleep({seconds})"
+        return f"{shlex.quote(py_exe)} -c {shlex.quote(script)}"
+    return f"sleep {seconds} & echo $! > {shlex.quote(str(pid_file))}; wait"
+
+
 def _pid_is_live(pid: int) -> bool:
+    if os.name == "nt":
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        handle = kernel32.OpenProcess(0x1000, False, int(pid))
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong(0)
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return False
+            return code.value == 259  # STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -197,10 +221,19 @@ def _wait_for_pid_dead(pid: int, timeout: float = 2.5) -> bool:
 def _force_kill_pid_if_live(pid: int | None) -> None:
     if pid is None or not _pid_is_live(pid):
         return
-    try:
-        os.kill(pid, signal.SIGKILL)
-    except OSError:
-        pass
+    if os.name == "nt":
+        subprocess.run(
+            ["taskkill", "/F", "/T", "/PID", str(pid)],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+    else:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
 
 
 def _static_plain(widget: Static) -> str:
@@ -970,11 +1003,11 @@ async def test_bash_drawer_ctrl_c_cancels_live_sleep_and_clears_idle_input(tmp_p
             await pilot.press("grave_accent")
             await pilot.pause()
 
-            # Launch a real long-running sleep process recording its PID
-            inp.value = f"sleep 20 & echo $! > {shlex.quote(str(pid_file))}; wait"
+            # Launch a real long-running sleep process recording its native OS PID
+            inp.value = _sleeper_cmd(pid_file, seconds=20)
             await pilot.press("enter")
 
-            child_pid = await _wait_for_pid_file(pid_file, pilot, timeout=3.0)
+            child_pid = await _wait_for_pid_file(pid_file, pilot, timeout=5.0)
             assert child_pid is not None, "Long-running bash child did not start"
             assert app.bash_running is True
             assert _pid_is_live(child_pid) is True
@@ -1096,10 +1129,10 @@ async def test_bash_drawer_on_unmount_terminates_active_child_process(tmp_path: 
             await pilot.press("grave_accent")
             await pilot.pause()
 
-            inp.value = f"sleep 25 & echo $! > {shlex.quote(str(pid_file))}; wait"
+            inp.value = _sleeper_cmd(pid_file, seconds=25)
             await pilot.press("enter")
 
-            child_pid = await _wait_for_pid_file(pid_file, pilot, timeout=3.0)
+            child_pid = await _wait_for_pid_file(pid_file, pilot, timeout=5.0)
             assert child_pid is not None, "Long-running bash child did not start"
             assert app.bash_running is True
             assert _pid_is_live(child_pid) is True

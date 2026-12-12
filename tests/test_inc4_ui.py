@@ -118,12 +118,44 @@ def _fg_hex(rendered: Text, needle: str, start: int = 0) -> str | None:
     return style.color.get_truecolor().hex.upper()
 
 
+import struct
+
+
+def _strip_win_prefix(path: str) -> str:
+    if path.startswith("\\\\?\\UNC\\"):
+        return "\\\\" + path[8:]
+    if path.startswith("\\\\?\\"):
+        return path[4:]
+    return path
+
+
+def _build_local_lnk_bytes(local_path: str) -> bytes:
+    """Build a minimal valid MS-SHLLINK (.lnk) targeting a local directory for Windows Quick Access tests."""
+    clsid = bytes.fromhex("0114020000000000c000000000000046")
+    header = struct.pack("<I", 0x4C) + clsid + struct.pack("<II", 0x02, 0x10) + b"\x00" * 48
+    vol_id = struct.pack("<IIII", 17, 3, 0x12345678, 16) + b"\x00"
+    hdr_size = 0x1C
+    local_ansi = local_path.encode("cp1252", errors="replace") + b"\x00"
+    suffix_ansi = b"\x00"
+    vol_off = hdr_size
+    local_off = vol_off + len(vol_id)
+    suffix_off = local_off + len(local_ansi)
+    total = suffix_off + len(suffix_ansi)
+    link_info = (
+        struct.pack("<IIIIIII", total, hdr_size, 0x01, vol_off, local_off, 0, suffix_off)
+        + vol_id
+        + local_ansi
+        + suffix_ansi
+    )
+    return header + link_info
+
+
 def _setup_denied_dir(
     path: Path,
     monkeypatch: pytest.MonkeyPatch,
     cleanup_paths: list[Path],
 ) -> None:
-    """Make `path` truly unreadable via chmod 0o000; fall back to os.scandir fault if running as root."""
+    """Make `path` truly unreadable via chmod 0o000; fall back to os.scandir fault if running as root or on Windows."""
     path.mkdir(parents=True, exist_ok=True)
     os.chmod(path, 0o000)
     cleanup_paths.append(path)
@@ -133,12 +165,12 @@ def _setup_denied_dir(
     except PermissionError:
         return
 
-    denied_key = norm_key(str(path))
+    denied_key = norm_key(_strip_win_prefix(str(path)))
     orig_scandir = os.scandir
 
     def _wrapped_scandir(target="."):
         raw = os.fspath(target)
-        if norm_key(str(raw)) == denied_key:
+        if norm_key(_strip_win_prefix(str(raw))) == denied_key:
             raise PermissionError(errno.EACCES, "Permission denied", raw)
         return orig_scandir(target)
 
@@ -172,18 +204,22 @@ def _seed_real_smart_places(user_home: Path, tmp_path: Path) -> dict[str, Path]:
 
     vs_dir = tmp_path / "vs_proj"
     vs_dir.mkdir(parents=True, exist_ok=True)
-    vs_storage = user_home / ".config" / "Code" / "User" / "globalStorage" / "storage.json"
-    vs_storage.parent.mkdir(parents=True, exist_ok=True)
-    vs_storage.write_text(
-        json.dumps({"openedPathsList": {"entries": [{"folderUri": vs_dir.as_uri()}]}}),
-        encoding="utf-8",
-    )
+    vs_payload = json.dumps({"openedPathsList": {"entries": [{"folderUri": vs_dir.as_uri()}]}})
+    for vs_storage in (
+        user_home / ".config" / "Code" / "User" / "globalStorage" / "storage.json",
+        user_home / "AppData" / "Roaming" / "Code" / "User" / "globalStorage" / "storage.json",
+    ):
+        vs_storage.parent.mkdir(parents=True, exist_ok=True)
+        vs_storage.write_text(vs_payload, encoding="utf-8")
 
     qa_dir = tmp_path / "qa_dir"
     qa_dir.mkdir(parents=True, exist_ok=True)
     gtk_bm = user_home / ".config" / "gtk-3.0" / "bookmarks"
     gtk_bm.parent.mkdir(parents=True, exist_ok=True)
     gtk_bm.write_text(f"{qa_dir.as_uri()} QuickPin\n", encoding="utf-8")
+    win_recent = user_home / "AppData" / "Roaming" / "Microsoft" / "Windows" / "Recent"
+    win_recent.mkdir(parents=True, exist_ok=True)
+    (win_recent / "QuickPin.lnk").write_bytes(_build_local_lnk_bytes(str(qa_dir)))
 
     git_dir = user_home / "Github" / "ecu_app"
     (git_dir / ".git").mkdir(parents=True, exist_ok=True)
@@ -1927,7 +1963,10 @@ async def test_r_hub_002_hub_actions_preserved_on_bookmark_root_rows(tmp_path: P
 
 
 @pytest.mark.asyncio
-async def test_e5_f10_f11_f12_f13_f14_f16_f17_and_drive_activation(tmp_path: Path):
+async def test_e5_f10_f11_f12_f13_f14_f16_f17_and_drive_activation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
     """E5 regression suite covering F-10..F-14, F-16, F-17, and R-RAIL-002 drive activation."""
     from rich.cells import cell_len
 
@@ -2047,6 +2086,13 @@ async def test_e5_f10_f11_f12_f13_f14_f16_f17_and_drive_activation(tmp_path: Pat
     ro_dir.chmod(0o555)
     try:
         app_ro = _make_app(tmp_path, initial_path=sub_a, explore=True, bookmarks_path=ro_bm)
+        if os.name == "nt":
+            from folio.bookmarks import BookmarkStorageError
+
+            def _ro_save() -> None:
+                raise BookmarkStorageError("Simulated read-only bookmarks directory on Windows")
+
+            monkeypatch.setattr(app_ro.bookmarks, "save", _ro_save)
         async with app_ro.run_test(size=(120, 34), notifications=False) as pilot:
             await _wait_workers(app_ro, pilot)
             assert app_ro.dismiss_smart_place(str(p2)) is False

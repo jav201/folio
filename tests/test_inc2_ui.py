@@ -135,19 +135,27 @@ def _restore_modes(paths: Iterable[Path]) -> None:
                 pass
 
 
+def _strip_win_prefix(path: str) -> str:
+    if path.startswith("\\\\?\\UNC\\"):
+        return "\\\\" + path[8:]
+    if path.startswith("\\\\?\\"):
+        return path[4:]
+    return path
+
+
 def _patch_scandir_faults(
     monkeypatch: pytest.MonkeyPatch,
     *,
     denied_paths: Iterable[str | Path] = (),
     offline_paths: Iterable[str | Path] = (),
 ) -> None:
-    denied_keys = {norm_key(str(p)) for p in denied_paths}
-    offline_keys = {norm_key(str(p)) for p in offline_paths}
+    denied_keys = {norm_key(_strip_win_prefix(str(p))) for p in denied_paths}
+    offline_keys = {norm_key(_strip_win_prefix(str(p))) for p in offline_paths}
     orig_scandir = os.scandir
 
     def _wrapped_scandir(path="."):
         raw = os.fspath(path)
-        key = norm_key(str(raw))
+        key = norm_key(_strip_win_prefix(str(raw)))
         if key in denied_keys:
             raise PermissionError(errno.EACCES, "Permission denied", raw)
         if key in offline_keys:

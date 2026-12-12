@@ -1203,15 +1203,20 @@ def _parse_shell_cd_target(
         return None
 
     # Expand ~ strictly against injected home_dir
+    is_posix_target = _fs_platform(platform_name) != "nt"
     if target == "~":
         if home_dir is None:
             return None
-        target = str(home_dir)
+        target = home_dir.as_posix() if is_posix_target else str(home_dir)
     elif target.startswith(("~/", "~\\")):
         if home_dir is None:
             return None
         sub = target[2:].replace("\\", "/").lstrip("/")
-        target = str(home_dir / sub) if sub else str(home_dir)
+        if is_posix_target:
+            base = home_dir.as_posix().rstrip("/")
+            target = f"{base}/{sub}" if sub else (base or "/")
+        else:
+            target = str(home_dir / sub) if sub else str(home_dir)
     elif target.startswith("~"):
         return None
 

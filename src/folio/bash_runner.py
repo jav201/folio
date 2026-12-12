@@ -28,6 +28,7 @@ OUTPUT_BATCH_INTERVAL_S = 0.04
 _WIN_STUB_MARKERS = ("\\system32\\", "\\syswow64\\", "\\sysnative\\", "\\windowsapps\\")
 _WIN_DRIVE_RE = re.compile(r"^(?:\\\\\?\\)?([A-Za-z]):(?:[\\/](.*))?$")
 _WSL_MNT_RE = re.compile(r"^/mnt/([A-Za-z])(?:/(.*))?\Z")
+_MSYS_DRIVE_RE = re.compile(r"^/([A-Za-z])(?:/(.*))?\Z")
 _PLACEHOLDER_RE = re.compile(r"\{(?:path|dir|name|stem|marked|marked\[([^\]]*)\])\}")
 
 # Multi-stage CWE-150 ANSI sanitization regexes (linear-time, no catastrophic backtracking)
@@ -201,6 +202,21 @@ def from_wsl_path(wsl_path: str) -> str:
     m = _WSL_MNT_RE.match(wsl_path)
     if not m:
         return wsl_path
+    drive = m.group(1).upper()
+    rest = (m.group(2) or "").strip("/")
+    if not rest:
+        return f"{drive}:\\"
+    win_rest = "\\".join(part for part in rest.split("/") if part)
+    return f"{drive}:\\{win_rest}" if win_rest else f"{drive}:\\"
+
+
+def from_msys_path(msys_path: str) -> str:
+    """Translate Git Bash / MSYS2 `/<drive>/...` paths back to `<DRIVE>:\\...`; leave regular POSIX paths untouched."""
+    if not msys_path or "\x00" in msys_path or "\r" in msys_path or "\n" in msys_path:
+        return msys_path
+    m = _MSYS_DRIVE_RE.match(msys_path)
+    if not m:
+        return msys_path
     drive = m.group(1).upper()
     rest = (m.group(2) or "").strip("/")
     if not rest:
@@ -629,8 +645,10 @@ class BashRunner:
         resolved_cwd = start_cwd
         if captured_pwd:
             cand = captured_pwd
-            if backend.kind == "wsl" and _looks_windows_path(start_cwd):
+            if backend.kind == "wsl" and (_looks_windows_path(start_cwd) or os.name == "nt"):
                 cand = from_wsl_path(cand)
+            elif backend.kind == "git-bash" and (_looks_windows_path(start_cwd) or os.name == "nt"):
+                cand = from_msys_path(cand)
             if safe_is_dir(cand):
                 resolved_cwd = cand
 

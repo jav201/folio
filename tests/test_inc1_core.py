@@ -237,7 +237,7 @@ def _patch_native_scan_env(
 
 
 def _is_non_root() -> bool:
-    return not hasattr(os, "geteuid") or os.geteuid() != 0
+    return os.name != "nt" and hasattr(os, "geteuid") and os.geteuid() != 0
 
 
 # ---------------------------------------------------------------------------

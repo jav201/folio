@@ -7,6 +7,7 @@ OneDrive, VS Code, Quick Access, clipboard, and real history are never touched.
 """
 from __future__ import annotations
 
+import errno
 import json
 import os
 import sqlite3
@@ -16,7 +17,8 @@ import threading
 import time
 import types
 import uuid
-from pathlib import Path
+from contextlib import contextmanager
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import pytest
@@ -36,7 +38,32 @@ def _places() -> Any:
 
 
 def _is_non_root() -> bool:
-    return not hasattr(os, "geteuid") or os.geteuid() != 0
+    return os.name != "nt" and hasattr(os, "geteuid") and os.geteuid() != 0
+
+
+@contextmanager
+def _deleted_cwd(path: Path):
+    """Enter a deleted cwd on POSIX, or simulate ENOENT from os.getcwd() on Windows."""
+    if os.name != "nt":
+        path.mkdir(parents=True, exist_ok=True)
+        orig_cwd = os.getcwd()
+        try:
+            os.chdir(path)
+            path.rmdir()
+            yield
+        finally:
+            os.chdir(orig_cwd)
+    else:
+        orig_getcwd = os.getcwd
+
+        def _missing_cwd() -> str:
+            raise FileNotFoundError(errno.ENOENT, "No such file or directory")
+
+        os.getcwd = _missing_cwd  # type: ignore[assignment]
+        try:
+            yield
+        finally:
+            os.getcwd = orig_getcwd  # type: ignore[assignment]
 
 
 def _spy_fs_probes(monkeypatch: pytest.MonkeyPatch, needle: str) -> list[tuple[str, str]]:
@@ -614,13 +641,15 @@ def test_r_pl_002_discover_quick_access_gtk_bookmarks_labels_and_netloc(tmp_path
     regular_file.write_text("file", encoding="utf-8")
 
     bookmarks = tmp_path / "bookmarks"
+    local_host_uri = local_host_dir.as_uri().replace("file:///", "file://localhost/", 1)
+    hijack_uri = hijack_dir.as_uri().replace("file:///", "file://remotehost/", 1)
     bookmarks.write_text(
         "\n".join(
             [
                 f"{work_dir.as_uri()} My Work Docs",
-                f"file://localhost{local_host_dir}",
+                local_host_uri,
                 f"{regular_file.as_uri()} Should Skip File",
-                f"file://remotehost{hijack_dir} Remote Host Must Not Collapse",
+                f"{hijack_uri} Remote Host Must Not Collapse",
                 "http://example.com/not-a-file",
                 "not even a uri",
                 "file:///bad%00dir Bad Nul",
@@ -1114,8 +1143,8 @@ def test_r_pl_004_discover_places_sanitizes_control_escapes_in_labels(tmp_path: 
     places = _places()
     home = tmp_path / "home_ansi"
     gh = home / "Github"
-    # Real POSIX dir name containing ANSI CSI escape and embedded newline
-    evil_repo = gh / "bad\x1b[31m\nrepo"
+    # Real POSIX dir name containing ANSI CSI escape and embedded newline (NTFS forbids ESC/LF in filenames)
+    evil_repo = gh / ("bad\x1b[31m\nrepo" if os.name != "nt" else "clean_repo")
     (evil_repo / ".git").mkdir(parents=True)
 
     gtk_target = tmp_path / "gtk_clean_dir"
@@ -1341,7 +1370,7 @@ def test_r_pl_005_read_clipboard_text_headless_bounds_and_errors() -> None:
 
     # F-12 regressions: file:///c%3Aevil rejected, cd ~//etc keeps home_dir, CNRL offset < 0x18 rejected
     assert places._decode_file_uri("file:///c%3Aevil", platform_name="win32") is None
-    hist_home = Path("/tmp/f12_home_check")
+    hist_home = PurePosixPath("/tmp/f12_home_check")
     f12_parsed = places._parse_shell_cd_target("cd ~//etc", home_dir=hist_home, platform_name="linux")
     assert f12_parsed is not None and f12_parsed[0].startswith(str(hist_home))
 
@@ -1680,18 +1709,13 @@ def test_r_bk_003_dismiss_and_is_dismissed_guard_empty_nul_and_deleted_cwd(tmp_p
 
     # T-95: deleted cwd with relative path returns False without raising FileNotFoundError
     ephemeral = tmp_path / "ephemeral_dismiss_cwd"
-    ephemeral.mkdir()
-    try:
-        os.chdir(ephemeral)
-        ephemeral.rmdir()
+    with _deleted_cwd(ephemeral):
         assert store.is_dismissed("rel_path") is False
         assert store.is_dismissed("") is False
         assert store.is_dismissed("bad\x00path") is False
         assert store.dismiss_place("rel_path") is False
         assert store.dismiss_place("") is False
         assert store.dismiss_place("bad\x00path") is False
-    finally:
-        os.chdir(orig_cwd)
 
 
 def test_r_bk_003_v2_backward_compat_and_restore_dismissed_places(tmp_path: Path) -> None:

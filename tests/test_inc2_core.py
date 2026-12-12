@@ -34,8 +34,36 @@ from folio.fileops import (
 )
 
 
+from contextlib import contextmanager
+
+
 def _is_non_root() -> bool:
-    return not hasattr(os, "geteuid") or os.geteuid() != 0
+    return os.name != "nt" and hasattr(os, "geteuid") and os.geteuid() != 0
+
+
+@contextmanager
+def _deleted_cwd(path: Path):
+    """Enter a deleted cwd on POSIX, or simulate ENOENT from os.getcwd() on Windows."""
+    if os.name != "nt":
+        path.mkdir(parents=True, exist_ok=True)
+        orig_cwd = os.getcwd()
+        try:
+            os.chdir(path)
+            path.rmdir()
+            yield
+        finally:
+            os.chdir(orig_cwd)
+    else:
+        orig_getcwd = os.getcwd
+
+        def _missing_cwd() -> str:
+            raise FileNotFoundError(errno.ENOENT, "No such file or directory")
+
+        os.getcwd = _missing_cwd  # type: ignore[assignment]
+        try:
+            yield
+        finally:
+            os.getcwd = orig_getcwd  # type: ignore[assignment]
 
 
 def _patch_stat_for_target(
@@ -237,18 +265,12 @@ def test_r_bk_001_relink_with_deleted_cwd_and_relative_old_path_does_not_crash(
     store = BookmarkStore(storage_path=store_file)
 
     ephemeral = tmp_path / "ephemeral_cwd"
-    ephemeral.mkdir()
-    orig_cwd = os.getcwd()
-    try:
-        os.chdir(ephemeral)
-        ephemeral.rmdir()
+    with _deleted_cwd(ephemeral):
         # Deleted cwd with relative old_path must raise ValueError (not FileNotFoundError)
         with pytest.raises(ValueError):
             store.relink_path("rel_old_path", str(valid_resolved))
         # Relinking an existing absolute pin while a stored relative pin exists must succeed cleanly
         summary = store.relink_path(str(old_abs_offline), str(valid_resolved))
-    finally:
-        os.chdir(orig_cwd)
 
     assert summary.offline is False
     assert Path(summary.path).resolve() == valid_resolved
@@ -284,15 +306,10 @@ def test_r_bk_002_is_pinned_guards_empty_whitespace_nul_and_deleted_cwd(
 
     # T-55: deleted cwd with relative path "rel" returns False without raising FileNotFoundError
     ephemeral = tmp_path / "ephemeral_pinned"
-    ephemeral.mkdir()
-    try:
-        os.chdir(ephemeral)
-        ephemeral.rmdir()
+    with _deleted_cwd(ephemeral):
         assert store.is_pinned("rel") is False
         assert store.is_pinned("") is False
         assert store.is_pinned("bad\x00path") is False
-    finally:
-        os.chdir(orig_cwd)
 
 
 def test_r_bk_002_group_for_path_guards_empty_whitespace_nul_and_deleted_cwd(
@@ -320,15 +337,10 @@ def test_r_bk_002_group_for_path_guards_empty_whitespace_nul_and_deleted_cwd(
 
     # T-56: deleted cwd with relative path "rel" returns DEFAULT_GROUP without raising
     ephemeral = tmp_path / "ephemeral_group"
-    ephemeral.mkdir()
-    try:
-        os.chdir(ephemeral)
-        ephemeral.rmdir()
+    with _deleted_cwd(ephemeral):
         assert store.group_for_path("rel") == DEFAULT_GROUP
         assert store.group_for_path("") == DEFAULT_GROUP
         assert store.group_for_path("bad\x00path") == DEFAULT_GROUP
-    finally:
-        os.chdir(orig_cwd)
 
 
 def test_r_bk_002_all_roots_by_frecency_default_handles_hostile_and_locked_roots(
@@ -388,13 +400,8 @@ def test_r_bk_002_all_roots_by_frecency_default_handles_hostile_and_locked_roots
 
     # Under deleted cwd, all_roots_by_frecency still tolerates stored relative pin without crashing
     ephemeral = tmp_path / "ephemeral_frecency"
-    ephemeral.mkdir()
-    try:
-        os.chdir(ephemeral)
-        ephemeral.rmdir()
+    with _deleted_cwd(ephemeral):
         roots_deleted_cwd = store.all_roots_by_frecency()
-    finally:
-        os.chdir(orig_cwd)
 
     assert any(r.label == "Good" and r.offline is False for r in roots_deleted_cwd)
 
@@ -500,11 +507,7 @@ def test_r_fo_001_plan_transfer_copy_and_move_reject_hostile_and_restricted_path
 
     # Deleted cwd with relative source or destination must not raise FileNotFoundError
     ephemeral = tmp_path / "ephemeral_transfer_cwd"
-    ephemeral.mkdir()
-    orig_cwd = os.getcwd()
-    try:
-        os.chdir(ephemeral)
-        ephemeral.rmdir()
+    with _deleted_cwd(ephemeral):
         for verb in ("COPY", "MOVE"):
             p_rel_src = plan_transfer(verb, ["rel_src"], str(dst_dir))
             assert isinstance(p_rel_src, OperationPlan)
@@ -515,8 +518,6 @@ def test_r_fo_001_plan_transfer_copy_and_move_reject_hostile_and_restricted_path
             assert isinstance(p_rel_dst, OperationPlan)
             assert p_rel_dst.can_commit is False
             assert p_rel_dst.destination_error.strip() != ""
-    finally:
-        os.chdir(orig_cwd)
 
 
 def test_r_fo_001_plan_transfer_handles_injected_permission_os_and_keep_both_errors(

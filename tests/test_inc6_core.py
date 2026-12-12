@@ -13,6 +13,7 @@ import os
 import shlex
 import signal
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -226,17 +227,79 @@ def test_detect_bash_backend_windows_rejects_stubs_and_falls_back_to_wsl_or_none
     )
 
 
+def _pid_is_live(pid: int) -> bool:
+    if os.name == "nt":
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        handle = kernel32.OpenProcess(0x1000, False, int(pid))
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong(0)
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return False
+            return code.value == 259  # STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def _force_kill_pid(pid: int | None) -> None:
+    if pid is None:
+        return
+    if os.name == "nt":
+        subprocess.run(
+            ["taskkill", "/F", "/T", "/PID", str(pid)],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+    else:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+
+
+def _sleeper_cmd(pid_file: Path, seconds: int = 30) -> str:
+    if os.name == "nt":
+        py_exe = sys.executable.replace("\\", "/")
+        pf = str(pid_file).replace("\\", "/")
+        script = f"import os,pathlib,time;pathlib.Path({pf!r}).write_text(str(os.getpid()),encoding='utf-8');time.sleep({seconds})"
+        return f"{shlex.quote(py_exe)} -c {shlex.quote(script)}"
+    pid_tmp = pid_file.with_suffix(pid_file.suffix + ".tmp")
+    return (
+        f"sleep {seconds} & p=$!; "
+        f"printf '%s\\n' \"$p\" > {shlex.quote(str(pid_tmp))}; "
+        f"mv {shlex.quote(str(pid_tmp))} {shlex.quote(str(pid_file))}; "
+        f"wait"
+    )
+
+
 def test_detect_bash_backend_posix_host_fallback_and_absent():
-    """R-BASH-001/3: Real POSIX host detection, macOS lookup, /bin & /usr/bin fallback, and None."""
+    """R-BASH-001/3: Real host detection, macOS lookup, /bin & /usr/bin fallback, and None."""
     from folio.bash_runner import BashBackend, detect_bash_backend
 
-    # Real local Linux host detection (zero mocks)
+    # Real local host detection (zero mocks)
     real_backend = detect_bash_backend()
     assert real_backend is not None
-    assert real_backend.kind == "posix-bash"
-    assert real_backend.label == "BASH"
     assert os.path.isfile(real_backend.executable)
-    assert os.path.basename(real_backend.executable) == "bash"
+    if sys.platform == "win32":
+        assert real_backend.kind in {"git-bash", "wsl"}
+        assert real_backend.label in {"GIT BASH", "WSL"}
+        assert os.path.basename(real_backend.executable).casefold() in {"bash.exe", "wsl.exe"}
+    else:
+        assert real_backend.kind == "posix-bash"
+        assert real_backend.label == "BASH"
+        assert os.path.basename(real_backend.executable) == "bash"
 
     # macOS Homebrew bash via which
     mac_backend = detect_bash_backend(
@@ -841,14 +904,8 @@ def test_bash_runner_cancel_kills_live_sleep_process_group_without_orphans(tmp_p
     assert backend is not None
     runner = BashRunner()
 
-    pid_tmp = tmp_path / "child.pid.tmp"
     pid_file = tmp_path / "child.pid"
-    cmd = (
-        f"sleep 30 & p=$!; "
-        f"printf '%s\\n' \"$p\" > {shlex.quote(str(pid_tmp))}; "
-        f"mv {shlex.quote(str(pid_tmp))} {shlex.quote(str(pid_file))}; "
-        f"wait"
-    )
+    cmd = _sleeper_cmd(pid_file, seconds=30)
 
     finished: list[object] = []
     returned: list[object] = []
@@ -868,13 +925,13 @@ def test_bash_runner_cancel_kills_live_sleep_process_group_without_orphans(tmp_p
 
     child_pid: int | None = None
     try:
-        deadline = time.monotonic() + 3.0
-        while time.monotonic() < deadline and not pid_file.exists():
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline and not (pid_file.exists() and pid_file.read_text(encoding="utf-8").strip().isdigit()):
             time.sleep(0.02)
-        assert pid_file.exists(), "Child sleep process did not record its PID within 3s"
+        assert pid_file.exists(), "Child sleep process did not record its PID within 5s"
         child_pid = int(pid_file.read_text(encoding="utf-8").strip())
         # Confirm child process is genuinely alive before cancelling
-        os.kill(child_pid, 0)
+        assert _pid_is_live(child_pid) is True
 
         t0 = time.monotonic()
         signaled = runner.cancel()
@@ -883,29 +940,23 @@ def test_bash_runner_cancel_kills_live_sleep_process_group_without_orphans(tmp_p
         thread.join(timeout=5.0)
         elapsed = time.monotonic() - t0
         assert not thread.is_alive(), "BashRunner.run_command did not exit promptly after cancel()"
-        assert elapsed < 3.0
+        assert elapsed < 4.0
         assert len(returned) == 1
         assert len(finished) == 1
         assert returned[0].cancelled is True
         assert finished[0] == returned[0]
 
         # Confirm child sleep process in the process group was killed (no orphan left alive)
-        reap_deadline = time.monotonic() + 1.5
+        reap_deadline = time.monotonic() + 2.5
         child_gone = False
         while time.monotonic() < reap_deadline:
-            try:
-                os.kill(child_pid, 0)
-            except ProcessLookupError:
+            if not _pid_is_live(child_pid):
                 child_gone = True
                 break
             time.sleep(0.02)
         assert child_gone, f"Orphan child sleep process {child_pid} survived BashRunner.cancel()"
     finally:
-        if child_pid is not None:
-            try:
-                os.kill(child_pid, signal.SIGKILL)
-            except OSError:
-                pass
+        _force_kill_pid(child_pid)
 
 
 # ---------------------------------------------------------------------------
@@ -970,7 +1021,7 @@ def test_tools_bash_kind_loading_argv_expansion_real_capture_and_pause(tmp_path:
         args=(),
     )
     argv_in, cwd_in = build_tool_argv(spec_inline, target)
-    assert os.path.basename(argv_in[0]) == "bash"
+    assert os.path.basename(argv_in[0]).casefold() in {"bash", "bash.exe", "wsl.exe"}
     assert argv_in[1] == "-c"
     assert cwd_in == str(tmp_path)
     res_in = run_tool_capture("Inline Print", argv_in, cwd_in)
@@ -1122,8 +1173,9 @@ def test_build_tool_argv_bash_wsl_quoting_and_missing_backend_error(monkeypatch:
     )
 
     # Missing Bash backend raises ToolError
-    for var in ("ProgramFiles", "ProgramW6432", "ProgramFiles(x86)", "LocalAppData", "SystemRoot"):
+    for var in ("ProgramFiles", "ProgramW6432", "ProgramFiles(x86)", "LocalAppData", "SystemRoot", "WINDIR"):
         monkeypatch.delenv(var, raising=False)
+    monkeypatch.setattr(os.path, "isfile", lambda _p: False)
     with pytest.raises(ToolError) as exc_info:
         build_tool_argv(spec_inline, target, platform_name="win32", which=lambda _: None)
     assert "unsupported" not in str(exc_info.value).lower()
@@ -1218,33 +1270,39 @@ def test_build_tool_argv_bash_args_single_pass_wsl_composite_and_pause_newline(t
 
 
 def test_bash_runner_prespawn_on_finish_no_deadlock_sigterm_trapped_child_and_path_hygiene(tmp_path: Path):
-    """F-13, F-14, F-19: Pre-spawn on_finish releases lock, SIGTERM-trapped child is SIGKILLed, and path/sentinel edge cases hold."""
-    from folio.bash_runner import BashRunner, detect_bash_backend, from_wsl_path, to_wsl_path
+    """F-13, F-14, F-19: Pre-spawn on_finish releases lock, SIGTERM-trapped child is killed, and path/sentinel edge cases hold."""
+    from folio.bash_runner import BashRunner, detect_bash_backend, from_msys_path, from_wsl_path, to_wsl_path
 
     backend = detect_bash_backend()
     assert backend is not None
 
-    # F-19: to_wsl_path rejects //server/share; from_wsl_path uses \Z and ignores CR/LF
+    # F-19 & Windows Git Bash MSYS2 path translation
     assert to_wsl_path("//server/share") == ""
     assert from_wsl_path("/mnt/c\n") == "/mnt/c\n"
     assert from_wsl_path("/mnt/c/foo\n") == "/mnt/c/foo\n"
+    assert from_msys_path("/c/Users/dev/sub") == r"C:\Users\dev\sub"
+    assert from_msys_path("/c") == "C:\\"
+    assert from_msys_path("/c/") == "C:\\"
+    assert from_msys_path("/tmp/sub") == "/tmp/sub"
+    assert from_msys_path("/c/sub\n") == "/c/sub\n"
 
-    # F-19: multiline directory name does not leak sentinel text
-    nl_dir = tmp_path / "dir_a\ndir_b"
-    nl_dir.mkdir()
-    r_nl = BashRunner()
-    nl_chunks: list[str] = []
-    res_nl = r_nl.run_command(
-        backend,
-        f"cd {shlex.quote(str(nl_dir))} && echo inside",
-        str(tmp_path),
-        generation=1,
-        on_output=lambda _g, c: nl_chunks.append(c),
-    )
-    assert res_nl.returncode == 0
-    assert res_nl.cwd == str(tmp_path)
-    assert "__FOLIO_CWD_" not in "\n".join(nl_chunks)
-    assert "__FOLIO_CWD_" not in r_nl.plain_history_text()
+    # F-19: multiline directory name does not leak sentinel text (POSIX only; NTFS forbids LF in filenames)
+    if os.name != "nt":
+        nl_dir = tmp_path / "dir_a\ndir_b"
+        nl_dir.mkdir()
+        r_nl = BashRunner()
+        nl_chunks: list[str] = []
+        res_nl = r_nl.run_command(
+            backend,
+            f"cd {shlex.quote(str(nl_dir))} && echo inside",
+            str(tmp_path),
+            generation=1,
+            on_output=lambda _g, c: nl_chunks.append(c),
+        )
+        assert res_nl.returncode == 0
+        assert res_nl.cwd == str(tmp_path)
+        assert "__FOLIO_CWD_" not in "\n".join(nl_chunks)
+        assert "__FOLIO_CWD_" not in r_nl.plain_history_text()
 
     # F-13: on_finish calling plain_history_text() on pre-spawn cancelled gen never deadlocks
     r_lock = BashRunner()
@@ -1265,16 +1323,21 @@ def test_bash_runner_prespawn_on_finish_no_deadlock_sigterm_trapped_child_and_pa
     t_lock.join(timeout=2.0)
     assert not t_lock.is_alive()
 
-    # F-14: descendant trapping SIGTERM is escalated to SIGKILL cleanly without pipe hang
+    # F-14: descendant trapping SIGTERM (POSIX) or grandchild sleeper (Windows) is killed cleanly without pipe hang
     r_trap = BashRunner()
     pid_file = tmp_path / "trapped.pid"
     trap_done = threading.Event()
     trap_res: list[object] = []
+    trap_cmd = (
+        _sleeper_cmd(pid_file, seconds=15)
+        if os.name == "nt"
+        else f"(trap '' TERM; sleep 15 & echo $! > {shlex.quote(str(pid_file))}; wait)"
+    )
 
     def _run_trapped():
         res = r_trap.run_command(
             backend,
-            f"(trap '' TERM; sleep 15 & echo $! > {shlex.quote(str(pid_file))}; wait)",
+            trap_cmd,
             str(tmp_path),
             generation=1,
         )
@@ -1283,21 +1346,22 @@ def test_bash_runner_prespawn_on_finish_no_deadlock_sigterm_trapped_child_and_pa
 
     t_trap = threading.Thread(target=_run_trapped, daemon=True)
     t_trap.start()
-    deadline = time.monotonic() + 3.0
-    while time.monotonic() < deadline and not (pid_file.exists() and pid_file.read_text(encoding="utf-8").strip()):
-        time.sleep(0.03)
-    child_pid = int(pid_file.read_text(encoding="utf-8").strip())
-    assert r_trap.cancel() is True
-    assert trap_done.wait(timeout=3.0), "SIGKILL escalation failed on SIGTERM-trapped descendant"
-    t_trap.join(timeout=1.0)
-    # Verify trapped grandchild is dead (allow brief kernel reap)
-    reap_deadline = time.monotonic() + 1.0
-    alive = True
-    while time.monotonic() < reap_deadline:
-        try:
-            os.kill(child_pid, 0)
+    child_pid: int | None = None
+    try:
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline and not (pid_file.exists() and pid_file.read_text(encoding="utf-8").strip().isdigit()):
             time.sleep(0.03)
-        except ProcessLookupError:
-            alive = False
-            break
-    assert not alive, f"Trapped grandchild PID {child_pid} survived BashRunner.cancel()"
+        child_pid = int(pid_file.read_text(encoding="utf-8").strip())
+        assert r_trap.cancel() is True
+        assert trap_done.wait(timeout=4.0), "SIGKILL/taskkill escalation failed on descendant"
+        t_trap.join(timeout=1.0)
+        reap_deadline = time.monotonic() + 2.0
+        alive = True
+        while time.monotonic() < reap_deadline:
+            if not _pid_is_live(child_pid):
+                alive = False
+                break
+            time.sleep(0.03)
+        assert not alive, f"Trapped grandchild PID {child_pid} survived BashRunner.cancel()"
+    finally:
+        _force_kill_pid(child_pid)
