@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import ntpath
 import os
 import tempfile
 from dataclasses import dataclass
@@ -16,6 +17,7 @@ MAX_PINS_PER_GROUP = 9
 MAX_RECENTS = 24
 MAX_DESTS_PER_GROUP = 6
 MAX_COMMAND_HISTORY = 12
+MAX_DISMISSED_PLACES = 200
 DEFAULT_GROUP = "General"
 ARCHIVE_GROUP = "Archive"
 
@@ -97,11 +99,30 @@ def _clean_group(group: str | None) -> str:
 
 
 def _safe_norm_key(path: str) -> str:
-    """Normalize a path key safely, returning '' on empty/NUL input or deleted-CWD errors."""
+    """Normalize a path key safely, returning '' on empty/NUL input or deleted-CWD errors.
+
+    UNC paths strip trailing slashes/backslashes and casefold consistently across platforms.
+    """
     if not is_valid_path_input(path):
         return ""
+    raw = str(path)
+    norm_slash = raw.replace("/", "\\")
+    if norm_slash.lower().startswith("\\\\?\\unc\\"):
+        rest = norm_slash[8:].lstrip("\\")
+        if not rest:
+            return ""
+        normed = ntpath.normpath("\\\\" + rest).rstrip("\\")
+        return normed.casefold() if normed and normed != "\\\\" else ""
+    if (
+        norm_slash.startswith("\\\\")
+        and not norm_slash.startswith(("\\\\?\\", "\\\\.\\"))
+        and len(norm_slash) > 2
+        and norm_slash[2] != "\\"
+    ):
+        normed = ntpath.normpath(norm_slash).rstrip("\\")
+        return normed.casefold() if normed and normed != "\\\\" else ""
     try:
-        return norm_key(str(path))
+        return norm_key(raw)
     except (OSError, RuntimeError, ValueError):
         return ""
 
@@ -123,6 +144,7 @@ class BookmarkStore:
         self._destinations: list[RecentDestination] = []
         self._preferences: dict[str, str] = {}
         self._recent_commands: list[str] = []
+        self._dismissed_places: list[str] = []
         self._last_root: str = ""
         self._storage_error: str = ""
         self._loaded = False
@@ -179,6 +201,40 @@ class BookmarkStore:
     def recent_commands(self) -> tuple[str, ...]:
         self.load()
         return tuple(self._recent_commands)
+
+    @property
+    def dismissed_places(self) -> list[str]:
+        self.load()
+        return list(self._dismissed_places)
+
+    def dismiss_place(self, path: str) -> bool:
+        """Persist a dismissed Smart Place normalized key with newest-kept cap."""
+        self.load()
+        key = _safe_norm_key(path)
+        if not key or key in self._dismissed_places:
+            return False
+        self._dismissed_places.insert(0, key)
+        del self._dismissed_places[MAX_DISMISSED_PLACES:]
+        self._save()
+        return True
+
+    def is_dismissed(self, path: str) -> bool:
+        """Return True if path matches a dismissed Smart Place key safely."""
+        self.load()
+        key = _safe_norm_key(path)
+        if not key:
+            return False
+        return key in self._dismissed_places
+
+    def restore_dismissed_places(self) -> int:
+        """Clear all dismissed Smart Place keys, saving atomically if non-empty."""
+        self.load()
+        count = len(self._dismissed_places)
+        if count == 0:
+            return 0
+        self._dismissed_places.clear()
+        self._save()
+        return count
 
     def record_command(self, command: str) -> None:
         """Record an ad-hoc PowerShell command in MRU history (deduplicated, capped)."""
@@ -262,12 +318,24 @@ class BookmarkStore:
                         seen_cmds.add(ck)
                         cmds.append(c)
 
+        dismissed: list[str] = []
+        seen_dismissed: set[str] = set()
+        raw_dismissed = raw.get("dismissed_places", [])
+        if isinstance(raw_dismissed, list):
+            for item in raw_dismissed:
+                if isinstance(item, str) and is_valid_path_input(item):
+                    dk = _safe_norm_key(item)
+                    if dk and dk not in seen_dismissed and len(dismissed) < MAX_DISMISSED_PLACES:
+                        seen_dismissed.add(dk)
+                        dismissed.append(dk)
+
         last = raw.get("last_root", "")
         self._pins = pins
         self._recents = recents
         self._destinations = dests
         self._preferences = prefs
         self._recent_commands = cmds
+        self._dismissed_places = dismissed
         self._last_root = last if isinstance(last, str) else ""
         self._storage_error = ""
 
@@ -309,6 +377,7 @@ class BookmarkStore:
             ],
             "preferences": dict(self._preferences),
             "recent_commands": list(self._recent_commands),
+            "dismissed_places": list(self._dismissed_places),
         }
         tmp_path: str | None = None
         try:

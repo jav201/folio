@@ -8,6 +8,7 @@ import threading
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
+from types import MappingProxyType
 
 from rich.text import Text
 from textual.app import App, ComposeResult
@@ -59,6 +60,7 @@ from folio.explorer_widgets import ExplorerFilesFinderPane, MillerCurrentPane, M
 from folio.fs_safe import (
     AccessState,
     PathHealthCache,
+    is_network_path,
     is_valid_path_input,
     probe_dir_access,
     safe_is_dir,
@@ -82,10 +84,18 @@ from folio.op_modals import (
     HelpModal,
     NamePromptModal,
     OperationReviewModal,
+    PathJumpModal,
     ToolLauncherModal,
     TrashConfirmModal,
     ZipCreateModal,
     ZipExtractModal,
+)
+from folio.places import (
+    SmartPlace,
+    _place_norm_key,
+    detect_clipboard_path,
+    discover_places,
+    read_clipboard_text,
 )
 from folio.preview import (
     BIG_HEX_BYTES,
@@ -133,6 +143,7 @@ BIG_SCREEN_AUTO_WIDTH = 145
 BIG_SCREEN_MIN_WIDTH = 130
 COCKPIT_MIN_HEIGHT = 36
 EXPLORER_PREVIEW_DEBOUNCE_S = 0.09
+MAX_NAV_HISTORY = 64
 
 
 class ScanMessage(Message):
@@ -226,6 +237,16 @@ class PaneBAccessProbeMessage(Message):
 
 # Textual's camel_to_snake turns "PaneBAccess..." into "on_pane_baccess_..."; pin exact handler name.
 PaneBAccessProbeMessage.handler_name = "on_pane_b_access_probe_message"
+
+
+class PlacesDiscoveredMessage(Message):
+    def __init__(self, generation: int, places: tuple[SmartPlace, ...]) -> None:
+        super().__init__()
+        self.generation = generation
+        self.places = places
+
+
+PlacesDiscoveredMessage.handler_name = "on_places_discovered_message"
 
 
 def _safe_cwd() -> str:
@@ -393,6 +414,9 @@ class FolioCommands(Provider):
             ("Sort Explorer folders (o on Folders)", f"Current folder sort: {EXPLORER_SORT_LONG_LABELS.get(app.explorer_folder_sort, 'NAME A-Z')}", app.explorer_cycle_folder_sort),
             ("Sort Explorer files (o on Files / Shift+O)", f"Current file sort: {EXPLORER_SORT_LONG_LABELS.get(app.explorer_file_sort, 'NAME A-Z')}", app.explorer_cycle_file_sort),
             ("Open local folder (a)", "Scan a folder into the workbench", app.action_add_folder),
+            ("Jump to path / Smart Places (Ctrl+L)", "Fuzzy jump, clipboard path, Tab completion", app.action_path_jump),
+            ("Navigate Back in active pane (Alt+Left)", "Step backward through pane history", app.action_nav_back),
+            ("Navigate Forward in active pane (Alt+Right)", "Step forward through pane history", app.action_nav_forward),
             ("Go up to parent folder (Backspace / u)", "Navigate up one directory level (..)", app.action_parent_folder),
             ("Workspace Hub — all groups & frecency (Ctrl+O)", "Fuzzy search, archive/restore, filter #group", app.action_quick_jump),
             ("Switch active group ([ / ])", f"Current group: {app.active_group}", app.action_next_group),
@@ -516,8 +540,16 @@ class FolioApp(App[None]):
     #op-scroll { height: 1fr; border-top: tall $track; border-bottom: tall $track; margin-bottom: 1; }
     #op-buttons { height: 1; }
     #op-buttons Button { margin-right: 1; width: auto; min-width: 6; padding: 0 1; }
-    #jump-list { height: 8; margin-bottom: 1; background: $ground; border: tall $track; }
-    #jump-list:focus { border: tall $accent; }
+    #jump-dialog { width: 82%; max-width: 96; height: 22; max-height: 92%; background: $panel; border: heavy $accent; padding: 1 2; }
+    #jump-dialog #modal-title { height: 1; margin-bottom: 1; }
+    #jump-input { height: 1; border: none; padding: 0 1; background: $ground; color: $ink; margin: 0 0 1 0; }
+    #jump-input:focus { background: $selected; border-left: heavy $accent; }
+    #jump-clip-chip { height: 1; color: $accent; background: $elevated; padding: 0 1; margin: 0 0 1 0; }
+    #jump-list { height: 1fr; min-height: 4; background: $ground; border: none; margin-bottom: 1; }
+    #jump-list:focus { border-left: heavy $accent; }
+    #jump-list > .option-list--option-highlighted { background: $selected; color: $accent; text-style: bold; }
+    #jump-list:focus > .option-list--option-highlighted { background: $selected; color: $accent; text-style: bold; }
+    #jump-error { height: auto; max-height: 2; color: $alert; }
     #help-body { padding: 0; }
     #modal-buttons { height: 1; }
     #modal-buttons Button { margin-right: 1; width: auto; min-width: 6; padding: 0 1; }
@@ -557,6 +589,9 @@ class FolioApp(App[None]):
         Binding("n", "new_file", "New file", show=False),
         Binding("N", "new_folder", "New folder", show=False),
         Binding("a", "add_folder", "Add", show=False),
+        Binding("ctrl+l", "path_jump", "Jump path", show=False),
+        Binding("alt+left", "nav_back", "Back", show=False),
+        Binding("alt+right", "nav_forward", "Forward", show=False),
         Binding("backspace", "parent_folder", "Up", show=False),
         Binding("ctrl+o", "quick_jump", "Hub", show=False),
         Binding("left_square_bracket", "prev_group", "Prev grp", show=False),
@@ -719,6 +754,15 @@ class FolioApp(App[None]):
         self.pane_b_probe_generation: int = 0
         self._pane_b_probe_cancel: threading.Event | None = None
 
+        # Smart Places discovery & per-pane navigation history (inc-3)
+        self.smart_places: tuple[SmartPlace, ...] = ()
+        self.places_generation: int = 0
+        self._places_cancel: threading.Event | None = None
+        self._nav_back: dict[str, list[str]] = {"workbench": [], "pane_b": [], "explorer": []}
+        self._nav_forward: dict[str, list[str]] = {"workbench": [], "pane_b": [], "explorer": []}
+        self._nav_current: dict[str, str] = {}
+        self._nav_replaying: bool = False
+
         for p in PALETTES.values():
             t = p.tokens
             self.register_theme(Theme(
@@ -804,6 +848,7 @@ class FolioApp(App[None]):
             else:
                 self.log_event("No folder open · press a to add a folder")
         self._dispatch_pin_health_refresh()
+        self._dispatch_places_refresh()
         self.call_after_refresh(self._after_mount_ready)
 
     def _after_mount_ready(self) -> None:
@@ -841,6 +886,7 @@ class FolioApp(App[None]):
         self._cancel_explorer_preview()
         self._cancel_explorer_nav_workers()
         self._cancel_pin_health_worker()
+        self._cancel_places_worker()
         self._cancel_pane_b_probe_worker()
         if self.active_scanner is not None:
             self.active_scanner.cancel()
@@ -913,6 +959,284 @@ class FolioApp(App[None]):
                 self.query_one("#dock", QuickDock).refresh()
             except Exception:
                 pass
+
+    def _cancel_places_worker(self) -> None:
+        if self._places_cancel is not None:
+            self._places_cancel.set()
+            self._places_cancel = None
+        self.places_generation += 1
+
+    def _build_health_snapshot(self) -> dict[str, AccessState]:
+        """Collect cached access states on UI thread into a plain snapshot dict."""
+        snapshot: dict[str, AccessState] = {}
+        seen: set[str] = set()
+        candidates: list[str] = []
+        for bm in self.bookmarks.all_pins:
+            candidates.append(bm.path)
+        for rec in self.bookmarks.recents:
+            candidates.append(rec.path)
+        for anc in self.explorer_anchors:
+            candidates.append(anc.path)
+        for sp in self.smart_places:
+            candidates.append(sp.path)
+        for path in candidates:
+            key = _place_norm_key(path)
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            state = self.health_cache.get(path)
+            if state is not None:
+                snapshot[path] = state
+        return snapshot
+
+    def _dispatch_places_refresh(self) -> int:
+        if self._places_cancel is not None:
+            self._places_cancel.set()
+        self.places_generation += 1
+        gen = self.places_generation
+        cancel_ev = threading.Event()
+        self._places_cancel = cancel_ev
+
+        if not self.is_running:
+            return gen
+
+        pinned_keys = frozenset(
+            k for k in (_place_norm_key(b.path) for b in self.bookmarks.pins) if k
+        )
+        dismissed_keys = frozenset(self.bookmarks.dismissed_places)
+        health_snapshot = MappingProxyType(self._build_health_snapshot())
+
+        def _worker() -> None:
+            if cancel_ev.is_set():
+                return
+            places = discover_places(
+                pinned_keys=pinned_keys,
+                dismissed_keys=dismissed_keys,
+                health_cache=health_snapshot,
+                cancel_event=cancel_ev,
+            )
+            if cancel_ev.is_set():
+                return
+            self.post_message(PlacesDiscoveredMessage(gen, places))
+
+        self.run_worker(
+            _worker,
+            name=f"places-discover-{gen}",
+            group="folio-places",
+            thread=True,
+            exclusive=False,
+        )
+        return gen
+
+    def on_places_discovered_message(self, message: PlacesDiscoveredMessage) -> None:
+        if message.generation != self.places_generation:
+            return
+        filtered: list[SmartPlace] = []
+        for place in message.places:
+            if place.is_remote or is_network_path(place.path):
+                cached = self.health_cache.get(place.path)
+                if cached is None:
+                    trimmed = place.path.rstrip("\\/")
+                    if trimmed and trimmed != place.path:
+                        cached = self.health_cache.get(trimmed)
+                if cached in {"denied", "offline"}:
+                    continue
+            filtered.append(place)
+        self.smart_places = tuple(filtered)
+        if self.is_running and not isinstance(self.screen, ModalScreen):
+            try:
+                self.refresh_surfaces()
+            except Exception:
+                pass
+
+    def _active_nav_pane(self) -> str:
+        """Unified active navigation pane precedence: pane_b -> explorer -> workbench."""
+        if self._is_pane_b_active():
+            return "pane_b"
+        if self.view_mode == "explorer":
+            return "explorer"
+        return "workbench"
+
+    def _current_dir_for_pane(self, pane: str) -> str:
+        if pane == "pane_b":
+            return self.pane_b_dir or ""
+        if pane == "explorer":
+            return self.explorer_dir or ""
+        return self.root.path if self.root is not None else ""
+
+    def _record_nav_visit(self, pane: str, path: str) -> None:
+        """Record a directory visit in the bounded per-pane navigation stack."""
+        if self._nav_replaying or pane not in self._nav_back:
+            return
+        if not is_valid_path_input(path):
+            return
+        new_key = _safe_norm_key(path)
+        if not new_key:
+            return
+        prev = self._nav_current.get(pane, "")
+        prev_key = _safe_norm_key(prev) if prev else ""
+        if prev and prev_key and prev_key != new_key:
+            stack = self._nav_back[pane]
+            if not stack or _safe_norm_key(stack[-1]) != prev_key:
+                stack.append(prev)
+                if len(stack) > MAX_NAV_HISTORY:
+                    del stack[:-MAX_NAV_HISTORY]
+            self._nav_forward[pane].clear()
+        self._nav_current[pane] = path
+
+    def _step_nav_history(self, direction: str) -> None:
+        if isinstance(self.screen, ModalScreen) or isinstance(self.focused, Input):
+            return
+        pane = self._active_nav_pane()
+        if direction == "back":
+            src_stack = self._nav_back[pane]
+            dst_stack = self._nav_forward[pane]
+            label = "Back"
+        else:
+            src_stack = self._nav_forward[pane]
+            dst_stack = self._nav_back[pane]
+            label = "Forward"
+
+        if not src_stack:
+            self.log_event(f"No {label.lower()} history for {pane}")
+            return
+
+        target = src_stack.pop()
+        if not is_valid_path_input(target):
+            self.log_event(f"{label} folder invalid: {_single_line(str(target))}", severity="warning")
+            return
+
+        if is_network_path(target):
+            cached = self.health_cache.get(target)
+            if cached is None:
+                trimmed = target.rstrip("\\/")
+                if trimmed and trimmed != target:
+                    cached = self.health_cache.get(trimmed)
+            if cached in {"denied", "offline"}:
+                self.log_event(f"{label} folder {cached}: {_single_line(target)}", severity="warning")
+                return
+
+        if not safe_is_dir(target):
+            self.health_cache.set(target, "offline")
+            self.log_event(f"{label} folder offline: {_single_line(target)}", severity="warning")
+            return
+
+        resolved = safe_resolve(target)
+        if not resolved:
+            self.health_cache.set(target, "offline")
+            self.log_event(f"{label} folder offline: {_single_line(target)}", severity="warning")
+            return
+
+        access = probe_dir_access(resolved)
+        if access != "ok":
+            self.health_cache.set(target, access)
+            self.health_cache.set(resolved, access)
+            self.log_event(f"{label} folder {access}: {_single_line(resolved)}", severity="warning")
+            return
+
+        current = self._current_dir_for_pane(pane) or self._nav_current.get(pane, "")
+        cur_key = _safe_norm_key(current) if current else ""
+        res_key = _safe_norm_key(resolved)
+
+        navigated = False
+        self._nav_replaying = True
+        try:
+            if pane == "pane_b":
+                navigated = bool(self.pane_b_load_dir(resolved))
+                if navigated and self.is_running:
+                    self.query_one("#pane-b", SecondaryFolderPane).focus()
+            elif pane == "explorer":
+                self._clear_explorer_finder(refresh=False)
+                self._explorer_load_dir(resolved)
+                navigated = _safe_norm_key(self.explorer_dir) == res_key
+                if navigated and self.is_running:
+                    self.query_one("#explorer-center", MillerCurrentPane).focus()
+            else:
+                self.load_folder(resolved)
+                navigated = self.root is not None and _safe_norm_key(self.root.path) == res_key
+                if navigated and self.is_running:
+                    self.query_one("#tree", FolioTree).focus()
+        finally:
+            self._nav_replaying = False
+
+        if navigated:
+            if current and cur_key and cur_key != res_key:
+                if not dst_stack or _safe_norm_key(dst_stack[-1]) != cur_key:
+                    dst_stack.append(current)
+                    if len(dst_stack) > MAX_NAV_HISTORY:
+                        del dst_stack[:-MAX_NAV_HISTORY]
+            self._nav_current[pane] = resolved
+            self.log_event(f"{label}: {_single_line(resolved)}")
+
+    def action_nav_back(self) -> None:
+        self._step_nav_history("back")
+
+    def action_nav_forward(self) -> None:
+        self._step_nav_history("forward")
+
+    def _read_clipboard_safe(self) -> str | None:
+        """Testable seam returning bounded clipboard text or None without blocking."""
+        try:
+            return read_clipboard_text()
+        except Exception:
+            return None
+
+    def _nonblocking_root_exists(self, path: str) -> bool:
+        """Check root availability for Path Jump without synchronous remote SMB probing."""
+        if not is_valid_path_input(path):
+            return False
+        cached = self.health_cache.get(path)
+        if cached in {"denied", "offline"}:
+            return False
+        if is_network_path(path):
+            trimmed = path.rstrip("\\/")
+            if trimmed and trimmed != path:
+                if self.health_cache.get(trimmed) in {"denied", "offline"}:
+                    return False
+            return True
+        if cached == "ok":
+            return True
+        return safe_is_dir(path)
+
+    def action_path_jump(self) -> None:
+        if isinstance(self.screen, ModalScreen):
+            return
+        roots = self.bookmarks.all_roots_by_frecency(exists_fn=self._nonblocking_root_exists)
+        pinned = [r for r in roots if r.pinned and not r.archived]
+        recents = [r for r in roots if not r.pinned and not r.archived]
+        clip = detect_clipboard_path(self._read_clipboard_safe(), health_cache=self.health_cache)
+        pane = self._active_nav_pane()
+        cur_dir = self._current_dir_for_pane(pane) or _safe_cwd()
+        self.push_screen(
+            PathJumpModal(
+                current_dir=cur_dir,
+                smart_places=self.smart_places,
+                pinned=pinned,
+                recents=recents,
+                clipboard_path=clip,
+                health_cache=self.health_cache,
+            ),
+            self._apply_path_jump_result,
+        )
+
+    def _apply_path_jump_result(self, target: str | None) -> None:
+        if not target:
+            return
+        pane = self._active_nav_pane()
+        if pane == "pane_b":
+            if self.pane_b_load_dir(target):
+                if self.is_running:
+                    self.query_one("#pane-b", SecondaryFolderPane).focus()
+                self.log_event(f"Pane B jump: {_single_line(target)}")
+            return
+        if pane == "explorer":
+            self.explorer_jump_to_dir(target)
+            if self.is_running:
+                self.query_one("#explorer-center", MillerCurrentPane).focus()
+            return
+        self.load_folder(target)
+        if self.is_running:
+            self.query_one("#tree", FolioTree).focus()
 
     def open_drive_anchor(self, path: str) -> None:
         if not is_valid_path_input(path):
@@ -1030,6 +1354,7 @@ class FolioApp(App[None]):
         self.nodes_by_key = {key: self.root}
         self.parents_by_key = {key: None}
         self.expanded = {key}
+        self._record_nav_visit("workbench", resolved)
         self._clear_content_search(reset_sort=True)
         self.filter_query = ""
         self.search_input_mode = "name"
@@ -1349,6 +1674,7 @@ class FolioApp(App[None]):
         self._pane_b_clear_visual()
         self.pane_b_mark_anchor = None
         self.pane_b_dir = resolved
+        self._record_nav_visit("pane_b", resolved)
         self._pane_b_folder_cache.clear()
         self._save_pref("dual_pane_b_path", resolved)
         try:
@@ -2067,6 +2393,7 @@ class FolioApp(App[None]):
         self.explorer_mark_anchor_center = None
         self.explorer_mark_anchor_right = None
         self.explorer_dir = resolved
+        self._record_nav_visit("explorer", resolved)
         self._explorer_last_focus_pane = "center"
         pkeys = self._explorer_pinned_keys()
         self.explorer_center_listing = list_directory_split(
@@ -4516,6 +4843,7 @@ class FolioApp(App[None]):
     def action_rescan(self) -> None:
         self.health_cache.invalidate()
         self._dispatch_pin_health_refresh()
+        self._dispatch_places_refresh()
         if self.dual_open and self.pane_b_dir:
             self.pane_b_refresh(refresh=False)
         if self.view_mode == "explorer":

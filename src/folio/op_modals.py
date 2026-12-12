@@ -1,6 +1,7 @@
 """Modals for Copy/Move pre-flight (with Recent Destinations), Workspace Hub, and Name prompts."""
 from __future__ import annotations
 
+import stat
 import threading
 from pathlib import Path
 from typing import TYPE_CHECKING, Sequence
@@ -9,7 +10,7 @@ from rich.text import Text
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.events import Resize
+from textual.events import Click, Resize
 from textual.screen import ModalScreen
 from textual.widgets import Button, Input, OptionList, Static
 from textual.widgets.option_list import Option
@@ -34,7 +35,24 @@ from folio.fileops import (
     plan_zip,
     send_to_trash,
 )
+from folio.fs_safe import (
+    PathHealthCache,
+    is_network_path,
+    is_valid_path_input,
+    probe_dir_access,
+    safe_exists,
+    safe_is_dir,
+    safe_resolve,
+    safe_stat,
+)
 from folio.models import clip, fmt_bytes
+from folio.places import (
+    ClipboardPath,
+    SmartPlace,
+    _place_norm_key,
+    complete_path_prefix,
+)
+from folio.themes import PALETTES
 from folio.tools import (
     CommandRunResult,
     ToolError,
@@ -44,7 +62,7 @@ from folio.tools import (
     resolve_tools_for_target,
     save_user_tool,
 )
-from folio.widgets import tail_clip
+from folio.widgets import _single_line, tail_clip
 
 if TYPE_CHECKING:
     from folio.app import FolioApp
@@ -62,6 +80,7 @@ KEYMAP_SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str, str], ...]], ...] =
             ("p", "Pin / unpin selected folder", "pin_toggle"),
             ("Ctrl+G", "Assign folder to a group", "assign_group"),
             ("Ctrl+O", "Workspace Hub (all groups)", "quick_jump"),
+            ("Ctrl+L", "Jump to path / Smart Places", "path_jump"),
             ("a", "Open local folder by path", "add_folder"),
             ("Bksp / u", "Go up to parent folder (..)", "parent_folder"),
         ),
@@ -72,6 +91,8 @@ KEYMAP_SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str, str], ...]], ...] =
         (
             ("↑↓  j/k", "Move cursor (Tree or Dock)", "next_row"),
             ("←→  h/l", "Collapse/Expand · Dock: group", "expand_node"),
+            ("Alt+←", "Navigate back in pane", "nav_back"),
+            ("Alt+→", "Navigate forward in pane", "nav_forward"),
             ("g / G", "Jump to top / bottom of tree", "first_row"),
             ("Tab", "Cycle Dock / Tree / Dossier", "focus_next"),
             ("/", "Instant filename filter", "focus_filter"),
@@ -1493,3 +1514,405 @@ class CommandOutputModal(ModalScreen[None]):
             self.action_copy_output()
         else:
             self.action_close()
+
+
+def _looks_like_path(raw: str) -> bool:
+    """Return True if raw input looks like a filesystem or UNC path rather than a fuzzy query."""
+    s = raw.strip()
+    if len(s) >= 2 and s[0] == s[-1] and s[0] in ('"', "'"):
+        s = s[1:-1].strip()
+    if not s:
+        return False
+    if s.startswith(("/", "\\", "~", ".")):
+        return True
+    if "/" in s or "\\" in s:
+        return True
+    if len(s) >= 2 and s[0].isascii() and s[0].isalpha() and s[1] == ":":
+        return True
+    return False
+
+
+def _is_subsequence(needle: str, haystack: str) -> bool:
+    """Return True if every character of needle appears in order inside haystack."""
+    it = iter(haystack)
+    return all(ch in it for ch in needle)
+
+
+def _fuzzy_match_rank(query_cf: str, label_cf: str, path_cf: str, extra_cf: str) -> int | None:
+    """Return match tier (lower is better) or None if the candidate does not match query."""
+    if not query_cf:
+        return 0
+    if label_cf == query_cf or label_cf.startswith(query_cf):
+        return 0
+    if query_cf in label_cf:
+        return 1
+    if query_cf in path_cf or query_cf in extra_cf:
+        return 2
+    tokens = [tok for tok in query_cf.split() if tok]
+    if len(tokens) > 1:
+        hay = f"{label_cf} {path_cf} {extra_cf}"
+        if all(tok in hay for tok in tokens):
+            return 3
+        return None
+    if "/" not in query_cf and "\\" not in query_cf and _is_subsequence(query_cf, label_cf):
+        return 4
+    return None
+
+
+def _common_dir_prefix(matches: Sequence[str]) -> str:
+    """Return longest case-insensitive common prefix across directory completion matches."""
+    if not matches:
+        return ""
+    if len(matches) == 1:
+        return matches[0]
+    first = matches[0]
+    prefix_len = len(first)
+    for other in matches[1:]:
+        limit = min(prefix_len, len(other))
+        idx = 0
+        while idx < limit and first[idx].casefold() == other[idx].casefold():
+            idx += 1
+        prefix_len = idx
+        if prefix_len == 0:
+            break
+    return first[:prefix_len]
+
+
+class _ClipboardJumpChip(Static):
+    """Clickable single-line clipboard jump chip that never steals Input focus."""
+
+    def on_click(self, event: Click) -> None:
+        event.stop()
+        modal = self.screen
+        if isinstance(modal, PathJumpModal):
+            modal.action_jump_clipboard()
+
+
+class PathJumpModal(ModalScreen[str | None]):
+    """Live Ctrl+L Path Jump bar with fuzzy filtering, clipboard chip, and Tab completion."""
+
+    AUTO_FOCUS = "#jump-input"
+    BINDINGS = [
+        Binding("escape", "cancel", "Cancel"),
+        Binding("down", "list_down", "Next", show=False),
+        Binding("up", "list_up", "Prev", show=False),
+        Binding("tab", "tab_complete", "Complete", priority=True),
+        Binding("alt+v", "jump_clipboard", "Clipboard", show=False),
+    ]
+
+    def __init__(
+        self,
+        current_dir: str,
+        smart_places: Sequence[SmartPlace] = (),
+        pinned: Sequence[RootSummary] = (),
+        recents: Sequence[RootSummary] = (),
+        clipboard_path: ClipboardPath | None = None,
+        health_cache: PathHealthCache | None = None,
+    ) -> None:
+        super().__init__()
+        self.current_dir = current_dir
+        self.smart_places = tuple(smart_places)
+        self.pinned = tuple(pinned)
+        self.recents = tuple(recents)
+        self.clipboard_path = clipboard_path
+        self.health_cache = health_cache
+        self._visible_paths: list[str] = []
+        self._list_navigated: bool = False
+
+    def _pal(self) -> dict[str, str]:
+        pal = getattr(self.app, "pal", None)
+        if isinstance(pal, dict):
+            return pal
+        return PALETTES["corgi"].tokens
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="jump-dialog"):
+            yield Static("JUMP TO PATH · SMART PLACES & COMPLETION", id="modal-title", markup=False)
+            yield Input(
+                value="",
+                placeholder="Jump to path or search places... (Tab completes)",
+                id="jump-input",
+            )
+            chip_classes = "" if self.clipboard_path is not None else "hidden"
+            yield _ClipboardJumpChip("", id="jump-clip-chip", markup=False, classes=chip_classes)
+            yield OptionList(id="jump-list")
+            yield Static("", id="jump-error", markup=False)
+
+    def on_mount(self) -> None:
+        self._render_clipboard_chip()
+        self._rebuild_options()
+
+    def _render_clipboard_chip(self) -> None:
+        chip = self.query_one("#jump-clip-chip", Static)
+        if self.clipboard_path is None:
+            chip.add_class("hidden")
+            chip.display = False
+            chip.update("")
+            return
+        pal = self._pal()
+        clean_target = _single_line(self.clipboard_path.target_dir)
+        line = Text(no_wrap=True, overflow="crop")
+        line.append("[CLIPBOARD]", style=f"bold {pal['ground']} on {pal['accent']}")
+        line.append(" Alt+V -> ", style=f"bold {pal['accent']}")
+        line.append(clean_target, style=str(pal["ink"]))
+        chip.remove_class("hidden")
+        chip.display = True
+        chip.update(line)
+
+    def _rebuild_options(self) -> None:
+        pal = self._pal()
+        raw_q = self.query_one("#jump-input", Input).value
+        q_stripped = raw_q.strip()
+        q_cf = q_stripped.casefold()
+        ol = self.query_one("#jump-list", OptionList)
+        ol.clear_options()
+        self._visible_paths = []
+
+        # Collect candidates: (rank, section_order, seq, badge, badge_role, clean_label, clean_path, raw_path)
+        rows: list[tuple[int, int, int, str, str, str, str, str]] = []
+        seen_keys: set[str] = set()
+        seq = 0
+
+        def _try_add(
+            raw_path: str,
+            label: str,
+            badge: str,
+            badge_role: str,
+            section_order: int,
+            extra: str = "",
+            *,
+            always_include: bool = False,
+        ) -> None:
+            nonlocal seq
+            if not is_valid_path_input(raw_path):
+                return
+            nk = _place_norm_key(raw_path)
+            if not nk or nk in seen_keys:
+                return
+            clean_lbl = _single_line(label) or _single_line(Path(raw_path).name or raw_path)
+            clean_path = _single_line(raw_path)
+            clean_badge = _single_line(badge) or "[PL]"
+            clean_extra = _single_line(f"{clean_badge} {extra}")
+            if always_include:
+                rank: int | None = 0
+            else:
+                rank = _fuzzy_match_rank(
+                    q_cf,
+                    clean_lbl.casefold(),
+                    clean_path.casefold(),
+                    clean_extra.casefold(),
+                )
+            if rank is None:
+                return
+            seen_keys.add(nk)
+            rows.append((rank, section_order, seq, clean_badge, badge_role, clean_lbl, clean_path, raw_path))
+            seq += 1
+
+        if q_stripped and "\x00" not in raw_q and _looks_like_path(raw_q):
+            completions = complete_path_prefix(
+                raw_q,
+                base_dir=self.current_dir,
+                health_cache=self.health_cache,
+                limit=30,
+            )
+            for comp_path in completions:
+                _try_add(
+                    comp_path,
+                    Path(comp_path).name or comp_path,
+                    "[DIR]",
+                    "ready",
+                    0,
+                    always_include=True,
+                )
+
+        for sp in self.smart_places:
+            badge_role = "accent" if sp.badge in {"[GIT]", "[VS]", "[1D]"} else "source"
+            _try_add(sp.path, sp.label, sp.badge, badge_role, 1, extra=sp.source)
+
+        for pin in self.pinned:
+            if pin.archived:
+                continue
+            badge = "[OFF]" if pin.offline else "[PIN]"
+            role = "alert" if pin.offline else "accent"
+            _try_add(pin.path, pin.label, badge, role, 2, extra=pin.group)
+
+        for rec in self.recents:
+            if rec.archived:
+                continue
+            badge = "[OFF]" if rec.offline else "[REC]"
+            role = "alert" if rec.offline else "dim"
+            _try_add(rec.path, rec.label, badge, role, 3, extra=rec.group)
+
+        if q_cf:
+            rows.sort(key=lambda item: (item[0], item[1], item[2]))
+
+        vw = getattr(self.app.size, "width", 80) if hasattr(self.app, "size") else 80
+        label_w = 24 if vw >= 100 else 18
+
+        for idx, (_rank, _sec, _seq, clean_badge, badge_role, clean_lbl, clean_path, raw_path) in enumerate(rows):
+            self._visible_paths.append(raw_path)
+            row = Text(no_wrap=True, overflow="crop")
+            row.append(f"{clean_badge:<6}", style=f"bold {pal.get(badge_role, pal['accent'])}")
+            row.append(" ")
+            row.append(clip(clean_lbl, label_w), style=f"bold {pal['ink']}")
+            row.append("  ")
+            row.append(clean_path, style=str(pal["dim"]))
+            ol.add_option(Option(row, id=str(idx)))
+
+        if ol.option_count:
+            ol.highlighted = 0
+
+    def _highlighted_path(self) -> str | None:
+        if not self._visible_paths:
+            return None
+        ol = self.query_one("#jump-list", OptionList)
+        idx = ol.highlighted
+        if idx is None or idx < 0 or idx >= len(self._visible_paths):
+            return self._visible_paths[0]
+        return self._visible_paths[idx]
+
+    def _set_error(self, message: str) -> None:
+        self.query_one("#jump-error", Static).update(_single_line(message))
+
+    def _submit_path(self, raw: str) -> None:
+        if raw is None or not isinstance(raw, str):
+            self._set_error("Enter a folder path.")
+            return
+        if "\x00" in raw:
+            self._set_error("Invalid path: contains NUL character.")
+            return
+        cleaned = raw.strip()
+        if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in ('"', "'"):
+            cleaned = cleaned[1:-1].strip()
+        if not is_valid_path_input(cleaned):
+            self._set_error("Enter a valid folder path.")
+            return
+
+        try:
+            expanded_path = Path(cleaned).expanduser()
+            expanded = str(expanded_path)
+        except (PermissionError, OSError, RuntimeError, ValueError):
+            self._set_error(f"Invalid path: {_single_line(cleaned)}")
+            return
+
+        is_remote = is_network_path(expanded)
+        if not is_remote and not expanded_path.is_absolute() and is_valid_path_input(self.current_dir):
+            try:
+                expanded = str(Path(self.current_dir) / expanded_path)
+            except (PermissionError, OSError, RuntimeError, ValueError):
+                pass
+            is_remote = is_network_path(expanded)
+
+        if is_remote and self.health_cache is not None:
+            cached = self.health_cache.get(expanded)
+            if cached is None:
+                trimmed = expanded.rstrip("\\/")
+                if trimmed and trimmed != expanded:
+                    cached = self.health_cache.get(trimmed)
+            if cached in {"denied", "offline"}:
+                self._set_error(f"Remote folder {cached}: {_single_line(expanded)}")
+                return
+
+        cand = expanded
+        st = safe_stat(expanded, follow_symlinks=True)
+        if st is not None and stat.S_ISREG(st.st_mode):
+            resolved_file = safe_resolve(expanded)
+            cand = str(Path(resolved_file or expanded).parent)
+
+        if not safe_is_dir(cand):
+            if self.health_cache is not None and is_network_path(cand):
+                self.health_cache.set(cand, "offline")
+            self._set_error(f"Folder not found: {_single_line(cleaned)}")
+            return
+
+        resolved = safe_resolve(cand)
+        if not resolved:
+            self._set_error(f"Invalid folder path: {_single_line(cleaned)}")
+            return
+
+        access = probe_dir_access(resolved)
+        if access != "ok":
+            if self.health_cache is not None:
+                self.health_cache.set(resolved, access)
+                if cand != resolved:
+                    self.health_cache.set(cand, access)
+            self._set_error(f"Folder {access}: {_single_line(resolved)}")
+            return
+
+        self.dismiss(resolved)
+
+    def action_list_down(self) -> None:
+        ol = self.query_one("#jump-list", OptionList)
+        if ol.option_count:
+            if not ol.has_focus:
+                ol.action_cursor_down()
+            self._list_navigated = True
+
+    def action_list_up(self) -> None:
+        ol = self.query_one("#jump-list", OptionList)
+        if ol.option_count:
+            if not ol.has_focus:
+                ol.action_cursor_up()
+            self._list_navigated = True
+
+    def action_tab_complete(self) -> None:
+        inp = self.query_one("#jump-input", Input)
+        matches = complete_path_prefix(
+            inp.value,
+            base_dir=self.current_dir,
+            health_cache=self.health_cache,
+        )
+        if matches:
+            completed = _common_dir_prefix(matches)
+            if completed and completed != inp.value:
+                with inp.prevent(Input.Changed):
+                    inp.value = completed
+        inp.cursor_position = len(inp.value)
+        inp.focus()
+        self._list_navigated = False
+        self._set_error("")
+        self._rebuild_options()
+
+    def action_jump_clipboard(self) -> None:
+        if self.clipboard_path is None:
+            return
+        self._submit_path(self.clipboard_path.target_dir)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        if event.input.id != "jump-input":
+            return
+        self._list_navigated = False
+        self._set_error("")
+        self._rebuild_options()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if event.input.id != "jump-input":
+            return
+        raw = event.value
+        highlighted = self._highlighted_path()
+        if (not raw or not raw.strip() or "\x00" in raw) and not self._list_navigated:
+            self._submit_path(raw)
+            return
+        if self._list_navigated and highlighted is not None:
+            self._submit_path(highlighted)
+            return
+        cleaned_probe = raw.strip()
+        if len(cleaned_probe) >= 2 and cleaned_probe[0] == cleaned_probe[-1] and cleaned_probe[0] in ('"', "'"):
+            cleaned_probe = cleaned_probe[1:-1].strip()
+        if _looks_like_path(raw) or (is_valid_path_input(cleaned_probe) and safe_exists(cleaned_probe)):
+            self._submit_path(raw)
+            return
+        if highlighted is not None:
+            self._submit_path(highlighted)
+            return
+        self._submit_path(raw)
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        oid = str(event.option.id or "")
+        if oid.isdigit():
+            idx = int(oid)
+            if 0 <= idx < len(self._visible_paths):
+                self._submit_path(self._visible_paths[idx])

@@ -1,0 +1,649 @@
+folio.__file__ = /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-inc-3-E4-Independent-UI-Tester-self-7cd317f3/src/folio/__init__.py
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/javiergranados/miniforge3/envs/deskenv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-inc-3-E4-Independent-UI-Tester-self-7cd317f3
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.9, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 20 items
+
+tests/test_inc3_ui.py::test_r_jmp_001_fuzzy_filter_dedup_and_escape_sanitization FAILED [  5%]
+tests/test_inc3_ui.py::test_r_jmp_001_real_tab_completion_keeps_input_focus FAILED [ 10%]
+tests/test_inc3_ui.py::test_r_jmp_001_clipboard_chip_visible_alt_v_and_click FAILED [ 15%]
+tests/test_inc3_ui.py::test_r_jmp_001_modal_fits_cleanly_at_80x24 FAILED [ 20%]
+tests/test_inc3_ui.py::test_r_jmp_002_empty_submission_with_smart_places_stays_open FAILED [ 25%]
+tests/test_inc3_ui.py::test_r_jmp_002_nul_and_missing_paths_stay_open_with_sanitized_error FAILED [ 30%]
+tests/test_inc3_ui.py::test_r_jmp_002_chmod_000_target_refused_despite_readable_sibling FAILED [ 35%]
+tests/test_inc3_ui.py::test_r_jmp_002_existing_file_resolves_to_parent_dir FAILED [ 40%]
+tests/test_inc3_ui.py::test_r_jmp_003_ctrl_l_routes_workbench_and_explorer_with_focus_and_history FAILED [ 45%]
+tests/test_inc3_ui.py::test_r_jmp_003_ctrl_l_routes_dual_pane_b_in_workbench_and_explorer_dual FAILED [ 50%]
+tests/test_inc3_ui.py::test_r_jmp_003_action_path_jump_zero_sync_isdir_on_uncached_unc_bookmark FAILED [ 55%]
+tests/test_inc3_ui.py::test_r_jmp_003_keymap_sections_and_command_palette_register_inc3_bindings FAILED [ 60%]
+tests/test_inc3_ui.py::test_r_nav_001_back_forward_replay_no_duplicates_and_new_visit_clears_forward FAILED [ 65%]
+tests/test_inc3_ui.py::test_r_nav_001_independent_stacks_workbench_pane_b_explorer_and_explorer_dual FAILED [ 70%]
+tests/test_inc3_ui.py::test_r_nav_001_history_stack_bounded_at_64_entries FAILED [ 75%]
+tests/test_inc3_ui.py::test_r_nav_001_offline_or_chmod_000_history_refused_without_corrupting_stacks FAILED [ 80%]
+tests/test_inc3_ui.py::test_r_nav_001_focused_filter_input_and_modal_block_history_keys FAILED [ 85%]
+tests/test_inc3_ui.py::test_r_pl_006_dispatch_increments_cancels_and_passes_immutable_health_snapshot FAILED [ 90%]
+tests/test_inc3_ui.py::test_r_pl_006_message_discards_stale_applies_matching_and_refilters_remote_health FAILED [ 95%]
+tests/test_inc3_ui.py::test_r_pl_006_mount_rescan_dispatch_and_unmount_cancels_worker FAILED [100%]
+
+=================================== FAILURES ===================================
+__________ test_r_jmp_001_fuzzy_filter_dedup_and_escape_sanitization ___________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-813/test_r_jmp_001_fuzzy_filter_de0')
+
+    @pytest.mark.asyncio
+    async def test_r_jmp_001_fuzzy_filter_dedup_and_escape_sanitization(tmp_path: Path):
+>       PathJumpModal = _require_path_jump_modal()
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_inc3_ui.py:170: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _require_path_jump_modal():
+        cls = getattr(op_modals_mod, "PathJumpModal", None)
+>       assert cls is not None, "PathJumpModal is not defined in folio.op_modals"
+E       AssertionError: PathJumpModal is not defined in folio.op_modals
+E       assert None is not None
+
+tests/test_inc3_ui.py:93: AssertionError
+_____________ test_r_jmp_001_real_tab_completion_keeps_input_focus _____________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-813/test_r_jmp_001_real_tab_comple0')
+
+    @pytest.mark.asyncio
+    async def test_r_jmp_001_real_tab_completion_keeps_input_focus(tmp_path: Path):
+        demo = tmp_path / "demo"
+        alpha = demo / "alpha"
+        beta = demo / "beta"
+        gamma_one = demo / "gamma_one"
+        gamma_two = demo / "gamma_two"
+        for d in (demo, alpha, beta, gamma_one, gamma_two):
+            d.mkdir(parents=True, exist_ok=True)
+        # Regular file matching prefix must not prevent unique directory completion
+        (demo / "alp_notes.txt").write_text("file", encoding="utf-8")
+    
+        app = _make_app(tmp_path, initial_path=demo)
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            await pilot.press("ctrl+l")
+            await pilot.pause()
+    
+>           PathJumpModal = _require_path_jump_modal()
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_inc3_ui.py:314: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _require_path_jump_modal():
+        cls = getattr(op_modals_mod, "PathJumpModal", None)
+>       assert cls is not None, "PathJumpModal is not defined in folio.op_modals"
+E       AssertionError: PathJumpModal is not defined in folio.op_modals
+E       assert None is not None
+
+tests/test_inc3_ui.py:93: AssertionError
+____________ test_r_jmp_001_clipboard_chip_visible_alt_v_and_click _____________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-813/test_r_jmp_001_clipboard_chip_0')
+
+    @pytest.mark.asyncio
+    async def test_r_jmp_001_clipboard_chip_visible_alt_v_and_click(tmp_path: Path):
+>       PathJumpModal = _require_path_jump_modal()
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_inc3_ui.py:346: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _require_path_jump_modal():
+        cls = getattr(op_modals_mod, "PathJumpModal", None)
+>       assert cls is not None, "PathJumpModal is not defined in folio.op_modals"
+E       AssertionError: PathJumpModal is not defined in folio.op_modals
+E       assert None is not None
+
+tests/test_inc3_ui.py:93: AssertionError
+__________________ test_r_jmp_001_modal_fits_cleanly_at_80x24 __________________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-813/test_r_jmp_001_modal_fits_clea0')
+
+    @pytest.mark.asyncio
+    async def test_r_jmp_001_modal_fits_cleanly_at_80x24(tmp_path: Path):
+        root = tmp_path / "wb_root"
+        root.mkdir()
+        bm_file = tmp_path / "_isolated_folio_home" / "bookmarks.json"
+        store = BookmarkStore(storage_path=bm_file)
+        for idx in range(5):
+            p = tmp_path / f"pin_folder_{idx}"
+            p.mkdir()
+            store.pin(str(p), label=f"Pin{idx}")
+    
+        app = _make_app(tmp_path, initial_path=root, bookmarks_path=bm_file)
+        async with app.run_test(size=(80, 24), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            await pilot.press("ctrl+l")
+            await pilot.pause()
+    
+>           PathJumpModal = _require_path_jump_modal()
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_inc3_ui.py:442: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _require_path_jump_modal():
+        cls = getattr(op_modals_mod, "PathJumpModal", None)
+>       assert cls is not None, "PathJumpModal is not defined in folio.op_modals"
+E       AssertionError: PathJumpModal is not defined in folio.op_modals
+E       assert None is not None
+
+tests/test_inc3_ui.py:93: AssertionError
+_________ test_r_jmp_002_empty_submission_with_smart_places_stays_open _________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-813/test_r_jmp_002_empty_submissio0')
+_isolate_operator_state = (PosixPath('/tmp/pytest-of-javiergranados/pytest-813/test_r_jmp_002_empty_submissio0/_isolated_folio_home'), PosixPath('/tmp/pytest-of-javiergranados/pytest-813/test_r_jmp_002_empty_submissio0/_isolated_home'))
+
+    @pytest.mark.asyncio
+    async def test_r_jmp_002_empty_submission_with_smart_places_stays_open(
+        tmp_path: Path,
+        _isolate_operator_state: tuple[Path, Path],
+    ):
+        _folio_home, user_home = _isolate_operator_state
+        (user_home / "Documents").mkdir(parents=True, exist_ok=True)
+        (user_home / "Desktop").mkdir(parents=True, exist_ok=True)
+        root = tmp_path / "wb_root"
+        root.mkdir()
+    
+        app = _make_app(tmp_path, initial_path=root)
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+>           assert getattr(app, "smart_places", ()), "Expected real Smart Places discovered from isolated home"
+E           AssertionError: Expected real Smart Places discovered from isolated home
+E           assert ()
+E            +  where () = getattr(FolioApp(title='FolioApp', classes={'-theme-corgi', '-dark-mode'}, pseudo_classes={'dark', 'focus'}), 'smart_places', ())
+
+tests/test_inc3_ui.py:480: AssertionError
+_____ test_r_jmp_002_nul_and_missing_paths_stay_open_with_sanitized_error ______
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-813/test_r_jmp_002_nul_and_missing0')
+
+    @pytest.mark.asyncio
+    async def test_r_jmp_002_nul_and_missing_paths_stay_open_with_sanitized_error(tmp_path: Path):
+        root = tmp_path / "wb_root"
+        root.mkdir()
+    
+        app = _make_app(tmp_path, initial_path=root)
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            await pilot.press("ctrl+l")
+            await pilot.pause()
+    
+>           PathJumpModal = _require_path_jump_modal()
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_inc3_ui.py:526: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _require_path_jump_modal():
+        cls = getattr(op_modals_mod, "PathJumpModal", None)
+>       assert cls is not None, "PathJumpModal is not defined in folio.op_modals"
+E       AssertionError: PathJumpModal is not defined in folio.op_modals
+E       assert None is not None
+
+tests/test_inc3_ui.py:93: AssertionError
+_______ test_r_jmp_002_chmod_000_target_refused_despite_readable_sibling _______
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-813/test_r_jmp_002_chmod_000_targe0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e319840c5f0>
+
+    @pytest.mark.asyncio
+    async def test_r_jmp_002_chmod_000_target_refused_despite_readable_sibling(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        cleanup: list[Path] = []
+        root = tmp_path / "wb_root"
+        secret = tmp_path / "secret"
+        secret_public = tmp_path / "secret_public"
+        root.mkdir()
+        secret_public.mkdir()
+        _setup_denied_dir(secret, monkeypatch, cleanup)
+    
+        try:
+            app = _make_app(tmp_path, initial_path=root)
+            async with app.run_test(size=(120, 34), notifications=False) as pilot:
+                await _wait_workers(app, pilot)
+                await pilot.press("ctrl+l")
+                await pilot.pause()
+    
+>               PathJumpModal = _require_path_jump_modal()
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_inc3_ui.py:571: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _require_path_jump_modal():
+        cls = getattr(op_modals_mod, "PathJumpModal", None)
+>       assert cls is not None, "PathJumpModal is not defined in folio.op_modals"
+E       AssertionError: PathJumpModal is not defined in folio.op_modals
+E       assert None is not None
+
+tests/test_inc3_ui.py:93: AssertionError
+_____________ test_r_jmp_002_existing_file_resolves_to_parent_dir ______________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-813/test_r_jmp_002_existing_file_r0')
+
+    @pytest.mark.asyncio
+    async def test_r_jmp_002_existing_file_resolves_to_parent_dir(tmp_path: Path):
+        root = tmp_path / "wb_root"
+        dest_dir = tmp_path / "file_parent_dir"
+        root.mkdir()
+        dest_dir.mkdir()
+        dest_file = dest_dir / "artifact.txt"
+        dest_file.write_text("content", encoding="utf-8")
+    
+        app = _make_app(tmp_path, initial_path=root)
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            await pilot.press("ctrl+l")
+            await pilot.pause()
+    
+>           PathJumpModal = _require_path_jump_modal()
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_inc3_ui.py:615: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _require_path_jump_modal():
+        cls = getattr(op_modals_mod, "PathJumpModal", None)
+>       assert cls is not None, "PathJumpModal is not defined in folio.op_modals"
+E       AssertionError: PathJumpModal is not defined in folio.op_modals
+E       assert None is not None
+
+tests/test_inc3_ui.py:93: AssertionError
+__ test_r_jmp_003_ctrl_l_routes_workbench_and_explorer_with_focus_and_history __
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-813/test_r_jmp_003_ctrl_l_routes_w0')
+
+    @pytest.mark.asyncio
+    async def test_r_jmp_003_ctrl_l_routes_workbench_and_explorer_with_focus_and_history(tmp_path: Path):
+        dir_a = tmp_path / "dir_a"
+        dir_b = tmp_path / "dir_b"
+        dir_c = tmp_path / "dir_c"
+        for d in (dir_a, dir_b, dir_c):
+            d.mkdir()
+    
+        app = _make_app(tmp_path, initial_path=dir_a)
+        async with app.run_test(size=(130, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+    
+            # 1. Workbench route + F-6 ModalScreen guard
+            await pilot.press("ctrl+l")
+            await pilot.pause()
+>           PathJumpModal = _require_path_jump_modal()
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_inc3_ui.py:648: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _require_path_jump_modal():
+        cls = getattr(op_modals_mod, "PathJumpModal", None)
+>       assert cls is not None, "PathJumpModal is not defined in folio.op_modals"
+E       AssertionError: PathJumpModal is not defined in folio.op_modals
+E       assert None is not None
+
+tests/test_inc3_ui.py:93: AssertionError
+___ test_r_jmp_003_ctrl_l_routes_dual_pane_b_in_workbench_and_explorer_dual ____
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-813/test_r_jmp_003_ctrl_l_routes_d0')
+
+    @pytest.mark.asyncio
+    async def test_r_jmp_003_ctrl_l_routes_dual_pane_b_in_workbench_and_explorer_dual(tmp_path: Path):
+        wb_dir = tmp_path / "wb_dir"
+        pb_target_1 = tmp_path / "pb_target_1"
+        pb_target_2 = tmp_path / "pb_target_2"
+        for d in (wb_dir, pb_target_1, pb_target_2):
+            d.mkdir()
+    
+        app = _make_app(tmp_path, initial_path=wb_dir)
+        async with app.run_test(size=(140, 36), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+>           PathJumpModal = _require_path_jump_modal()
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_inc3_ui.py:707: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _require_path_jump_modal():
+        cls = getattr(op_modals_mod, "PathJumpModal", None)
+>       assert cls is not None, "PathJumpModal is not defined in folio.op_modals"
+E       AssertionError: PathJumpModal is not defined in folio.op_modals
+E       assert None is not None
+
+tests/test_inc3_ui.py:93: AssertionError
+___ test_r_jmp_003_action_path_jump_zero_sync_isdir_on_uncached_unc_bookmark ___
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-813/test_r_jmp_003_action_path_jum0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e319a68a9c0>
+
+    @pytest.mark.asyncio
+    async def test_r_jmp_003_action_path_jump_zero_sync_isdir_on_uncached_unc_bookmark(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        root = tmp_path / "wb_root"
+        root.mkdir()
+        unc_bookmark = r"\\nas-unreachable\share\docs"
+        bm_file = tmp_path / "_isolated_folio_home" / "bookmarks.json"
+        bm_file.write_text(
+            json.dumps(
+                {
+                    "version": 2,
+                    "last_root": str(root),
+                    "pins": [
+                        {
+                            "label": "NasDocs",
+                            "path": unc_bookmark,
+                            "group": "General",
+                            "archived": False,
+                            "visits": 4,
+                            "last_opened": "",
+                        }
+                    ],
+                    "recents": [],
+                    "destinations": [],
+                    "preferences": {},
+                    "recent_commands": [],
+                    "dismissed_places": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+    
+        app = _make_app(tmp_path, initial_path=root, bookmarks_path=bm_file)
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            # Ensure UNC bookmark is strictly uncached before opening Path Jump
+            app.health_cache.invalidate()
+            assert app.health_cache.get(unc_bookmark) is None
+    
+            orig_os_isdir = os.path.isdir
+            orig_path_is_dir = Path.is_dir
+            orig_stat = os.stat
+            orig_scandir = os.scandir
+    
+            def _forbid_os_isdir(path):
+                if "nas-unreachable" in str(path):
+                    raise AssertionError(f"Synchronous os.path.isdir called on uncached UNC bookmark: {path}")
+                return orig_os_isdir(path)
+    
+            def _forbid_path_is_dir(self):
+                if "nas-unreachable" in str(self):
+                    raise AssertionError(f"Synchronous Path.is_dir called on uncached UNC bookmark: {self}")
+                return orig_path_is_dir(self)
+    
+            def _forbid_stat(path, *args, **kwargs):
+                if "nas-unreachable" in str(path):
+                    raise AssertionError(f"Synchronous os.stat called on uncached UNC bookmark: {path}")
+                return orig_stat(path, *args, **kwargs)
+    
+            def _forbid_scandir(path="."):
+                if "nas-unreachable" in str(os.fspath(path)):
+                    raise AssertionError(f"Synchronous os.scandir called on uncached UNC bookmark: {path}")
+                return orig_scandir(path)
+    
+            monkeypatch.setattr(os.path, "isdir", _forbid_os_isdir)
+            monkeypatch.setattr(Path, "is_dir", _forbid_path_is_dir)
+            monkeypatch.setattr(os, "stat", _forbid_stat)
+            monkeypatch.setattr(os, "scandir", _forbid_scandir)
+    
+            await pilot.press("ctrl+l")
+            await pilot.pause()
+    
+>           PathJumpModal = _require_path_jump_modal()
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_inc3_ui.py:826: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _require_path_jump_modal():
+        cls = getattr(op_modals_mod, "PathJumpModal", None)
+>       assert cls is not None, "PathJumpModal is not defined in folio.op_modals"
+E       AssertionError: PathJumpModal is not defined in folio.op_modals
+E       assert None is not None
+
+tests/test_inc3_ui.py:93: AssertionError
+__ test_r_jmp_003_keymap_sections_and_command_palette_register_inc3_bindings ___
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-813/test_r_jmp_003_keymap_sections0')
+
+    @pytest.mark.asyncio
+    async def test_r_jmp_003_keymap_sections_and_command_palette_register_inc3_bindings(tmp_path: Path):
+        # 1. FolioApp.BINDINGS registers ctrl+l, alt+left, alt+right
+        bindings_by_key = {b.key: b.action for b in FolioApp.BINDINGS}
+>       assert bindings_by_key.get("ctrl+l") == "path_jump"
+E       AssertionError: assert None == 'path_jump'
+E        +  where None = <built-in method get of dict object at 0x7e318bd34f00>('ctrl+l')
+E        +    where <built-in method get of dict object at 0x7e318bd34f00> = {'f': 'toggle_explorer', 'S': 'toggle_dual_split', 'backslash': 'switch_dual_pane', 'alt+down': 'focus_pane_b', ...}.get
+
+tests/test_inc3_ui.py:834: AssertionError
+_ test_r_nav_001_back_forward_replay_no_duplicates_and_new_visit_clears_forward _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-813/test_r_nav_001_back_forward_re0')
+
+    @pytest.mark.asyncio
+    async def test_r_nav_001_back_forward_replay_no_duplicates_and_new_visit_clears_forward(tmp_path: Path):
+        dir_a = tmp_path / "nav_a"
+        dir_b = tmp_path / "nav_b"
+        dir_c = tmp_path / "nav_c"
+        for d in (dir_a, dir_b, dir_c):
+            d.mkdir()
+    
+        app = _make_app(tmp_path, initial_path=dir_a)
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+>           assert hasattr(app, "_nav_back") and hasattr(app, "_nav_forward") and hasattr(app, "_nav_current")
+E           AssertionError: assert (False)
+E            +  where False = hasattr(FolioApp(title='FolioApp', classes={'-theme-corgi', '-dark-mode'}, pseudo_classes={'dark', 'focus'}), '_nav_back')
+
+tests/test_inc3_ui.py:890: AssertionError
+_ test_r_nav_001_independent_stacks_workbench_pane_b_explorer_and_explorer_dual _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-813/test_r_nav_001_independent_sta0')
+
+    @pytest.mark.asyncio
+    async def test_r_nav_001_independent_stacks_workbench_pane_b_explorer_and_explorer_dual(tmp_path: Path):
+        wb_a = tmp_path / "wb_a"
+        wb_b = tmp_path / "wb_b"
+        pb_a = tmp_path / "pb_a"
+        pb_b = tmp_path / "pb_b"
+        pb_c = tmp_path / "pb_c"
+        exp_a = tmp_path / "exp_a"
+        exp_b = tmp_path / "exp_b"
+        for d in (wb_a, wb_b, pb_a, pb_b, pb_c, exp_a, exp_b):
+            d.mkdir()
+    
+        app = _make_app(tmp_path, initial_path=wb_a)
+        async with app.run_test(size=(140, 36), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+    
+            # 1. Workbench visits wb_a -> wb_b
+            app.load_folder(str(wb_b))
+            await _wait_workers(app, pilot)
+    
+            # 2. Dual Pane B visits pb_a -> pb_b independently of Workbench
+            app.action_toggle_dual_split()
+            app.action_focus_pane_b()
+            await _wait_workers(app, pilot)
+            assert app.pane_b_load_dir(str(pb_a))
+            assert app.pane_b_load_dir(str(pb_b))
+            await _wait_workers(app, pilot)
+    
+            await pilot.press("alt+left")
+            await _wait_workers(app, pilot)
+>           assert norm_key(app.pane_b_dir) == norm_key(str(pb_a))
+E           AssertionError: assert '/tmp/pytest-...ent_sta0/pb_b' == '/tmp/pytest-...ent_sta0/pb_a'
+E             
+E             - /tmp/pytest-of-javiergranados/pytest-813/test_r_nav_001_independent_sta0/pb_a
+E             ?                                                                             ^
+E             + /tmp/pytest-of-javiergranados/pytest-813/test_r_nav_001_independent_sta0/pb_b
+E             ?                                                                             ^
+
+tests/test_inc3_ui.py:963: AssertionError
+______________ test_r_nav_001_history_stack_bounded_at_64_entries ______________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-813/test_r_nav_001_history_stack_b0')
+
+    @pytest.mark.asyncio
+    async def test_r_nav_001_history_stack_bounded_at_64_entries(tmp_path: Path):
+        dirs = [tmp_path / f"hist_{i:02d}" for i in range(70)]
+        for d in dirs:
+            d.mkdir()
+    
+        app = _make_app(tmp_path, initial_path=dirs[0])
+        async with app.run_test(size=(130, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+>           assert hasattr(app, "_nav_back")
+E           AssertionError: assert False
+E            +  where False = hasattr(FolioApp(title='FolioApp', classes={'-theme-corgi', '-dark-mode'}, pseudo_classes={'dark', 'focus'}), '_nav_back')
+
+tests/test_inc3_ui.py:1027: AssertionError
+_ test_r_nav_001_offline_or_chmod_000_history_refused_without_corrupting_stacks _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-813/test_r_nav_001_offline_or_chmo0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e319a68bfb0>
+
+    @pytest.mark.asyncio
+    async def test_r_nav_001_offline_or_chmod_000_history_refused_without_corrupting_stacks(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        cleanup: list[Path] = []
+        dir_early = tmp_path / "dir_early"
+        dir_gone = tmp_path / "dir_gone"
+        dir_locked = tmp_path / "dir_locked"
+        dir_cur = tmp_path / "dir_cur"
+        for d in (dir_early, dir_gone, dir_locked, dir_cur):
+            d.mkdir()
+    
+        try:
+            app = _make_app(tmp_path, initial_path=dir_early)
+            async with app.run_test(size=(120, 34), notifications=False) as pilot:
+                await _wait_workers(app, pilot)
+>               assert hasattr(app, "_nav_back") and hasattr(app, "_nav_forward")
+E               AssertionError: assert (False)
+E                +  where False = hasattr(FolioApp(title='FolioApp', classes={'-theme-corgi', '-dark-mode'}, pseudo_classes={'dark', 'focus'}), '_nav_back')
+
+tests/test_inc3_ui.py:1067: AssertionError
+_______ test_r_nav_001_focused_filter_input_and_modal_block_history_keys _______
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-813/test_r_nav_001_focused_filter_0')
+
+    @pytest.mark.asyncio
+    async def test_r_nav_001_focused_filter_input_and_modal_block_history_keys(tmp_path: Path):
+        dir_a = tmp_path / "dir_a"
+        dir_b = tmp_path / "dir_b"
+        dir_a.mkdir()
+        dir_b.mkdir()
+    
+        app = _make_app(tmp_path, initial_path=dir_a)
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+>           assert hasattr(app, "_nav_back") and hasattr(app, "_nav_forward")
+E           AssertionError: assert (False)
+E            +  where False = hasattr(FolioApp(title='FolioApp', classes={'-theme-corgi', '-dark-mode'}, pseudo_classes={'dark', 'focus'}), '_nav_back')
+
+tests/test_inc3_ui.py:1135: AssertionError
+_ test_r_pl_006_dispatch_increments_cancels_and_passes_immutable_health_snapshot _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-813/test_r_pl_006_dispatch_increme0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e319a5dcce0>
+
+    @pytest.mark.asyncio
+    async def test_r_pl_006_dispatch_increments_cancels_and_passes_immutable_health_snapshot(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        root = tmp_path / "wb_root"
+        pin_off = tmp_path / "pin_off"
+        root.mkdir()
+        pin_off.mkdir()
+    
+        bm_file = tmp_path / "_isolated_folio_home" / "bookmarks.json"
+        store = BookmarkStore(storage_path=bm_file)
+        store.pin(str(pin_off), label="PinOff")
+    
+        main_tid = threading.get_ident()
+        off_thread_cache_calls: list[tuple[str, int]] = []
+        seen_health_args: list[object] = []
+    
+        app = _make_app(tmp_path, initial_path=root, bookmarks_path=bm_file)
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+>           assert hasattr(app, "places_generation"), "FolioApp.places_generation missing"
+E           AssertionError: FolioApp.places_generation missing
+E           assert False
+E            +  where False = hasattr(FolioApp(title='FolioApp', classes={'-theme-corgi', '-dark-mode'}, pseudo_classes={'dark', 'focus'}), 'places_generation')
+
+tests/test_inc3_ui.py:1194: AssertionError
+_ test_r_pl_006_message_discards_stale_applies_matching_and_refilters_remote_health _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-813/test_r_pl_006_message_discards0')
+
+    @pytest.mark.asyncio
+    async def test_r_pl_006_message_discards_stale_applies_matching_and_refilters_remote_health(tmp_path: Path):
+>       PlacesDiscoveredMessage = _require_places_discovered_message()
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_inc3_ui.py:1260: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _require_places_discovered_message():
+        cls = getattr(app_mod, "PlacesDiscoveredMessage", None)
+>       assert cls is not None, "PlacesDiscoveredMessage is not defined in folio.app"
+E       AssertionError: PlacesDiscoveredMessage is not defined in folio.app
+E       assert None is not None
+
+tests/test_inc3_ui.py:99: AssertionError
+________ test_r_pl_006_mount_rescan_dispatch_and_unmount_cancels_worker ________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-813/test_r_pl_006_mount_rescan_dis0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e319a7f10a0>
+
+    @pytest.mark.asyncio
+    async def test_r_pl_006_mount_rescan_dispatch_and_unmount_cancels_worker(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        root = tmp_path / "wb_root"
+        root.mkdir()
+    
+        # Unmounted app guard (F-8): _dispatch_places_refresh increments generation and returns cleanly
+        unmounted_app = _make_app(tmp_path, initial_path=root)
+>       assert hasattr(unmounted_app, "_dispatch_places_refresh"), "FolioApp._dispatch_places_refresh missing"
+E       AssertionError: FolioApp._dispatch_places_refresh missing
+E       assert False
+E        +  where False = hasattr(FolioApp(title='FolioApp', classes={'-theme-corgi', '-dark-mode'}, pseudo_classes={'dark', 'focus'}), '_dispatch_places_refresh')
+
+tests/test_inc3_ui.py:1353: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_inc3_ui.py::test_r_jmp_001_fuzzy_filter_dedup_and_escape_sanitization
+FAILED tests/test_inc3_ui.py::test_r_jmp_001_real_tab_completion_keeps_input_focus
+FAILED tests/test_inc3_ui.py::test_r_jmp_001_clipboard_chip_visible_alt_v_and_click
+FAILED tests/test_inc3_ui.py::test_r_jmp_001_modal_fits_cleanly_at_80x24 - As...
+FAILED tests/test_inc3_ui.py::test_r_jmp_002_empty_submission_with_smart_places_stays_open
+FAILED tests/test_inc3_ui.py::test_r_jmp_002_nul_and_missing_paths_stay_open_with_sanitized_error
+FAILED tests/test_inc3_ui.py::test_r_jmp_002_chmod_000_target_refused_despite_readable_sibling
+FAILED tests/test_inc3_ui.py::test_r_jmp_002_existing_file_resolves_to_parent_dir
+FAILED tests/test_inc3_ui.py::test_r_jmp_003_ctrl_l_routes_workbench_and_explorer_with_focus_and_history
+FAILED tests/test_inc3_ui.py::test_r_jmp_003_ctrl_l_routes_dual_pane_b_in_workbench_and_explorer_dual
+FAILED tests/test_inc3_ui.py::test_r_jmp_003_action_path_jump_zero_sync_isdir_on_uncached_unc_bookmark
+FAILED tests/test_inc3_ui.py::test_r_jmp_003_keymap_sections_and_command_palette_register_inc3_bindings
+FAILED tests/test_inc3_ui.py::test_r_nav_001_back_forward_replay_no_duplicates_and_new_visit_clears_forward
+FAILED tests/test_inc3_ui.py::test_r_nav_001_independent_stacks_workbench_pane_b_explorer_and_explorer_dual
+FAILED tests/test_inc3_ui.py::test_r_nav_001_history_stack_bounded_at_64_entries
+FAILED tests/test_inc3_ui.py::test_r_nav_001_offline_or_chmod_000_history_refused_without_corrupting_stacks
+FAILED tests/test_inc3_ui.py::test_r_nav_001_focused_filter_input_and_modal_block_history_keys
+FAILED tests/test_inc3_ui.py::test_r_pl_006_dispatch_increments_cancels_and_passes_immutable_health_snapshot
+FAILED tests/test_inc3_ui.py::test_r_pl_006_message_discards_stale_applies_matching_and_refilters_remote_health
+FAILED tests/test_inc3_ui.py::test_r_pl_006_mount_rescan_dispatch_and_unmount_cancels_worker
+============================== 20 failed in 4.75s ==============================

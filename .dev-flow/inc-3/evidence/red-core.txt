@@ -1,0 +1,101 @@
+folio.__file__ = /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-inc-3-E4-Independent-Core-Tester-self-116ef581/src/folio/__init__.py
+# Note: src/folio/places.py (R-PL-001..R-PL-005) does not exist on base yet; RED skipped for those per Role Card Rule 5.
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/javiergranados/miniforge3/envs/deskenv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-inc-3-E4-Independent-Core-Tester-self-116ef581
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.9, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 26 items / 22 deselected / 4 selected
+
+tests/test_inc3_core.py::test_r_bk_003_dismiss_place_persists_deduplicates_and_defensive_copy FAILED [ 25%]
+tests/test_inc3_core.py::test_r_bk_003_dismiss_place_evicts_oldest_at_200_cap FAILED [ 50%]
+tests/test_inc3_core.py::test_r_bk_003_dismiss_and_is_dismissed_guard_empty_nul_and_deleted_cwd FAILED [ 75%]
+tests/test_inc3_core.py::test_r_bk_003_v2_backward_compat_and_restore_dismissed_places FAILED [100%]
+
+=================================== FAILURES ===================================
+_____ test_r_bk_003_dismiss_place_persists_deduplicates_and_defensive_copy _____
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-812/test_r_bk_003_dismiss_place_pe0')
+
+    def test_r_bk_003_dismiss_place_persists_deduplicates_and_defensive_copy(tmp_path: Path) -> None:
+        store_file = tmp_path / "bookmarks.json"
+        d1 = tmp_path / "place_alpha"
+        d2 = tmp_path / "place_beta"
+        d1.mkdir()
+        d2.mkdir()
+    
+        store = BookmarkStore(storage_path=store_file)
+    
+        # T-94: dismiss valid path -> True; duplicate (including trailing slash) -> False
+>       assert store.dismiss_place(str(d1)) is True
+               ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'BookmarkStore' object has no attribute 'dismiss_place'
+
+tests/test_inc3_core.py:1589: AttributeError
+_____________ test_r_bk_003_dismiss_place_evicts_oldest_at_200_cap _____________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-812/test_r_bk_003_dismiss_place_ev0')
+
+    def test_r_bk_003_dismiss_place_evicts_oldest_at_200_cap(tmp_path: Path) -> None:
+        store_file = tmp_path / "bookmarks.json"
+        store = BookmarkStore(storage_path=store_file)
+    
+        paths = [str(tmp_path / f"dismissed_{i:03d}") for i in range(201)]
+        for p in paths:
+>           assert store.dismiss_place(p) is True
+                   ^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'BookmarkStore' object has no attribute 'dismiss_place'
+
+tests/test_inc3_core.py:1630: AttributeError
+____ test_r_bk_003_dismiss_and_is_dismissed_guard_empty_nul_and_deleted_cwd ____
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-812/test_r_bk_003_dismiss_and_is_d0')
+
+    def test_r_bk_003_dismiss_and_is_dismissed_guard_empty_nul_and_deleted_cwd(tmp_path: Path) -> None:
+        store = BookmarkStore(storage_path=tmp_path / "bookmarks.json")
+        cwd_dir = tmp_path / "dismissed_cwd"
+        cwd_dir.mkdir()
+>       assert store.dismiss_place(str(cwd_dir)) is True
+               ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'BookmarkStore' object has no attribute 'dismiss_place'
+
+tests/test_inc3_core.py:1649: AttributeError
+________ test_r_bk_003_v2_backward_compat_and_restore_dismissed_places _________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-812/test_r_bk_003_v2_backward_comp0')
+
+    def test_r_bk_003_v2_backward_compat_and_restore_dismissed_places(tmp_path: Path) -> None:
+        # 1. Backward-compatible load of existing v2 file WITHOUT "dismissed_places" key
+        legacy_file = tmp_path / "v2_legacy.json"
+        pinned_dir = tmp_path / "existing_pin"
+        pinned_dir.mkdir()
+        legacy_file.write_text(
+            json.dumps(
+                {
+                    "version": 2,
+                    "last_root": str(pinned_dir),
+                    "pins": [{"label": "KeepPin", "path": str(pinned_dir), "group": "Work"}],
+                    "recents": [],
+                    "destinations": [],
+                    "preferences": {"palette": "corgi"},
+                    "recent_commands": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+    
+        store = BookmarkStore(storage_path=legacy_file)
+        assert store.storage_error == ""
+>       assert store.dismissed_places == []
+               ^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'BookmarkStore' object has no attribute 'dismissed_places'
+
+tests/test_inc3_core.py:1700: AttributeError
+=========================== short test summary info ============================
+FAILED tests/test_inc3_core.py::test_r_bk_003_dismiss_place_persists_deduplicates_and_defensive_copy
+FAILED tests/test_inc3_core.py::test_r_bk_003_dismiss_place_evicts_oldest_at_200_cap
+FAILED tests/test_inc3_core.py::test_r_bk_003_dismiss_and_is_dismissed_guard_empty_nul_and_deleted_cwd
+FAILED tests/test_inc3_core.py::test_r_bk_003_v2_backward_compat_and_restore_dismissed_places
+======================= 4 failed, 22 deselected in 0.17s =======================
