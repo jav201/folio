@@ -102,17 +102,65 @@ FolioApp.compose
 req: R-SRCH-006, R-SRCH-007
 in: FolioApp self
 out: ComposeResult
-func: composes unified top #filter-row (#search-mode-pill, #filter-input, #filter-badge) and conditional single-row #regex-cheat-strip (hidden by default)
+func: composes unified top #filter-row (#search-mode-pill, #filter-input, #filter-badge), _SearchFolioTree as #tree, and conditional single-row #regex-cheat-strip (hidden by default)
 module: src/folio/app.py
 examples: (T-152) initial mount -> `#search-mode-pill` visible and `#regex-cheat-strip` has class `hidden` (0 chrome rows)
+
+_SearchFolioTree.rebuild
+req: R-SRCH-002
+in: _SearchFolioTree self; bool preserve
+out: None
+func: parses active Workbench filter query via parse_search_query and delegates to filter_tree_rows preserving cursor and auto-expanding matching branches
+module: src/folio/app.py
+examples: (T-166) typing `ext:a2l` or regex in Workbench #filter-input -> `_SearchFolioTree.rebuild` narrows rows via `filter_tree_rows`
 
 FolioApp.refresh_surfaces
 req: R-SRCH-006, R-SRCH-007
 in: FolioApp self
 out: None
-func: updates #search-mode-pill, #filter-badge (ext/regex/engine/hit counts), and conditional #regex-cheat-strip visibility and live VALID or error status
+func: updates #search-mode-pill, width-capped #filter-badge, conditional #regex-cheat-strip live VALID or sanitized error status, and explorer_drawer_active narrow/wide layout visibility
 module: src/folio/app.py
-examples: (T-153) `search_regex_mode=True` with invalid `[abc` -> `#regex-cheat-strip` unhidden with red syntax error; toggled off -> `hidden`
+examples: (T-153) `search_regex_mode=True` with invalid `[abc` -> `#regex-cheat-strip` unhidden with sanitized red syntax error; toggled off -> `hidden`
+
+FolioApp.on_input_changed
+req: R-SRCH-002, R-SRCH-006, R-SRCH-007
+in: FolioApp self; Input.Changed event
+out: None
+func: updates live regex cheat strip validation across all modes, tracks explorer_content_query separately from explorer_find_query, and rebuilds Workbench tree live in name mode
+module: src/folio/app.py
+examples: (T-167) typing invalid `[` in Explorer or Workbench with regex ON -> `#regex-cheat-strip` updates live to red syntax error
+
+FolioApp.on_input_submitted
+req: R-SRCH-002, R-SRCH-006, R-SRCH-008
+in: FolioApp self; Input.Submitted event
+out: None
+func: dispatches Explorer content search when search_input_mode is content, Explorer filename finder when name, or Workbench content search
+module: src/folio/app.py
+examples: (T-168) pressing Enter in #filter-input during Explorer content mode -> invokes `_start_explorer_content_search` and focuses `#explorer-right`
+
+FolioApp.action_focus_filter
+req: R-SRCH-006
+in: FolioApp self
+out: None
+func: guards ModalScreen, sets search_input_mode to name in both Explorer and Workbench, syncs #filter-input value, and focuses #filter-input
+module: src/folio/app.py
+examples: (T-169) pressing `/` from Explorer after Ctrl+F -> switches `search_input_mode` back to `name` and focuses `#filter-input`
+
+FolioApp._start_explorer_find
+req: R-SRCH-002
+in: FolioApp self; str query
+out: None
+func: clears active Explorer content search, parses query via parse_search_query, and passes extensions and regex state into find_under_root worker
+module: src/folio/app.py
+examples: (T-170) submitting `ext:a2l ^calib` in Explorer name mode -> clears `explorer_content_active` and runs `find_under_root` with extension and regex filters
+
+FolioApp._start_content_search
+req: R-SRCH-003, R-SRCH-006
+in: FolioApp self; str query
+out: None
+func: parses Workbench content query via parse_search_query, rejects invalid regex with warning without crashing, and runs search_files worker with extensions and regex flag
+module: src/folio/app.py
+examples: (T-171) submitting `ext:c torque_\d+` in Workbench content mode -> searches only `.c` files with compiled regex and updates tree match counts
 
 FolioApp.action_content_search
 req: R-SRCH-006, R-SRCH-008
@@ -154,8 +202,41 @@ in: FolioApp self; ExplorerContentEventMessage message
 out: None
 func: discards stale generation or out-of-order seq events, updates explorer_content_hits and status metadata, clamps cursor, and refreshes Explorer drawer and Dossier
 module: src/folio/app.py
-modify: [Data: FolioApp.explorer_content_hits] (replace)
+modify: [Data: FolioApp.explorer_content_hits] (replace); [Data: FolioApp.explorer_content_last_seq] (replace)
 examples: (T-158) stale generation 1 message arriving after generation 2 started -> ignored with zero overwrite of generation 2 hits
+
+FolioApp.action_escape_back
+req: R-SRCH-006, R-SRCH-008
+in: FolioApp self
+out: None
+func: clears active Explorer content search or filename finder on Esc, cancelling workers and returning focus to #explorer-center
+module: src/folio/app.py
+modify: [Data: FolioApp.explorer_content_active] (replace)
+examples: (T-172) press `Esc` with Explorer content drawer active -> cancels worker, sets `explorer_content_active=False`, focuses `#explorer-center`
+
+FolioApp.action_explorer_reveal_hit
+req: R-SRCH-008, R-SRCH-009
+in: FolioApp self
+out: None
+func: reveals the parent folder of the highlighted Explorer content hit or filename hit, clears the drawer, and selects the item
+module: src/folio/app.py
+examples: (T-173) press `g` on Explorer content hit -> clears content drawer and loads hit folder in Explorer
+
+FolioApp.explorer_open_in_workbench
+req: R-SRCH-008, R-SRCH-009
+in: FolioApp self
+out: None
+func: opens the folder of the highlighted Explorer content hit, filename hit, or active folder in Workbench while cancelling background Explorer content workers
+module: src/folio/app.py
+examples: (T-174) press `Enter` on Explorer content hit -> cancels Explorer content worker and opens folder in Workbench
+
+FolioApp.on_unmount
+req: R-SRCH-008
+in: FolioApp self
+out: None
+func: signals _explorer_content_cancel alongside other worker cancel events so rg and Python search workers terminate cleanly on app shutdown
+module: src/folio/app.py
+examples: (T-175) unmount app while Explorer content search is running -> `_explorer_content_cancel.is_set()` becomes `True`
 
 FolioApp.action_next_content_match
 req: R-SRCH-005, R-SRCH-010
@@ -224,6 +305,18 @@ desc: whether Search 2.0 regular expression mode is active, controlling #regex-c
 [Data: FolioApp.explorer_content_hits]
 in: tuple[ContentHit, ...]
 desc: streamed content match hits rendered in ExplorerFilesFinderPane Match Drawer, guarded by explorer_content_generation and explorer_content_last_seq
+
+[Data: FolioApp.explorer_content_active]
+in: bool
+desc: whether Explorer right pane is currently displaying streaming inside-file content matches (mutually exclusive with explorer_finder_active)
+
+[Data: FolioApp.explorer_content_generation]
+in: int
+desc: monotonic generation counter discarding stale Explorer content search progress and finished events
+
+[Data: FolioApp.explorer_content_last_seq]
+in: int
+desc: highest applied sequence number for the active Explorer content search generation
 
 [Data: FolioApp.content_match_cursor]
 in: int

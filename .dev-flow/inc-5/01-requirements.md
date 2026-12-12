@@ -95,12 +95,22 @@
 | ExplorerFilesFinderPane._render_content_drawer | src/folio/explorer_widgets.py | R-SRCH-009 |
 | ExplorerFilesFinderPane.render | src/folio/explorer_widgets.py | R-SRCH-009 |
 | FolioApp.compose | src/folio/app.py | R-SRCH-006, R-SRCH-007 |
+| _SearchFolioTree.rebuild | src/folio/app.py | R-SRCH-002 |
 | FolioApp.refresh_surfaces | src/folio/app.py | R-SRCH-006, R-SRCH-007 |
+| FolioApp.on_input_changed | src/folio/app.py | R-SRCH-002, R-SRCH-006, R-SRCH-007 |
+| FolioApp.on_input_submitted | src/folio/app.py | R-SRCH-002, R-SRCH-006, R-SRCH-008 |
+| FolioApp.action_focus_filter | src/folio/app.py | R-SRCH-006 |
 | FolioApp.action_content_search | src/folio/app.py | R-SRCH-006, R-SRCH-008 |
 | FolioApp.action_toggle_search_regex | src/folio/app.py | R-SRCH-006, R-SRCH-007 |
 | FolioApp.action_focus_ext_filter | src/folio/app.py | R-SRCH-006 |
+| FolioApp._start_explorer_find | src/folio/app.py | R-SRCH-002 |
+| FolioApp._start_content_search | src/folio/app.py | R-SRCH-003, R-SRCH-006 |
 | FolioApp._start_explorer_content_search | src/folio/app.py | R-SRCH-008 |
 | FolioApp.on_explorer_content_event_message | src/folio/app.py | R-SRCH-008 |
+| FolioApp.action_escape_back | src/folio/app.py | R-SRCH-006, R-SRCH-008 |
+| FolioApp.action_explorer_reveal_hit | src/folio/app.py | R-SRCH-008, R-SRCH-009 |
+| FolioApp.explorer_open_in_workbench | src/folio/app.py | R-SRCH-008, R-SRCH-009 |
+| FolioApp.on_unmount | src/folio/app.py | R-SRCH-008 |
 | FolioApp.action_next_content_match | src/folio/app.py | R-SRCH-005, R-SRCH-010 |
 | FolioApp.action_prev_content_match | src/folio/app.py | R-SRCH-005, R-SRCH-010 |
 | FolioApp._preview_for | src/folio/app.py | R-SRCH-005 |
