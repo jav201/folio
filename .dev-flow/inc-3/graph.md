@@ -129,7 +129,7 @@ PathJumpModal._submit_path
 req: R-JMP-002
 in: PathJumpModal self; str raw
 out: None
-func: checks NUL before stripping quotes, validates path via is_valid_path_input, safe_is_dir, and probe_dir_access, keeping modal open with sanitized inline error on empty, NUL, missing, or chmod 000 targets
+func: checks NUL before stripping quotes, resolves relative queries against current_dir (never process cwd), validates path via is_valid_path_input, safe_is_dir, and probe_dir_access, keeping modal open with sanitized inline error on empty, NUL, missing, or chmod 000 targets
 module: src/folio/op_modals.py
 examples: (T-100) submitting `""`, `"bad\x00path"`, or chmod 000 dir -> modal stays open with non-empty `#jump-error`
 

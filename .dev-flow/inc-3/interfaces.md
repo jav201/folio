@@ -72,7 +72,7 @@
   - **Deterministic `Enter` precedence (`on_input_submitted`):**
     1. If raw is empty/whitespace or contains `\x00` and `not self._list_navigated`: call `_submit_path(raw)`.
     2. Else if `self._list_navigated` and highlighted option exists: call `_submit_path(highlighted)`.
-    3. Else if raw looks like a path (starts with `/`, `\`, `~`, `.`, or drive letter `X:`) or `safe_exists(raw)`: call `_submit_path(raw)`.
+    3. Else if raw looks like a path (starts with `/`, `\`, `~`, `.`, or drive letter `X:`) or exists relative to `self.current_dir` (never probing process CWD, and skipping if `self.current_dir` is an uncached remote path): call `_submit_path(raw)`.
     4. Else if highlighted option exists: call `_submit_path(highlighted)`.
     5. Else: call `_submit_path(raw)`.
     `OptionList.OptionSelected` and `action_jump_clipboard` also route through `_submit_path(...)`!

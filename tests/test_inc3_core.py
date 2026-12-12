@@ -647,7 +647,7 @@ def test_r_pl_002_discover_quick_access_gtk_bookmarks_labels_and_netloc(tmp_path
     assert norm_key(str(hijack_dir)) not in local_keys
 
     labeled = next(p for p in local_places if norm_key(p.path) == norm_key(str(work_dir)))
-    assert "My Work Docs" in labeled.label or labeled.label == "my docs"
+    assert labeled.label == "My Work Docs"
 
 
 # ---------------------------------------------------------------------------
@@ -1316,7 +1316,7 @@ def test_r_pl_005_read_clipboard_text_headless_bounds_and_errors() -> None:
     assert res_mac is not None
     assert any("pbpaste" in tok for tok in invoked_cmds[-1])
 
-    # Windows uses injected win32_reader and enforces max_bytes cap
+    # Windows uses injected win32_reader and enforces max_bytes cap (including split multi-byte UTF-8 bytes!)
     res_win = places.read_clipboard_text(
         platform_name="win32",
         env={},
@@ -1325,6 +1325,25 @@ def test_r_pl_005_read_clipboard_text_headless_bounds_and_errors() -> None:
     )
     assert res_win is not None
     assert len(res_win.encode("utf-8")) <= 24
+
+    # F-13 regression: multi-byte UTF-8 bytes split across max_bytes must never expand > max_bytes
+    res_split = places.read_clipboard_text(
+        platform_name="linux",
+        env={"DISPLAY": ":0"},
+        which=lambda name: f"/usr/bin/{name}" if name == "xclip" else None,
+        run_cmd=lambda cmd, *a, **kw: subprocess.CompletedProcess(
+            args=cmd, returncode=0, stdout=b"aaa\xc3\xa9", stderr=b""
+        ),
+        max_bytes=4,
+    )
+    assert res_split is not None
+    assert len(res_split.encode("utf-8")) <= 4
+
+    # F-12 regressions: file:///c%3Aevil rejected, cd ~//etc keeps home_dir, CNRL offset < 0x18 rejected
+    assert places._decode_file_uri("file:///c%3Aevil", platform_name="win32") is None
+    hist_home = Path("/tmp/f12_home_check")
+    f12_parsed = places._parse_shell_cd_target("cd ~//etc", home_dir=hist_home, platform_name="linux")
+    assert f12_parsed is not None and f12_parsed[0].startswith(str(hist_home))
 
     # Timeout, OSError, non-zero exit, missing binary, and win32 error all return None cleanly
     def _timeout_run(cmd: Any, *args: Any, **kwargs: Any) -> Any:

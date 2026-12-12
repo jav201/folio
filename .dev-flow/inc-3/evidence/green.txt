@@ -1,4 +1,4 @@
 folio.__file__ = /home/javiergranados/Github/folio/src/folio/__init__.py
 ........................................................................ [ 91%]
 .......                                                                  [100%]
-79 passed in 50.09s
+79 passed in 69.51s (0:01:09)

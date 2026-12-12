@@ -1,34 +1,34 @@
 mutant-run: 11 mutant(s)
 R-PL-001: KILLED
-    1 failed in 0.42s
+    1 failed in 0.76s
 
 R-PL-002: KILLED
-    1 failed, 5 passed in 0.43s
+    1 failed, 5 passed in 0.79s
 
 R-PL-003: KILLED
-    1 failed, 8 passed in 0.41s
+    1 failed, 8 passed in 0.86s
 
 R-PL-004: KILLED
-    1 failed, 14 passed in 0.43s
+    1 failed, 14 passed in 0.89s
 
 R-PL-005: KILLED
-    1 failed, 18 passed in 0.40s
+    1 failed, 18 passed in 1.23s
 
 R-BK-003: KILLED
-    1 failed, 22 passed in 0.41s
+    1 failed, 22 passed in 0.68s
 
 R-JMP-001: KILLED
-    1 failed, 27 passed in 1.53s
+    1 failed, 27 passed in 2.45s
 
 R-JMP-002: KILLED
-    1 failed, 32 passed in 4.55s
+    1 failed, 32 passed in 7.22s
 
 R-JMP-003: KILLED
-    1 failed, 35 passed in 7.77s
+    1 failed, 35 passed in 12.11s
 
 R-NAV-001: KILLED
-    1 failed, 38 passed in 10.67s
+    1 failed, 38 passed in 15.50s
 
 R-PL-006: KILLED
-    1 failed, 44 passed in 19.04s
+    1 failed, 44 passed in 26.05s
 

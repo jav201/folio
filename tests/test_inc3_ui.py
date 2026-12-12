@@ -593,6 +593,37 @@ async def test_r_jmp_002_chmod_000_target_refused_despite_readable_sibling(
             assert "\x1b" not in err and "\x9b" not in err and "\n" not in err and "\r" not in err
             assert app.root is not None and norm_key(app.root.path) == norm_key(str(root))
             assert app.health_cache.get(str(secret)) == "denied"
+
+            # F-10 regression (Side B): relative chmod 000 child name inside current_dir must also be refused
+            # (never fall through to a sibling or Smart Place)
+            inp.value = "secret"
+            inp.cursor_position = len(inp.value)
+            await pilot.pause()
+            await pilot.press("enter")
+            await pilot.pause()
+            assert app.screen is modal
+            assert _static_plain(modal.query_one("#jump-error", Static)).strip()
+
+            # F-10 regression (Side A): fuzzy query matching a Smart Place whose name exists in process CWD
+            # (but NOT in current_dir) MUST jump to the Smart Place instead of failing against CWD!
+            cwd_clash = tmp_path / "cwd_host"
+            (cwd_clash / "Documents").mkdir(parents=True)
+            real_docs = tmp_path / "smart_docs"
+            real_docs.mkdir()
+            from folio.places import SmartPlace
+            modal.smart_places = (SmartPlace("Documents", str(real_docs), "known", "[OS]", 80.0),)
+            orig_cwd = os.getcwd()
+            try:
+                os.chdir(cwd_clash)
+                inp.value = "Documents"
+                inp.cursor_position = len(inp.value)
+                await pilot.pause()
+                await pilot.press("enter")
+                await _wait_workers(app, pilot)
+            finally:
+                os.chdir(orig_cwd)
+            assert app.screen is not modal
+            assert app.root is not None and norm_key(app.root.path) == norm_key(str(real_docs))
     finally:
         _restore_modes(cleanup)
 

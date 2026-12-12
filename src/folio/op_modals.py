@@ -1902,7 +1902,19 @@ class PathJumpModal(ModalScreen[str | None]):
         cleaned_probe = raw.strip()
         if len(cleaned_probe) >= 2 and cleaned_probe[0] == cleaned_probe[-1] and cleaned_probe[0] in ('"', "'"):
             cleaned_probe = cleaned_probe[1:-1].strip()
-        if _looks_like_path(raw) or (is_valid_path_input(cleaned_probe) and safe_exists(cleaned_probe)):
+        probe_exists = False
+        if not _looks_like_path(raw) and is_valid_path_input(cleaned_probe):
+            # Scope non-absolute existence probes strictly to self.current_dir (never process CWD!)
+            cur_dir = self.current_dir
+            if is_valid_path_input(cur_dir):
+                cur_remote = is_network_path(cur_dir)
+                if not cur_remote or (self.health_cache is not None and self.health_cache.get(cur_dir) == "ok"):
+                    try:
+                        cand_probe = Path(cur_dir) / cleaned_probe
+                        probe_exists = safe_stat(cand_probe, follow_symlinks=False) is not None
+                    except (PermissionError, OSError, RuntimeError, ValueError):
+                        probe_exists = False
+        if _looks_like_path(raw) or probe_exists:
             self._submit_path(raw)
             return
         if highlighted is not None:

@@ -621,7 +621,7 @@ def _parse_lnk_with_attrs(data: bytes) -> tuple[str, int] | None:
         net_name: str | None = None
         if net_name_offset > 0x14 and cnrl_start + 0x18 <= cnrl_end:
             net_name_offset_u = struct.unpack_from("<I", data, cnrl_start + 0x14)[0]
-            if net_name_offset_u >= 0x14 and cnrl_start + net_name_offset_u < cnrl_end:
+            if net_name_offset_u >= 0x18 and cnrl_start + net_name_offset_u < cnrl_end:
                 net_name = _read_utf16le_z(data, cnrl_start + net_name_offset_u, cnrl_end)
         if net_name is None and net_name_offset >= 0x14 and cnrl_start + net_name_offset < cnrl_end:
             net_name = _read_ansi_z(data, cnrl_start + net_name_offset, cnrl_end)
@@ -698,6 +698,8 @@ def _decode_file_uri(
         and raw_path[1].isalpha()
         and raw_path[2] == ":"
     ):
+        if len(raw_path) > 3 and raw_path[3] != "/":
+            return None
         drive_path = raw_path[1].upper() + raw_path[2:]
         if len(drive_path) == 2:
             drive_path += "\\" if is_win else "/"
@@ -1208,8 +1210,8 @@ def _parse_shell_cd_target(
     elif target.startswith(("~/", "~\\")):
         if home_dir is None:
             return None
-        sub = target[2:].replace("\\", "/")
-        target = str(home_dir / sub)
+        sub = target[2:].replace("\\", "/").lstrip("/")
+        target = str(home_dir / sub) if sub else str(home_dir)
     elif target.startswith("~"):
         return None
 
@@ -1490,7 +1492,7 @@ def _cap_clipboard_text(raw: object, max_bytes: int) -> str | None:
     if raw is None or max_bytes <= 0:
         return None
     if isinstance(raw, bytes):
-        text = raw[:max_bytes].decode("utf-8", errors="replace")
+        text = raw[:max_bytes].decode("utf-8", errors="ignore")
     elif isinstance(raw, str):
         encoded = raw.encode("utf-8", errors="replace")
         text = encoded[:max_bytes].decode("utf-8", errors="ignore") if len(encoded) > max_bytes else raw

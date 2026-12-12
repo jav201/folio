@@ -11,6 +11,10 @@
 | F-7 | E3 | MAJOR | fixed | `.dev-flow/inc-3/interfaces.md`, `.dev-flow/inc-3/graph.md` |
 | F-8 | E3 | MAJOR | fixed | `.dev-flow/inc-3/01-requirements.md`, `.dev-flow/inc-3/interfaces.md`, `.dev-flow/inc-3/graph.md` |
 | F-9 | E3 | MINOR | fixed | `.dev-flow/inc-3/interfaces.md`, `.dev-flow/inc-3/graph.md` |
+| F-10 | E5 | MAJOR | fixed | `src/folio/op_modals.py`, `.dev-flow/inc-3/interfaces.md`, `.dev-flow/inc-3/graph.md`, `tests/test_inc3_ui.py` |
+| F-11 | E5 | MAJOR | fixed | `.dev-flow/inc-3/02-test-cases-core.md`, `.dev-flow/inc-3/02-test-cases-ui.md`, `tests/test_inc3_core.py` |
+| F-12 | E5 | MINOR | fixed | `src/folio/places.py`, `tests/test_inc3_core.py` |
+| F-13 | E5 | MINOR | fixed | `src/folio/places.py`, `tests/test_inc3_core.py` |
 
 ## Notes
 
@@ -24,3 +28,7 @@
 - **F-8 (MAJOR, fixed):** Aligned `discover_places` return type to `tuple[SmartPlace, ...]` in `graph.md`, pinned newest-kept 200-entry eviction and defensive copy in `BookmarkStore`, scoped `_dispatch_places_refresh` triggers to inc-3 (`on_mount`, `action_rescan`, `is_running` guard), and added `read_clipboard_text` to Slice and `graph.md`.
 - **F-9 (MINOR, fixed):** Added `ctrl+l`, `alt+left`, `alt+right` registration in `FolioCommands` & `KEYMAP_SECTIONS` and trailing-slash UNC normalization in `_place_norm_key`.
 - **E2 Extraction Report:** Reviewed `.dev-flow/inc-3/extract/diff-report.md` (61 marks from `inc-1`+`inc-2`, 119 real calls, 0 parse failures, 54 notation-level findings). Zero semantic drift or rework needed in prior increments.
+- **F-10 (E5 MAJOR, design-gap, fixed):** Updated `interfaces.md`, `graph.md`, and `PathJumpModal.on_input_submitted` (`src/folio/op_modals.py`) so non-absolute existence probes check strictly against `Path(self.current_dir) / cleaned_probe` (skipping uncached remote `current_dir`) and never against process CWD; added regression assertions in `tests/test_inc3_ui.py`.
+- **F-11 (E5 MAJOR, impl, fixed):** Updated the 3 flagged test cases (`R-PL-002/3`, `R-JMP-003/4`, `R-NAV-001/2`) from `full` to `partial` per Role Card #4 audit (`29` `full` / `17` `partial` across 46 cases) and tightened `tests/test_inc3_core.py:650` to assert exact GTK custom label equality.
+- **F-12 (E5 MINOR, impl, fixed):** Fixed CNRL `net_name_offset_u >= 0x18`, stripped leading slashes on `cd ~//...` expansion so `home_dir` is never discarded, and rejected non-absolute Windows drive URIs like `file:///c%3Aevil`.
+- **F-13 (E5 MINOR, impl, fixed):** Changed truncated `bytes` decoding in `_cap_clipboard_text` to `errors="ignore"` matching the `str` branch so encoded output never exceeds `max_bytes`.
