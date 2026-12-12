@@ -1,0 +1,64 @@
+mutant-run: 21 mutant(s)
+R-NET-001: KILLED
+    1 failed, 2 passed in 0.28s
+
+R-NET-002: KILLED
+    1 failed, 7 passed in 0.29s
+
+R-NET-003: KILLED
+    1 failed, 10 passed in 0.32s
+
+R-NET-004: KILLED
+    1 failed, 13 passed in 0.29s
+
+R-NET-005: KILLED
+    1 failed, 18 passed in 0.28s
+
+R-NET-006: KILLED
+    1 failed, 22 passed in 0.29s
+
+R-NET-007: KILLED
+    1 failed, 28 passed in 0.29s
+
+R-NET-008: KILLED
+    1 failed, 32 passed in 0.31s
+
+R-NET-009: KILLED
+    1 failed, 53 passed in 1.14s
+
+R-NET-010: SURVIVED
+    93 passed in 18.28s
+
+R-EXP-001: KILLED
+    1 failed, 38 passed in 0.36s
+
+R-EXP-002: KILLED
+    1 failed, 41 passed in 0.39s
+
+R-EXP-003: KILLED
+    1 failed, 45 passed in 0.37s
+
+R-EXP-004: KILLED
+    1 failed, 48 passed in 0.37s
+
+R-EXP-005: KILLED
+    1 failed, 57 passed in 2.71s
+
+R-EXP-006: SURVIVED
+    93 passed in 18.43s
+
+R-EXP-007: SURVIVED
+    93 passed in 17.49s
+
+R-EXP-008: KILLED
+    1 failed, 73 passed in 8.34s
+
+R-EXP-009: KILLED
+    1 failed, 81 passed in 11.07s
+
+R-EXP-010: KILLED
+    1 failed, 87 passed in 14.39s
+
+R-EXP-011: KILLED
+    1 failed, 89 passed in 16.10s
+

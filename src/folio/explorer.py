@@ -10,6 +10,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Sequence
 
+from folio.fs_safe import (
+    AccessState,
+    PathHealthCache,
+    _classify_access_error,
+    is_network_path,
+    is_valid_path_input,
+    probe_dir_access,
+    safe_is_dir,
+    to_native_path,
+)
 from folio.models import SORT_MODES, classify_suffix, norm_key
 
 DEFAULT_MAX_FIND_HITS = 500
@@ -96,6 +106,7 @@ class AnchorRoot:
     label: str
     path: str
     kind: str  # "home" | "drive" | "root" | "mount"
+    is_remote: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,6 +118,7 @@ class FolderItem:
     modified: float | None = None
     is_link: bool = False
     is_hidden: bool = False
+    access: AccessState = "ok"
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,11 +195,16 @@ FindEvent = FindUpdate | FindFinished
 
 def parent_directory(path: str | Path) -> str | None:
     """Return the parent directory path, or None if already at a filesystem root."""
-    resolved = os.path.abspath(str(path))
-    parent = os.path.dirname(resolved)
-    if not parent or norm_key(parent) == norm_key(resolved):
+    if not is_valid_path_input(path):
         return None
-    return parent
+    try:
+        resolved = os.path.abspath(str(path))
+        parent = os.path.dirname(resolved)
+        if not parent or norm_key(parent) == norm_key(resolved):
+            return None
+        return parent
+    except (OSError, ValueError):
+        return None
 
 
 def _windows_logical_drives_mask() -> int:
@@ -207,30 +224,43 @@ def list_system_anchors(
     home: Path | None = None,
     drive_mask: int | None = None,
     posix_mount_roots: Sequence[Path] | None = None,
+    drive_type_fn: Callable[[str], int] | None = None,
 ) -> tuple[AnchorRoot, ...]:
     """Return top-level jump anchors (~, drives on Windows; ~, /, mounts on POSIX)."""
     plat = platform_name or os.name
     anchors: list[AnchorRoot] = []
     seen: set[str] = set()
 
-    def _add(label: str, raw_path: str, kind: str) -> None:
+    def _add(label: str, raw_path: str, kind: str, *, is_remote: bool = False) -> None:
         key = raw_path.casefold() if plat == "nt" else raw_path
         if key not in seen:
             seen.add(key)
-            anchors.append(AnchorRoot(label=label, path=raw_path, kind=kind))
+            anchors.append(AnchorRoot(label=label, path=raw_path, kind=kind, is_remote=is_remote))
 
-    home_dir = home if home is not None else Path.home()
-    _add("~", str(home_dir), "home")
+    home_dir: Path | None = home
+    if home_dir is None:
+        try:
+            home_dir = Path.home()
+        except (RuntimeError, OSError):
+            home_dir = None
+    if home_dir is not None:
+        _add("~", str(home_dir), "home", is_remote=False)
 
     if plat == "nt":
         mask = drive_mask if drive_mask is not None else _windows_logical_drives_mask()
         for idx in range(26):
             if mask & (1 << idx):
                 letter = chr(65 + idx)
-                _add(f"{letter}:", f"{letter}:\\", "drive")
+                drive_root = f"{letter}:\\"
+                remote = is_network_path(
+                    drive_root,
+                    platform_name="nt",
+                    drive_type_fn=drive_type_fn,
+                )
+                _add(f"{letter}:", drive_root, "drive", is_remote=remote)
         return tuple(anchors)
 
-    _add("/", "/", "root")
+    _add("/", "/", "root", is_remote=False)
     mount_bases = posix_mount_roots if posix_mount_roots is not None else (Path("/mnt"), Path("/Volumes"))
     for base in mount_bases:
         try:
@@ -238,11 +268,11 @@ def list_system_anchors(
                 continue
             with os.scandir(base) as it:
                 has_entry = any(True for _ in it)
-        except OSError:
+        except (OSError, RuntimeError, ValueError):
             continue
         if has_entry:
             lbl = "Vol" if base.name == "Volumes" else base.name
-            _add(lbl, str(base), "mount")
+            _add(lbl, str(base), "mount", is_remote=False)
     return tuple(anchors)
 
 
@@ -308,41 +338,69 @@ def list_directory_split(
     folder_sort: str | None = None,
     file_sort: str | None = None,
     pinned_keys: frozenset[str] = frozenset(),
+    probe_access: bool = False,
+    health_cache: PathHealthCache | None = None,
 ) -> DirListing:
     """Lazily read 1 directory level via os.scandir and split into folders vs files.
 
-    Never recurses into children and never follows symlinks during classification,
-    keeping navigation instantaneous even on huge drives or broken/cyclic symlinks.
+    Never recurses into children and never follows symlinks or NTFS junctions during
+    classification, keeping navigation instantaneous even on huge drives or cyclic links.
+    Scans via ``to_native_path`` while keeping returned item paths free of extended-length
+    prefixes.
     """
-    target = os.path.abspath(str(path))
+    if not is_valid_path_input(path):
+        return DirListing(path="", folders=(), files=(), error="Invalid path")
+    try:
+        target = os.path.abspath(str(path))
+    except (OSError, ValueError) as exc:
+        return DirListing(path="", folders=(), files=(), error=str(exc) or "Invalid path")
+
+    scan_target = to_native_path(target)
+    if not scan_target:
+        return DirListing(path="", folders=(), files=(), error="Invalid path")
+
     folders: list[FolderItem] = []
     files: list[FileItem] = []
 
     try:
-        with os.scandir(target) as it:
+        with os.scandir(scan_target) as it:
             for entry in it:
                 try:
-                    is_link = entry.is_symlink()
+                    is_junction_fn = getattr(entry, "is_junction", None)
+                    is_junction = bool(is_junction_fn()) if callable(is_junction_fn) else False
+                    is_link = entry.is_symlink() or is_junction
                     is_dir = entry.is_dir(follow_symlinks=False)
-                except OSError:
+                except (OSError, RuntimeError, ValueError):
                     continue
                 try:
                     st: os.stat_result | None = entry.stat(follow_symlinks=False)
-                except OSError:
+                except (OSError, RuntimeError, ValueError):
                     st = None
 
                 is_hidden = _is_hidden_entry(entry.name, st)
                 if is_hidden and not show_hidden:
                     continue
 
+                child_path = os.path.join(target, entry.name)
                 if is_dir and not is_link:
+                    if probe_access:
+                        if health_cache is not None:
+                            access: AccessState = health_cache.get_or_probe(child_path)
+                        else:
+                            access = probe_dir_access(child_path)
+                    elif health_cache is not None:
+                        cached = health_cache.get(child_path)
+                        access = cached if cached is not None else "ok"
+                    else:
+                        access = "ok"
                     folders.append(
                         FolderItem(
                             name=entry.name,
-                            path=entry.path,
+                            path=child_path,
                             modified=float(st.st_mtime) if st is not None else None,
                             is_link=False,
                             is_hidden=is_hidden,
+                            access=access,
                         )
                     )
                 else:
@@ -350,7 +408,7 @@ def list_directory_split(
                     files.append(
                         FileItem(
                             name=entry.name,
-                            path=entry.path,
+                            path=child_path,
                             size=int(st.st_size) if (st is not None and not is_link) else None,
                             modified=float(st.st_mtime) if st is not None else None,
                             ext=ext,
@@ -358,7 +416,7 @@ def list_directory_split(
                             is_hidden=is_hidden,
                         )
                     )
-    except OSError as exc:
+    except (PermissionError, OSError, RuntimeError, ValueError) as exc:
         return DirListing(path=target, folders=(), files=(), error=str(exc))
 
     eff_folder_sort = folder_sort if folder_sort is not None else (sort_mode if sort_mode in EXPLORER_FOLDER_SORTS else "name_asc")
@@ -371,6 +429,40 @@ def list_directory_split(
         files=tuple(sorted_files),
         error="",
     )
+
+
+def probe_folder_access_map(
+    paths: Sequence[str | Path],
+    *,
+    health_cache: PathHealthCache | None = None,
+    cancel_event: threading.Event | None = None,
+    probe_fn: Callable[[str], AccessState] | None = None,
+) -> dict[str, AccessState]:
+    """Probe folder readability for valid paths until cancelled, returning norm_key -> access."""
+    access_map: dict[str, AccessState] = {}
+    for raw_path in paths:
+        if cancel_event is not None and cancel_event.is_set():
+            break
+        if not is_valid_path_input(raw_path):
+            continue
+        path_str = str(raw_path)
+        try:
+            key = norm_key(path_str)
+        except (OSError, ValueError):
+            continue
+        if key in access_map:
+            continue
+        if health_cache is not None:
+            state = health_cache.get_or_probe(path_str, probe_fn=probe_fn)
+        elif probe_fn is not None:
+            try:
+                state = probe_fn(path_str)
+            except (PermissionError, OSError, RuntimeError, ValueError) as exc:
+                state = _classify_access_error(exc)
+        else:
+            state = probe_dir_access(path_str)
+        access_map[key] = state
+    return access_map
 
 
 def _rank_hits(hits: list[FindHit]) -> tuple[FindHit, ...]:
@@ -417,10 +509,17 @@ def find_under_root(
       the UI stays responsive (`<=8 updates/s`) without choking keyboard cancellation.
     """
     del batch_dirs, batch_hits  # Legacy count knobs superseded by time-throttled emits.
-    root_abs = os.path.abspath(str(root))
     clean_scope = "folders" if scope == "folders" else "all"
     tokens = tuple(tok for tok in query.casefold().split() if tok)
     seq = 0
+    valid_root = is_valid_path_input(root)
+    root_abs = ""
+    if valid_root:
+        try:
+            root_abs = os.path.abspath(str(root))
+        except (OSError, ValueError):
+            valid_root = False
+            root_abs = ""
 
     def _finish(
         hits: list[FindHit],
@@ -450,19 +549,28 @@ def find_under_root(
             on_update(ev)
         return ev
 
+    if not valid_root:
+        return _finish([], 0, 1, 0)
+
     if not tokens or max_hits <= 0:
         return _finish([], 0, 0, 0)
 
-    if not os.path.isdir(root_abs):
+    if not safe_is_dir(root_abs):
         return _finish([], 0, 1, 0)
 
     def _get_dev(target_path: str, entry: os.DirEntry[str] | None = None) -> int | None:
         if dev_for_path is not None:
             return dev_for_path(target_path)
         try:
-            st = entry.stat(follow_symlinks=False) if entry is not None else os.stat(target_path)
+            if entry is not None:
+                st = entry.stat(follow_symlinks=False)
+            else:
+                native_target = to_native_path(target_path)
+                if not native_target:
+                    return None
+                st = os.stat(native_target)
             return int(st.st_dev)
-        except OSError:
+        except (PermissionError, OSError, RuntimeError, ValueError):
             return None
 
     root_dev: int | None = _get_dev(root_abs) if stay_on_filesystem else None
@@ -525,8 +633,13 @@ def find_under_root(
         remaining_tokens = tuple(tok for tok in tokens if tok not in cur_rel_cf)
         child_dirs_batch: list[tuple[str, str, str, int]] = []
 
+        scan_dir = to_native_path(cur_dir)
+        if not scan_dir:
+            skipped_errors += 1
+            continue
+
         try:
-            with os.scandir(cur_dir) as it:
+            with os.scandir(scan_dir) as it:
                 for entry in it:
                     if cancel_event is not None and cancel_event.is_set():
                         return _finish(
@@ -544,17 +657,21 @@ def find_under_root(
                         if name.startswith(".") or name_cf in _WIN_SYSTEM_HIDDEN_CF:
                             continue
 
+                    child_path = os.path.join(cur_dir, name)
+
                     try:
                         is_dir = entry.is_dir(follow_symlinks=False)
-                    except OSError:
+                    except (OSError, RuntimeError, ValueError):
                         skipped_errors += 1
                         continue
 
                     real_dir = False
                     if is_dir:
                         try:
-                            is_link = entry.is_symlink() or (entry.is_junction() if hasattr(entry, "is_junction") else False)
-                        except OSError:
+                            is_junction_fn = getattr(entry, "is_junction", None)
+                            is_junction = bool(is_junction_fn()) if callable(is_junction_fn) else False
+                            is_link = entry.is_symlink() or is_junction
+                        except (OSError, RuntimeError, ValueError):
                             skipped_errors += 1
                             continue
                         if not is_link:
@@ -562,10 +679,10 @@ def find_under_root(
                                 continue
                             real_dir = True
                             # Decide whether to descend into this subdirectory (BFS).
-                            if is_posix and entry.path in _POSIX_VIRTUAL_ROOTS:
+                            if is_posix and child_path in _POSIX_VIRTUAL_ROOTS:
                                 skipped_mounts += 1
                             elif stay_on_filesystem and root_dev:
-                                child_dev = _get_dev(entry.path, entry)
+                                child_dev = _get_dev(child_path, entry)
                                 # On Windows, DirEntry.stat().st_dev is 0 (not populated by WIN32_FIND_DATA);
                                 # only treat non-zero differing device IDs as cross-filesystem mounts.
                                 if child_dev and child_dev != root_dev:
@@ -573,13 +690,13 @@ def find_under_root(
                                 elif max_depth <= 0 or (depth + 1) < max_depth:
                                     c_rel = f"{cur_rel}/{name}" if cur_rel else name
                                     c_cf = f"{cur_rel_cf}/{name_cf}" if cur_rel_cf else name_cf
-                                    child_dirs_batch.append((entry.path, c_rel, c_cf, depth + 1))
+                                    child_dirs_batch.append((child_path, c_rel, c_cf, depth + 1))
                                 else:
                                     hit_depth_cap = True
                             elif max_depth <= 0 or (depth + 1) < max_depth:
                                 c_rel = f"{cur_rel}/{name}" if cur_rel else name
                                 c_cf = f"{cur_rel_cf}/{name_cf}" if cur_rel_cf else name_cf
-                                child_dirs_batch.append((entry.path, c_rel, c_cf, depth + 1))
+                                child_dirs_batch.append((child_path, c_rel, c_cf, depth + 1))
                             else:
                                 hit_depth_cap = True
 
@@ -599,18 +716,18 @@ def find_under_root(
                         try:
                             if not entry.is_symlink():
                                 size_val = int(entry.stat(follow_symlinks=False).st_size)
-                        except OSError:
+                        except (OSError, RuntimeError, ValueError):
                             size_val = None
 
                     rank = 0 if all(tok in name_cf for tok in tokens) else 1
                     hits.append(
                         FindHit(
-                            path=entry.path,
+                            path=child_path,
                             rel_path=rel_norm,
                             name=name,
                             is_dir=real_dir,
                             size=size_val,
-                            folder_path=entry.path if real_dir else cur_dir,
+                            folder_path=child_path if real_dir else cur_dir,
                             match_rank=rank,
                         )
                     )
@@ -621,7 +738,7 @@ def find_under_root(
                     if len(hits) >= max_hits:
                         stop_reason = "hit_cap"
                         break
-        except OSError:
+        except (PermissionError, OSError, RuntimeError, ValueError):
             skipped_errors += 1
             continue
 

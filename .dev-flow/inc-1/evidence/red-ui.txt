@@ -1,0 +1,456 @@
+folio.__file__ = /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/src/folio/__init__.py
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/javiergranados/miniforge3/envs/deskenv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.9, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 42 items
+
+tests/test_inc1_ui.py::test_r_net_009_add_folder_modal_permission_error FAILED [  2%]
+tests/test_inc1_ui.py::test_r_net_009_resolve_startup_folder_offline_fallback FAILED [  4%]
+tests/test_inc1_ui.py::test_r_net_009_load_folder_oserror_and_resolve_runtime_error FAILED [  7%]
+tests/test_inc1_ui.py::test_r_net_009_seed_pane_b_skips_permission_error FAILED [  9%]
+tests/test_inc1_ui.py::test_r_net_009_pane_b_load_dir_permission_error FAILED [ 11%]
+tests/test_inc1_ui.py::test_r_net_009_explorer_seed_and_load_dir_hostile_paths FAILED [ 14%]
+tests/test_inc1_ui.py::test_r_exp_005_denied_folder_renders_locked_and_palette_gray[corgi] FAILED [ 16%]
+tests/test_inc1_ui.py::test_r_exp_005_denied_folder_renders_locked_and_palette_gray[darkside] FAILED [ 19%]
+tests/test_inc1_ui.py::test_r_exp_005_denied_folder_renders_locked_and_palette_gray[ledger] FAILED [ 21%]
+tests/test_inc1_ui.py::test_r_exp_005_offline_folder_renders_offline_and_palette_gray[corgi] FAILED [ 23%]
+tests/test_inc1_ui.py::test_r_exp_005_offline_folder_renders_offline_and_palette_gray[darkside] FAILED [ 26%]
+tests/test_inc1_ui.py::test_r_exp_005_offline_folder_renders_offline_and_palette_gray[ledger] FAILED [ 28%]
+tests/test_inc1_ui.py::test_r_exp_005_remote_anchor_chip_renders_net_badge FAILED [ 30%]
+tests/test_inc1_ui.py::test_r_exp_005_newline_in_folder_name_sanitized_single_line FAILED [ 33%]
+tests/test_inc1_ui.py::test_r_exp_006_parent_pane_renders_locked_dimmed_sanitized_and_net[corgi] FAILED [ 35%]
+tests/test_inc1_ui.py::test_r_exp_006_parent_pane_renders_locked_dimmed_sanitized_and_net[darkside] FAILED [ 38%]
+tests/test_inc1_ui.py::test_r_exp_006_parent_pane_renders_locked_dimmed_sanitized_and_net[ledger] FAILED [ 40%]
+tests/test_inc1_ui.py::test_r_exp_006_parent_pane_click_ignores_inaccessible_sibling FAILED [ 42%]
+tests/test_inc1_ui.py::test_r_exp_006_move_parent_skips_inaccessible_siblings FAILED [ 45%]
+tests/test_inc1_ui.py::test_r_exp_006_select_parent_path_blocks_inaccessible_and_logs FAILED [ 47%]
+tests/test_inc1_ui.py::test_r_exp_007_center_click_ignores_denied_folder FAILED [ 50%]
+tests/test_inc1_ui.py::test_r_exp_007_center_click_ignores_offline_folder FAILED [ 52%]
+tests/test_inc1_ui.py::test_r_exp_008_file_table_painted_header_and_metadata_shading[corgi] FAILED [ 54%]
+tests/test_inc1_ui.py::test_r_exp_008_file_table_painted_header_and_metadata_shading[darkside] FAILED [ 57%]
+tests/test_inc1_ui.py::test_r_exp_008_file_table_painted_header_and_metadata_shading[ledger] FAILED [ 59%]
+tests/test_inc1_ui.py::test_r_exp_008_four_explorer_panes_alternating_backgrounds[corgi] FAILED [ 61%]
+tests/test_inc1_ui.py::test_r_exp_008_four_explorer_panes_alternating_backgrounds[darkside] FAILED [ 64%]
+tests/test_inc1_ui.py::test_r_exp_008_four_explorer_panes_alternating_backgrounds[ledger] FAILED [ 66%]
+tests/test_inc1_ui.py::test_r_exp_009_load_dir_skips_leading_locked_folder FAILED [ 69%]
+tests/test_inc1_ui.py::test_r_exp_009_move_center_skips_denied_and_offline_rows FAILED [ 71%]
+tests/test_inc1_ui.py::test_r_exp_009_all_locked_cursor_negative_one_no_clamp FAILED [ 73%]
+tests/test_inc1_ui.py::test_r_exp_009_all_locked_renders_zero_selection_notice FAILED [ 76%]
+tests/test_inc1_ui.py::test_r_exp_010_drill_in_blocks_inaccessible_and_logs FAILED [ 78%]
+tests/test_inc1_ui.py::test_r_exp_010_open_in_workbench_blocks_inaccessible_and_logs FAILED [ 80%]
+tests/test_inc1_ui.py::test_r_exp_010_toggle_mark_blocks_inaccessible_and_skips_on_advance FAILED [ 83%]
+tests/test_inc1_ui.py::test_r_exp_010_range_step_and_visual_span_exclude_inaccessible FAILED [ 85%]
+tests/test_inc1_ui.py::test_r_exp_010_select_all_excludes_inaccessible_folders FAILED [ 88%]
+tests/test_inc1_ui.py::test_r_exp_011_separate_right_and_probe_generations FAILED [ 90%]
+tests/test_inc1_ui.py::test_r_exp_011_stale_and_mismatched_messages_discarded FAILED [ 92%]
+tests/test_inc1_ui.py::test_r_exp_011_wrong_mode_messages_discarded FAILED [ 95%]
+tests/test_inc1_ui.py::test_r_exp_011_probe_marks_highlighted_denied_shifts_and_resyncs FAILED [ 97%]
+tests/test_inc1_ui.py::test_r_exp_011_workers_cancelled_on_exit_and_drill_guards_stale_right FAILED [100%]
+
+=================================== FAILURES ===================================
+E   textual.css.query.NoMatches: No nodes match '#modal-error' on AddFolderModal()
+
+During handling of the above exception, another exception occurred:
+E   PermissionError: [Errno 13] Access denied
+----------------------------- Captured stderr call -----------------------------
+╭───────────────────── Traceback (most recent call last) ──────────────────────╮
+│ /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf │
+│ 81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/src/folio/app.py:207 in  │
+│ on_input_submitted                                                           │
+│                                                                              │
+│    204 │                                                                     │
+│    205 │   def on_input_submitted(self, event: Input.Submitted) -> None:     │
+│    206 │   │   if event.input.id == "folder-path":                           │
+│ ❱  207 │   │   │   self._submit()                                            │
+│    208 │                                                                     │
+│    209 │   def on_button_pressed(self, event: Button.Pressed) -> None:       │
+│    210 │   │   if event.button.id == "open-btn":                             │
+│                                                                              │
+│ ╭───────── locals ─────────╮                                                 │
+│ │ event = Submitted()      │                                                 │
+│ │  self = AddFolderModal() │                                                 │
+│ ╰──────────────────────────╯                                                 │
+│                                                                              │
+│ /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf │
+│ 81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/src/folio/app.py:200 in  │
+│ _submit                                                                      │
+│                                                                              │
+│    197 │   │   │   err.update("Enter a folder path.")                        │
+│    198 │   │   │   return                                                    │
+│    199 │   │   candidate = Path(raw).expanduser()                            │
+│ ❱  200 │   │   if not candidate.exists() or not candidate.is_dir():          │
+│    201 │   │   │   err.update(f"Folder not found: {raw}")                    │
+│    202 │   │   │   return                                                    │
+│    203 │   │   self.dismiss(str(candidate.resolve()))                        │
+│                                                                              │
+│ ╭───────────────────────────────── locals ─────────────────────────────────╮ │
+│ │ candidate = PosixPath('/tmp/pytest-of-javiergranados/pytest-20/test_r_n… │ │
+│ │       err = Static(id='modal-error')                                     │ │
+│ │       raw = '/tmp/pytest-of-javiergranados/pytest-20/test_r_net_009_add… │ │
+│ │      self = AddFolderModal()                                             │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│ /home/javiergranados/miniforge3/envs/deskenv/lib/python3.12/pathlib.py:860   │
+│ in exists                                                                    │
+│                                                                              │
+│    857 │   │   add the argument follow_symlinks=False.                       │
+│    858 │   │   """                                                           │
+│    859 │   │   try:                                                          │
+│ ❱  860 │   │   │   self.stat(follow_symlinks=follow_symlinks)                │
+│    861 │   │   except OSError as e:                                          │
+│    862 │   │   │   if not _ignore_error(e):                                  │
+│    863 │   │   │   │   raise                                                 │
+│                                                                              │
+│ ╭───────────────────────────────── locals ─────────────────────────────────╮ │
+│ │ follow_symlinks = True                                                   │ │
+│ │            self = PosixPath('/tmp/pytest-of-javiergranados/pytest-20/te… │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│ /home/javiergranados/miniforge3/envs/deskenv/lib/python3.12/pathlib.py:840   │
+│ in stat                                                                      │
+│                                                                              │
+│    837 │   │   Return the result of the stat() system call on this path, lik │
+│    838 │   │   os.stat() does.                                               │
+│    839 │   │   """                                                           │
+│ ❱  840 │   │   return os.stat(self, follow_symlinks=follow_symlinks)         │
+│    841 │                                                                     │
+│    842 │   def lstat(self):                                                  │
+│    843 │   │   """                                                           │
+│                                                                              │
+│ ╭───────────────────────────────── locals ─────────────────────────────────╮ │
+│ │ follow_symlinks = True                                                   │ │
+│ │            self = PosixPath('/tmp/pytest-of-javiergranados/pytest-20/te… │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│ /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf │
+│ 81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:17 │
+│ 0 in _wrapped_stat                                                           │
+│                                                                              │
+│    167 │                                                                     │
+│    168 │   def _wrapped_stat(path, *args, **kwargs):                         │
+│    169 │   │   if sentinel in str(path):                                     │
+│ ❱  170 │   │   │   raise exc                                                 │
+│    171 │   │   return orig_stat(path, *args, **kwargs)                       │
+│    172 │                                                                     │
+│    173 │   def _wrapped_isdir(path):                                         │
+│                                                                              │
+│ ╭───────────────────────────────── locals ─────────────────────────────────╮ │
+│ │      args = ()                                                           │ │
+│ │       exc = PermissionError(13, 'Access denied')                         │ │
+│ │    kwargs = {'follow_symlinks': True}                                    │ │
+│ │ orig_stat = <built-in function stat>                                     │ │
+│ │      path = PosixPath('/tmp/pytest-of-javiergranados/pytest-20/test_r_n… │ │
+│ │  sentinel = 'denied_modal_share'                                         │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+╰──────────────────────────────────────────────────────────────────────────────╯
+PermissionError: [Errno 13] Access denied
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:170: PermissionError: [Errno 13] Access denied
+E   AssertionError: assert None is not None
+     +  where None = FolioApp(title='FolioApp', classes={'-dark-mode', '-theme-corgi'}, pseudo_classes={'dark', 'focus'}).root
+
+During handling of the above exception, another exception occurred:
+E   OSError: [Errno 5] Network path not found
+----------------------------- Captured stderr call -----------------------------
+╭───────────────────── Traceback (most recent call last) ──────────────────────╮
+│ /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf │
+│ 81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/src/folio/app.py:627 in  │
+│ on_mount                                                                     │
+│                                                                              │
+│    624 │   │   │   self.refresh_surfaces()                                   │
+│    625 │   │   │   self.query_one("#explorer-center", MillerCurrentPane).foc │
+│    626 │   │   elif not self._start_empty:                                   │
+│ ❱  627 │   │   │   target = self._resolve_startup_folder()                   │
+│    628 │   │   │   if target is not None:                                    │
+│    629 │   │   │   │   self.load_folder(target)                              │
+│    630 │   │   │   else:                                                     │
+│                                                                              │
+│ ╭──────────────────────── locals ─────────────────────────╮                  │
+│ │    groups = ('General',)                                │                  │
+│ │ saved_grp = ''                                          │                  │
+│ │      self = FolioApp(                                   │                  │
+│ │             │   title='FolioApp',                       │                  │
+│ │             │   classes={                               │                  │
+│ │             │   │   '-dark-mode',                       │                  │
+│ │             │   │   '-theme-corgi'                      │                  │
+│ │             │   },                                      │                  │
+│ │             │   pseudo_classes={'dark', 'focus'}        │                  │
+│ │             )                                           │                  │
+│ ╰─────────────────────────────────────────────────────────╯                  │
+│                                                                              │
+│ /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf │
+│ 81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/src/folio/app.py:657 in  │
+│ _resolve_startup_folder                                                      │
+│                                                                              │
+│    654 │   │   │   self.log_event(f"Startup folder not found: {self._initial │
+│    655 │   │   if self.bookmarks.last_root:                                  │
+│    656 │   │   │   last = Path(self.bookmarks.last_root)                     │
+│ ❱  657 │   │   │   if last.exists() and last.is_dir():                       │
+│    658 │   │   │   │   return str(last)                                      │
+│    659 │   │   return os.getcwd()                                            │
+│    660                                                                       │
+│                                                                              │
+│ ╭───────────────────────────────── locals ─────────────────────────────────╮ │
+│ │ last = PosixPath('/tmp/pytest-of-javiergranados/pytest-20/test_r_net_00… │ │
+│ │ self = FolioApp(                                                         │ │
+│ │        │   title='FolioApp',                                             │ │
+│ │        │   classes={'-dark-mode', '-theme-corgi'},                       │ │
+│ │        │   pseudo_classes={'dark', 'focus'}                              │ │
+│ │        )                                                                 │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│ /home/javiergranados/miniforge3/envs/deskenv/lib/python3.12/pathlib.py:860   │
+│ in exists                                                                    │
+│                                                                              │
+│    857 │   │   add the argument follow_symlinks=False.                       │
+│    858 │   │   """                                                           │
+│    859 │   │   try:                                                          │
+│ ❱  860 │   │   │   self.stat(follow_symlinks=follow_symlinks)                │
+│    861 │   │   except OSError as e:                                          │
+│    862 │   │   │   if not _ignore_error(e):                                  │
+│    863 │   │   │   │   raise                                                 │
+│                                                                              │
+│ ╭───────────────────────────────── locals ─────────────────────────────────╮ │
+│ │ follow_symlinks = True                                                   │ │
+│ │            self = PosixPath('/tmp/pytest-of-javiergranados/pytest-20/te… │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│ /home/javiergranados/miniforge3/envs/deskenv/lib/python3.12/pathlib.py:840   │
+│ in stat                                                                      │
+│                                                                              │
+│    837 │   │   Return the result of the stat() system call on this path, lik │
+│    838 │   │   os.stat() does.                                               │
+│    839 │   │   """                                                           │
+│ ❱  840 │   │   return os.stat(self, follow_symlinks=follow_symlinks)         │
+│    841 │                                                                     │
+│    842 │   def lstat(self):                                                  │
+│    843 │   │   """                                                           │
+│                                                                              │
+│ ╭───────────────────────────────── locals ─────────────────────────────────╮ │
+│ │ follow_symlinks = True                                                   │ │
+│ │            self = PosixPath('/tmp/pytest-of-javiergranados/pytest-20/te… │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│ /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf │
+│ 81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:17 │
+│ 0 in _wrapped_stat                                                           │
+│                                                                              │
+│    167 │                                                                     │
+│    168 │   def _wrapped_stat(path, *args, **kwargs):                         │
+│    169 │   │   if sentinel in str(path):                                     │
+│ ❱  170 │   │   │   raise exc                                                 │
+│    171 │   │   return orig_stat(path, *args, **kwargs)                       │
+│    172 │                                                                     │
+│    173 │   def _wrapped_isdir(path):                                         │
+│                                                                              │
+│ ╭───────────────────────────────── locals ─────────────────────────────────╮ │
+│ │      args = ()                                                           │ │
+│ │       exc = OSError(5, 'Network path not found')                         │ │
+│ │    kwargs = {'follow_symlinks': True}                                    │ │
+│ │ orig_stat = <built-in function stat>                                     │ │
+│ │      path = PosixPath('/tmp/pytest-of-javiergranados/pytest-20/test_r_n… │ │
+│ │  sentinel = 'offline_last_root'                                          │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+╰──────────────────────────────────────────────────────────────────────────────╯
+OSError: [Errno 5] Network path not found
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:170: OSError: [Errno 5] Network path not found
+E   OSError: [Errno 5] Network share disconnected
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:170: OSError: [Errno 5] Network share disconnected
+E   PermissionError: [Errno 13] Access denied
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:175: PermissionError: [Errno 13] Access denied
+E   PermissionError: [Errno 13] Access denied
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:170: PermissionError: [Errno 13] Access denied
+E   PermissionError: [Errno 13] Access denied
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:175: PermissionError: [Errno 13] Access denied
+E   AssertionError: assert 'LOCKED' in '  beta_denied'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:410: AssertionError: assert 'LOCKED' in '  beta_denied'
+E   AssertionError: assert 'LOCKED' in '  beta_denied'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:410: AssertionError: assert 'LOCKED' in '  beta_denied'
+E   AssertionError: assert 'LOCKED' in '  beta_denied'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:410: AssertionError: assert 'LOCKED' in '  beta_denied'
+E   AssertionError: assert 'OFFLINE' in '  gamma_offline'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:436: AssertionError: assert 'OFFLINE' in '  gamma_offline'
+E   AssertionError: assert 'OFFLINE' in '  gamma_offline'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:436: AssertionError: assert 'OFFLINE' in '  gamma_offline'
+E   AssertionError: assert 'OFFLINE' in '  gamma_offline'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:436: AssertionError: assert 'OFFLINE' in '  gamma_offline'
+E   TypeError: list_system_anchors() got an unexpected keyword argument 'drive_type_fn'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:450: TypeError: list_system_anchors() got an unexpected keyword argument 'drive_type_fn'
+E   AssertionError: assert 'injected' in '▸ evil'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:499: AssertionError: assert 'injected' in '▸ evil'
+E   AssertionError: assert '#F2F2F2' == '#6E6E6E'
+      
+      - #6E6E6E
+      + #F2F2F2
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:537: AssertionError: assert '#F2F2F2' == '#6E6E6E'
+E   AssertionError: assert '#F0F4F8' == '#6E6E6E'
+      
+      - #6E6E6E
+      + #F0F4F8
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:537: AssertionError: assert '#F0F4F8' == '#6E6E6E'
+E   AssertionError: assert '#1C1A15' == '#756F63'
+      
+      - #756F63
+      + #1C1A15
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:537: AssertionError: assert '#1C1A15' == '#756F63'
+E   AssertionError: assert '/tmp/pytest-...rent/b_denied' == '/tmp/pytest-...e_parent/a_ok'
+      
+      - /tmp/pytest-of-javiergranados/pytest-20/test_r_exp_006_parent_pane_cli0/workspace_parent/a_ok
+      ?                                                                                          ^ ^^
+      + /tmp/pytest-of-javiergranados/pytest-20/test_r_exp_006_parent_pane_cli0/workspace_parent/b_denied
+      ?                                                                                          ^ ^^^^^^
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:597: AssertionError: assert '/tmp/pytest-...rent/b_denied' == '/tmp/pytest-...e_parent/a_ok'
+E   AssertionError: assert '/tmp/pytest-...rent/b_denied' == '/tmp/pytest-...e_parent/d_ok'
+      
+      - /tmp/pytest-of-javiergranados/pytest-20/test_r_exp_006_move_parent_ski0/workspace_parent/d_ok
+      ?                                                                                           ^^^
+      + /tmp/pytest-of-javiergranados/pytest-20/test_r_exp_006_move_parent_ski0/workspace_parent/b_denied
+      ?                                                                                          ++ ^^^^^
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:639: AssertionError: assert '/tmp/pytest-...rent/b_denied' == '/tmp/pytest-...e_parent/d_ok'
+E   AssertionError: assert '/tmp/pytest-...rent/b_denied' == '/tmp/pytest-...e_parent/a_ok'
+      
+      - /tmp/pytest-of-javiergranados/pytest-20/test_r_exp_006_select_parent_p0/workspace_parent/a_ok
+      ?                                                                                          ^ ^^
+      + /tmp/pytest-of-javiergranados/pytest-20/test_r_exp_006_select_parent_p0/workspace_parent/b_denied
+      ?                                                                                          ^ ^^^^^^
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:673: AssertionError: assert '/tmp/pytest-...rent/b_denied' == '/tmp/pytest-...e_parent/a_ok'
+E   AssertionError: assert 1 == 0
+     +  where 1 = FolioApp(title='FolioApp', classes={'-dark-mode', '-theme-corgi'}, pseudo_classes={'dark', 'focus'}).explorer_folder_cursor
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:716: AssertionError: assert 1 == 0
+E   AssertionError: assert 1 == 0
+     +  where 1 = FolioApp(title='FolioApp', classes={'-dark-mode', '-theme-corgi'}, pseudo_classes={'dark', 'focus'}).explorer_folder_cursor
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:761: AssertionError: assert 1 == 0
+E   AssertionError: assert (126 - 64) >= 63
+     +  where 63 = Size(width=63, height=34).width
+     +    where Size(width=63, height=34) = ExplorerFilesFinderPane(id='explorer-right').content_size
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:807: AssertionError: assert (126 - 64) >= 63
+E   AssertionError: assert (126 - 64) >= 63
+     +  where 63 = Size(width=63, height=34).width
+     +    where Size(width=63, height=34) = ExplorerFilesFinderPane(id='explorer-right').content_size
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:807: AssertionError: assert (126 - 64) >= 63
+E   AssertionError: assert (126 - 64) >= 63
+     +  where 63 = Size(width=63, height=34).width
+     +    where Size(width=63, height=34) = ExplorerFilesFinderPane(id='explorer-right').content_size
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:807: AssertionError: assert (126 - 64) >= 63
+E   AssertionError: assert '#1A1A1A' == '#0D0D0D'
+      
+      - #0D0D0D
+      + #1A1A1A
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:871: AssertionError: assert '#1A1A1A' == '#0D0D0D'
+E   AssertionError: assert '#10141B' == '#05070A'
+      
+      - #05070A
+      + #10141B
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:871: AssertionError: assert '#10141B' == '#05070A'
+E   AssertionError: assert '#F4EFE2' == '#EAE2D0'
+      
+      - #EAE2D0
+      + #F4EFE2
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:871: AssertionError: assert '#F4EFE2' == '#EAE2D0'
+E   AssertionError: assert 0 == 1
+     +  where 0 = FolioApp(title='FolioApp', classes={'-dark-mode', '-theme-corgi'}, pseudo_classes={'dark', 'focus'}).explorer_folder_cursor
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:903: AssertionError: assert 0 == 1
+E   AssertionError: assert 0 == 1
+     +  where 0 = FolioApp(title='FolioApp', classes={'-dark-mode', '-theme-corgi'}, pseudo_classes={'dark', 'focus'}).explorer_folder_cursor
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:940: AssertionError: assert 0 == 1
+E   AssertionError: assert 0 == -1
+     +  where 0 = FolioApp(title='FolioApp', classes={'-dark-mode', '-theme-corgi'}, pseudo_classes={'dark', 'focus'}).explorer_folder_cursor
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:983: AssertionError: assert 0 == -1
+E   AssertionError: assert 0 == -1
+     +  where 0 = FolioApp(title='FolioApp', classes={'-dark-mode', '-theme-corgi'}, pseudo_classes={'dark', 'focus'}).explorer_folder_cursor
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:1014: AssertionError: assert 0 == -1
+E   AssertionError: assert '/tmp/pytest-...root/b_denied' == '/tmp/pytest-...cks0/exp_root'
+      
+      - /tmp/pytest-of-javiergranados/pytest-20/test_r_exp_010_drill_in_blocks0/exp_root
+      + /tmp/pytest-of-javiergranados/pytest-20/test_r_exp_010_drill_in_blocks0/exp_root/b_denied
+      ?                                                                                 +++++++++
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:1073: AssertionError: assert '/tmp/pytest-...root/b_denied' == '/tmp/pytest-...cks0/exp_root'
+E   AssertionError: assert 'workbench' == 'explorer'
+      
+      - explorer
+      + workbench
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:1113: AssertionError: assert 'workbench' == 'explorer'
+E   AssertionError: assert 1 == 0
+     +  where 1 = <folio.models.MarkedQueue object at 0x709b803f03b0>.count
+     +    where <folio.models.MarkedQueue object at 0x709b803f03b0> = FolioApp(title='FolioApp', classes={'-dark-mode', '-theme-corgi'}, pseudo_classes={'dark', 'focus'}).marked
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:1156: AssertionError: assert 1 == 0
+E   AssertionError: assert {'/tmp/pytest...oot/b_denied'} == {'/tmp/pytest...xp_root/d_ok'}
+      
+      Extra items in the left set:
+      '/tmp/pytest-of-javiergranados/pytest-20/test_r_exp_010_range_step_and_0/exp_root/b_denied'
+      Extra items in the right set:
+      '/tmp/pytest-of-javiergranados/pytest-20/test_r_exp_010_range_step_and_0/exp_root/d_ok'
+      
+      Full diff: (-: missing in left side, +: extra in left side)...
+      
+      ...Full output truncated, use '-vv' to show
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:1207: AssertionError: assert {'/tmp/pytest...oot/b_denied'} == {'/tmp/pytest...xp_root/d_ok'}
+E   AssertionError: assert {'/tmp/pytest...xp_root/d_ok'} == {'/tmp/pytest...xp_root/d_ok'}
+      
+      Extra items in the left set:
+      '/tmp/pytest-of-javiergranados/pytest-20/test_r_exp_010_select_all_excl0/exp_root/c_offline'
+      '/tmp/pytest-of-javiergranados/pytest-20/test_r_exp_010_select_all_excl0/exp_root/b_denied'
+      
+      Full diff: (-: missing in left side, +: extra in left side)
+        {...
+      
+      ...Full output truncated, use '-vv' to show
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:1275: AssertionError: assert {'/tmp/pytest...xp_root/d_ok'} == {'/tmp/pytest...xp_root/d_ok'}
+E   AssertionError: assert False
+     +  where False = hasattr(FolioApp(title='FolioApp', classes={'-dark-mode', '-theme-corgi'}, pseudo_classes={'dark', 'focus'}), 'explorer_right_generation')
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:1310: AssertionError: assert False
+E   AttributeError: module 'folio.app' has no attribute 'ExplorerRightListingMessage'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:1357: AttributeError: module 'folio.app' has no attribute 'ExplorerRightListingMessage'
+E   AttributeError: module 'folio.app' has no attribute 'ExplorerRightListingMessage'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:1420: AttributeError: module 'folio.app' has no attribute 'ExplorerRightListingMessage'
+E   AttributeError: module 'folio.app' has no attribute 'ExplorerAccessProbeMessage'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:1461: AttributeError: module 'folio.app' has no attribute 'ExplorerAccessProbeMessage'
+E   AttributeError: 'FolioApp' object has no attribute '_explorer_right_cancel'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Tester-self-d3405e72/tests/test_inc1_ui.py:1536: AttributeError: 'FolioApp' object has no attribute '_explorer_right_cancel'
+=========================== short test summary info ============================
+FAILED tests/test_inc1_ui.py::test_r_net_009_add_folder_modal_permission_error
+FAILED tests/test_inc1_ui.py::test_r_net_009_resolve_startup_folder_offline_fallback
+FAILED tests/test_inc1_ui.py::test_r_net_009_load_folder_oserror_and_resolve_runtime_error
+FAILED tests/test_inc1_ui.py::test_r_net_009_seed_pane_b_skips_permission_error
+FAILED tests/test_inc1_ui.py::test_r_net_009_pane_b_load_dir_permission_error
+FAILED tests/test_inc1_ui.py::test_r_net_009_explorer_seed_and_load_dir_hostile_paths
+FAILED tests/test_inc1_ui.py::test_r_exp_005_denied_folder_renders_locked_and_palette_gray[corgi]
+FAILED tests/test_inc1_ui.py::test_r_exp_005_denied_folder_renders_locked_and_palette_gray[darkside]
+FAILED tests/test_inc1_ui.py::test_r_exp_005_denied_folder_renders_locked_and_palette_gray[ledger]
+FAILED tests/test_inc1_ui.py::test_r_exp_005_offline_folder_renders_offline_and_palette_gray[corgi]
+FAILED tests/test_inc1_ui.py::test_r_exp_005_offline_folder_renders_offline_and_palette_gray[darkside]
+FAILED tests/test_inc1_ui.py::test_r_exp_005_offline_folder_renders_offline_and_palette_gray[ledger]
+FAILED tests/test_inc1_ui.py::test_r_exp_005_remote_anchor_chip_renders_net_badge
+FAILED tests/test_inc1_ui.py::test_r_exp_005_newline_in_folder_name_sanitized_single_line
+FAILED tests/test_inc1_ui.py::test_r_exp_006_parent_pane_renders_locked_dimmed_sanitized_and_net[corgi]
+FAILED tests/test_inc1_ui.py::test_r_exp_006_parent_pane_renders_locked_dimmed_sanitized_and_net[darkside]
+FAILED tests/test_inc1_ui.py::test_r_exp_006_parent_pane_renders_locked_dimmed_sanitized_and_net[ledger]
+FAILED tests/test_inc1_ui.py::test_r_exp_006_parent_pane_click_ignores_inaccessible_sibling
+FAILED tests/test_inc1_ui.py::test_r_exp_006_move_parent_skips_inaccessible_siblings
+FAILED tests/test_inc1_ui.py::test_r_exp_006_select_parent_path_blocks_inaccessible_and_logs
+FAILED tests/test_inc1_ui.py::test_r_exp_007_center_click_ignores_denied_folder
+FAILED tests/test_inc1_ui.py::test_r_exp_007_center_click_ignores_offline_folder
+FAILED tests/test_inc1_ui.py::test_r_exp_008_file_table_painted_header_and_metadata_shading[corgi]
+FAILED tests/test_inc1_ui.py::test_r_exp_008_file_table_painted_header_and_metadata_shading[darkside]
+FAILED tests/test_inc1_ui.py::test_r_exp_008_file_table_painted_header_and_metadata_shading[ledger]
+FAILED tests/test_inc1_ui.py::test_r_exp_008_four_explorer_panes_alternating_backgrounds[corgi]
+FAILED tests/test_inc1_ui.py::test_r_exp_008_four_explorer_panes_alternating_backgrounds[darkside]
+FAILED tests/test_inc1_ui.py::test_r_exp_008_four_explorer_panes_alternating_backgrounds[ledger]
+FAILED tests/test_inc1_ui.py::test_r_exp_009_load_dir_skips_leading_locked_folder
+FAILED tests/test_inc1_ui.py::test_r_exp_009_move_center_skips_denied_and_offline_rows
+FAILED tests/test_inc1_ui.py::test_r_exp_009_all_locked_cursor_negative_one_no_clamp
+FAILED tests/test_inc1_ui.py::test_r_exp_009_all_locked_renders_zero_selection_notice
+FAILED tests/test_inc1_ui.py::test_r_exp_010_drill_in_blocks_inaccessible_and_logs
+FAILED tests/test_inc1_ui.py::test_r_exp_010_open_in_workbench_blocks_inaccessible_and_logs
+FAILED tests/test_inc1_ui.py::test_r_exp_010_toggle_mark_blocks_inaccessible_and_skips_on_advance
+FAILED tests/test_inc1_ui.py::test_r_exp_010_range_step_and_visual_span_exclude_inaccessible
+FAILED tests/test_inc1_ui.py::test_r_exp_010_select_all_excludes_inaccessible_folders
+FAILED tests/test_inc1_ui.py::test_r_exp_011_separate_right_and_probe_generations
+FAILED tests/test_inc1_ui.py::test_r_exp_011_stale_and_mismatched_messages_discarded
+FAILED tests/test_inc1_ui.py::test_r_exp_011_wrong_mode_messages_discarded - ...
+FAILED tests/test_inc1_ui.py::test_r_exp_011_probe_marks_highlighted_denied_shifts_and_resyncs
+FAILED tests/test_inc1_ui.py::test_r_exp_011_workers_cancelled_on_exit_and_drill_guards_stale_right
+============================= 42 failed in 14.48s ==============================

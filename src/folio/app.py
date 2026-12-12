@@ -5,6 +5,7 @@ import argparse
 import os
 import subprocess
 import threading
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 
@@ -51,9 +52,17 @@ from folio.explorer import (
     list_directory_split,
     list_system_anchors,
     parent_directory,
+    probe_folder_access_map,
     sort_find_hits,
 )
 from folio.explorer_widgets import ExplorerFilesFinderPane, MillerCurrentPane, MillerParentPane
+from folio.fs_safe import (
+    AccessState,
+    PathHealthCache,
+    safe_is_dir,
+    safe_resolve,
+    safe_stat,
+)
 from folio.fileops import (
     ExtractOutcome,
     FileOpError,
@@ -162,6 +171,119 @@ class ExplorerPreviewMessage(Message):
         self.listing = listing
 
 
+class ExplorerRightListingMessage(Message):
+    def __init__(
+        self,
+        generation: int,
+        target_path: str,
+        listing: DirListing,
+        preserve_file: str = "",
+    ) -> None:
+        super().__init__()
+        self.generation = generation
+        self.target_path = target_path
+        self.listing = listing
+        self.preserve_file = preserve_file
+
+
+class ExplorerAccessProbeMessage(Message):
+    def __init__(
+        self,
+        generation: int,
+        dir_path: str,
+        parent_dir: str | None,
+        access_map: dict[str, AccessState],
+    ) -> None:
+        super().__init__()
+        self.generation = generation
+        self.dir_path = dir_path
+        self.parent_dir = parent_dir
+        self.access_map = access_map
+
+
+def _safe_cwd() -> str:
+    """Return current working directory without raising if cwd was removed or is inaccessible."""
+    try:
+        return os.getcwd()
+    except OSError:
+        return ""
+
+
+def _first_accessible_folder_index(folders: Sequence[FolderItem]) -> int:
+    """Return index of first folder with access == 'ok', or -1 if none are accessible."""
+    for idx, item in enumerate(folders):
+        if item.access == "ok":
+            return idx
+    return -1
+
+
+def _last_accessible_folder_index(folders: Sequence[FolderItem]) -> int:
+    """Return index of last folder with access == 'ok', or -1 if none are accessible."""
+    for idx in range(len(folders) - 1, -1, -1):
+        if folders[idx].access == "ok":
+            return idx
+    return -1
+
+
+def _step_accessible_folder_index(
+    folders: Sequence[FolderItem],
+    cur_idx: int,
+    delta: int,
+) -> int:
+    """Step across folders by `delta`, skipping rows with `access != 'ok'`; returns -1 if all locked."""
+    n = len(folders)
+    if n == 0:
+        return -1
+    first_ok = _first_accessible_folder_index(folders)
+    if first_ok < 0:
+        return -1
+    last_ok = _last_accessible_folder_index(folders)
+
+    if delta == 0:
+        if 0 <= cur_idx < n and folders[cur_idx].access == "ok":
+            return cur_idx
+        return first_ok
+
+    if delta <= -n:
+        return first_ok
+    if delta >= n:
+        return last_ok
+
+    if cur_idx < 0:
+        return first_ok if delta > 0 else last_ok
+
+    if delta == 1:
+        for i in range(cur_idx + 1, n):
+            if folders[i].access == "ok":
+                return i
+        return cur_idx if (0 <= cur_idx < n and folders[cur_idx].access == "ok") else last_ok
+
+    if delta == -1:
+        for i in range(cur_idx - 1, -1, -1):
+            if folders[i].access == "ok":
+                return i
+        return cur_idx if (0 <= cur_idx < n and folders[cur_idx].access == "ok") else first_ok
+
+    target = max(0, min(cur_idx + delta, n - 1))
+    if folders[target].access == "ok":
+        return target
+    if delta > 0:
+        for i in range(target + 1, n):
+            if folders[i].access == "ok":
+                return i
+        for i in range(target - 1, cur_idx, -1):
+            if folders[i].access == "ok":
+                return i
+        return cur_idx if (0 <= cur_idx < n and folders[cur_idx].access == "ok") else last_ok
+    for i in range(target - 1, -1, -1):
+        if folders[i].access == "ok":
+            return i
+    for i in range(target + 1, cur_idx):
+        if folders[i].access == "ok":
+            return i
+    return cur_idx if (0 <= cur_idx < n and folders[cur_idx].access == "ok") else first_ok
+
+
 class AddFolderModal(ModalScreen[str | None]):
     AUTO_FOCUS = "#folder-path"
     BINDINGS = [Binding("escape", "close", "Cancel")]
@@ -196,11 +318,14 @@ class AddFolderModal(ModalScreen[str | None]):
         if not raw:
             err.update("Enter a folder path.")
             return
-        candidate = Path(raw).expanduser()
-        if not candidate.exists() or not candidate.is_dir():
-            err.update(f"Folder not found: {raw}")
+        if not safe_is_dir(raw):
+            err.update(f"Folder not found or inaccessible: {raw}")
             return
-        self.dismiss(str(candidate.resolve()))
+        resolved = safe_resolve(raw)
+        if not resolved:
+            err.update(f"Invalid folder path: {raw}")
+            return
+        self.dismiss(resolved)
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         if event.input.id == "folder-path":
@@ -305,13 +430,13 @@ class FolioApp(App[None]):
     #pane-b { width: 100%; height: 1fr; background: $panel; padding: 0 1; }
     #pane-b:focus { border-left: heavy $accent; }
     #inspector { width: 42%; height: 100%; background: $panel; border-left: tall $track; padding: 0 1; }
-    #inspector.explorer-dossier { background: $ground; }
+    #inspector.explorer-dossier { background: $panel; }
     #inspector:focus { border-left: heavy $accent; }
-    #explorer-parent { width: 23%; height: 100%; background: $panel; border-right: tall $track; padding: 0 1; }
+    #explorer-parent { width: 23%; height: 100%; background: $ground; border-right: tall $track; padding: 0 1; }
     #explorer-parent:focus { border-left: heavy $accent; }
-    #explorer-center { width: 34%; height: 100%; background: $ground; border-right: tall $track; padding: 0 1; }
+    #explorer-center { width: 34%; height: 100%; background: $panel; border-right: tall $track; padding: 0 1; }
     #explorer-center:focus { border-left: heavy $accent; }
-    #explorer-right { width: 1fr; height: 100%; background: $panel; padding: 0 1; }
+    #explorer-right { width: 1fr; height: 100%; background: $ground; padding: 0 1; }
     #explorer-right:focus { border-left: heavy $accent; }
 
     #event-log { height: 1; background: $panel; padding: 0 1; }
@@ -493,6 +618,7 @@ class FolioApp(App[None]):
         self._tools_path = Path(tools_path) if tools_path else None
 
         # Option 3 Miller Explorer & Root Finder state
+        self.health_cache = PathHealthCache()
         self.view_mode: str = "explorer" if explore else "workbench"
         self.explorer_anchors: tuple[AnchorRoot, ...] = list_system_anchors()
         self.explorer_dir: str = ""
@@ -502,6 +628,10 @@ class FolioApp(App[None]):
         self.explorer_right_listing: DirListing = DirListing(path="", folders=(), files=())
         self.explorer_folder_cursor: int = 0
         self.explorer_right_cursor: int = 0
+        self.explorer_right_generation: int = 0
+        self._explorer_right_cancel: threading.Event | None = None
+        self.explorer_probe_generation: int = 0
+        self._explorer_probe_cancel: threading.Event | None = None
         self.explorer_show_hidden: bool = False
         self.explorer_narrow_show_files: bool = False
         self.explorer_finder_active: bool = False
@@ -619,8 +749,11 @@ class FolioApp(App[None]):
             self.log_event(self.bookmarks.storage_error, severity="warning")
 
         if self.view_mode == "explorer":
-            seed = self._resolve_startup_folder() or os.getcwd()
-            self._seed_explorer_from_path(seed, prefer_parent=False)
+            seed = self._resolve_startup_folder() or _safe_cwd()
+            if seed:
+                self._seed_explorer_from_path(seed, prefer_parent=False)
+            else:
+                self.log_event("Startup directory unavailable · press a to add a folder", severity="error")
             self.refresh_surfaces()
             self.query_one("#explorer-center", MillerCurrentPane).focus()
         elif not self._start_empty:
@@ -648,18 +781,23 @@ class FolioApp(App[None]):
 
     def _resolve_startup_folder(self) -> str | None:
         if self._initial_path:
-            p = Path(self._initial_path).expanduser()
-            if p.exists() and p.is_dir():
-                return str(p.resolve())
-            self.log_event(f"Startup folder not found: {self._initial_path}", severity="error")
+            if safe_is_dir(self._initial_path):
+                resolved = safe_resolve(self._initial_path)
+                if resolved:
+                    return resolved
+            self.log_event(f"Startup folder unavailable: {self._initial_path}", severity="error")
         if self.bookmarks.last_root:
-            last = Path(self.bookmarks.last_root)
-            if last.exists() and last.is_dir():
-                return str(last)
-        return os.getcwd()
+            if safe_is_dir(self.bookmarks.last_root):
+                resolved_last = safe_resolve(self.bookmarks.last_root)
+                if resolved_last:
+                    return resolved_last
+            self.log_event(f"Last folder unavailable: {self.bookmarks.last_root}", severity="error")
+        cwd = _safe_cwd()
+        return cwd if cwd else None
 
     def on_unmount(self) -> None:
         self._cancel_explorer_preview()
+        self._cancel_explorer_nav_workers()
         if self.active_scanner is not None:
             self.active_scanner.cancel()
         if self._search_cancel is not None:
@@ -688,18 +826,22 @@ class FolioApp(App[None]):
         self.call_after_refresh(self.refresh_surfaces)
 
     def log_event(self, message: str, severity: str = "information") -> None:
-        self.event_log.record(message, severity=severity)
+        if hasattr(self, "event_log"):
+            self.event_log.record(message, severity=severity)
         if hasattr(self, "cockpit") and self.is_cockpit_open:
             self.cockpit.refresh_cockpit()
 
     def load_folder(self, path: str | None) -> None:
         if not path:
             return
-        folder = Path(path).expanduser()
-        if not folder.exists() or not folder.is_dir():
+        if not safe_is_dir(path):
             self.log_event(f"Folder unavailable: {path}", severity="error")
             return
-        resolved = str(folder.resolve())
+        resolved = safe_resolve(path)
+        if not resolved:
+            self.log_event(f"Folder unavailable: {path}", severity="error")
+            return
+        self._cancel_explorer_nav_workers()
         self._explorer_clear_visual()
         try:
             self.query_one("#tree", FolioTree).clear_visual_mode()
@@ -707,16 +849,16 @@ class FolioApp(App[None]):
             pass
         if self.view_mode == "explorer":
             self._cancel_explorer_find()
+            self._cancel_explorer_preview()
             self.view_mode = "workbench"
         if self.active_scanner is not None:
             self.active_scanner.cancel()
         self.scan_generation += 1
         key = norm_key(resolved)
-        try:
-            st = folder.stat()
-            mtime, ctime = st.st_mtime, st.st_ctime
-        except OSError:
-            mtime = ctime = None
+        st = safe_stat(resolved, follow_symlinks=True)
+        mtime = st.st_mtime if st is not None else None
+        ctime = st.st_ctime if st is not None else None
+        folder = Path(resolved)
 
         self.root = Entry(
             uid=key,
@@ -882,7 +1024,7 @@ class FolioApp(App[None]):
         entries = self._pane_b_entries()
         if not entries:
             return
-        root_ref = self.pane_b_dir or os.getcwd()
+        root_ref = self.pane_b_dir or _safe_cwd()
         lo = max(0, min(self.pane_b_visual_anchor, self.pane_b_cursor))
         hi = min(len(entries) - 1, max(self.pane_b_visual_anchor, self.pane_b_cursor))
         new_entries = entries[lo : hi + 1]
@@ -900,36 +1042,47 @@ class FolioApp(App[None]):
     def _seed_pane_b_path(self) -> str:
         pane_a = self._pane_a_dir()
         pane_a_key = norm_key(pane_a) if pane_a else ""
-        if self.pane_b_dir and os.path.isdir(self.pane_b_dir):
+        if self.pane_b_dir and safe_is_dir(self.pane_b_dir):
             return self.pane_b_dir
         saved = self.bookmarks.get_pref("dual_pane_b_path", "")
-        if saved and os.path.isdir(saved) and norm_key(saved) != pane_a_key:
-            return str(Path(saved).resolve())
+        if saved and safe_is_dir(saved):
+            resolved_saved = safe_resolve(saved)
+            if resolved_saved and norm_key(resolved_saved) != pane_a_key:
+                return resolved_saved
         for bm in self.bookmarks.pins_in_group(self.active_group):
-            if os.path.isdir(bm.path) and norm_key(bm.path) != pane_a_key:
+            if safe_is_dir(bm.path) and norm_key(bm.path) != pane_a_key:
                 return bm.path
         for bm in self.bookmarks.pins:
-            if os.path.isdir(bm.path) and norm_key(bm.path) != pane_a_key:
+            if safe_is_dir(bm.path) and norm_key(bm.path) != pane_a_key:
                 return bm.path
-        cur_a = self._explorer_selected_entry() if self.view_mode == "explorer" else self.query_one("#tree", FolioTree).current_entry()
-        if cur_a is not None and cur_a.kind == "folder" and os.path.isdir(cur_a.path) and norm_key(cur_a.path) != pane_a_key:
+        try:
+            cur_a = (
+                self._explorer_selected_entry()
+                if self.view_mode == "explorer"
+                else self.query_one("#tree", FolioTree).current_entry()
+            )
+        except Exception:
+            cur_a = None
+        if cur_a is not None and cur_a.kind == "folder" and safe_is_dir(cur_a.path) and norm_key(cur_a.path) != pane_a_key:
             return cur_a.path
         if pane_a:
             pdir = parent_directory(pane_a)
-            if pdir and os.path.isdir(pdir) and norm_key(pdir) != pane_a_key:
+            if pdir and safe_is_dir(pdir) and norm_key(pdir) != pane_a_key:
                 return pdir
-            if os.path.isdir(pane_a):
+            if safe_is_dir(pane_a):
                 return pane_a
-        return os.getcwd()
+        return _safe_cwd()
 
     def pane_b_load_dir(self, path: str, *, select_child: str = "", refresh: bool = True) -> None:
         if not path:
             return
-        folder = Path(path).expanduser()
-        if not folder.exists() or not folder.is_dir():
+        if not safe_is_dir(path):
             self.log_event(f"Pane B folder unavailable: {path}", severity="error")
             return
-        resolved = str(folder.resolve())
+        resolved = safe_resolve(path)
+        if not resolved:
+            self.log_event(f"Pane B folder unavailable: {path}", severity="error")
+            return
         self._pane_b_clear_visual()
         self.pane_b_mark_anchor = None
         self.pane_b_dir = resolved
@@ -944,6 +1097,7 @@ class FolioApp(App[None]):
             show_hidden=self.explorer_show_hidden,
             sort_mode=self.pane_b_sort,
             pinned_keys=self._explorer_pinned_keys(),
+            health_cache=self.health_cache,
         )
         entries = self._pane_b_entries()
         self.pane_b_cursor = 0
@@ -958,15 +1112,15 @@ class FolioApp(App[None]):
                 self.query_one("#pane-b", SecondaryFolderPane)._offset = 0
         except Exception:
             pass
-        if refresh:
+        if refresh and self.is_running:
             self.refresh_surfaces()
 
     def pane_b_refresh(self, *, preserve_path: str = "", refresh: bool = True) -> None:
         if not self.pane_b_dir:
             return
-        if not os.path.isdir(self.pane_b_dir):
+        if not safe_is_dir(self.pane_b_dir):
             pdir = parent_directory(self.pane_b_dir)
-            if pdir and os.path.isdir(pdir):
+            if pdir and safe_is_dir(pdir):
                 self.pane_b_load_dir(pdir, refresh=refresh)
             return
         keep = preserve_path
@@ -1048,7 +1202,7 @@ class FolioApp(App[None]):
         self._pane_b_clear_visual()
         cur = max(0, min(self.pane_b_cursor, len(entries) - 1))
         entry = entries[cur]
-        root_ref = self.pane_b_dir or os.getcwd()
+        root_ref = self.pane_b_dir or _safe_cwd()
         now_marked = self.marked.toggle(entry, root_ref)
         self.pane_b_mark_anchor = cur
         if advance and cur < len(entries) - 1:
@@ -1064,7 +1218,7 @@ class FolioApp(App[None]):
         self._pane_b_clear_visual()
         cur = max(0, min(self.pane_b_cursor, len(entries) - 1))
         nxt = max(0, min(cur + delta, len(entries) - 1))
-        root_ref = self.pane_b_dir or os.getcwd()
+        root_ref = self.pane_b_dir or _safe_cwd()
         batch = [entries[cur]] if cur == nxt else [entries[cur], entries[nxt]]
         self.marked.mark_many(batch, root_ref)
         if self.pane_b_mark_anchor is None:
@@ -1096,7 +1250,7 @@ class FolioApp(App[None]):
         if not entries:
             return
         self._pane_b_clear_visual()
-        root_ref = self.pane_b_dir or os.getcwd()
+        root_ref = self.pane_b_dir or _safe_cwd()
         marked_now, count = self.marked.toggle_all(entries, root_ref)
         verb = "Marked" if marked_now else "Unmarked"
         self.log_event(f"{verb} all {count} item(s) in Pane B · {self.marked.count} in queue")
@@ -1116,7 +1270,7 @@ class FolioApp(App[None]):
         if idx < 0 or idx >= len(entries):
             return
         self._pane_b_clear_visual()
-        root_ref = self.pane_b_dir or os.getcwd()
+        root_ref = self.pane_b_dir or _safe_cwd()
         if shift:
             anchor = self.pane_b_mark_anchor if self.pane_b_mark_anchor is not None else self.pane_b_cursor
             lo, hi = min(anchor, idx), max(anchor, idx)
@@ -1213,7 +1367,7 @@ class FolioApp(App[None]):
             self.query_one("#tree", FolioTree).focus()
 
     def open_folder_in_active_pane(self, path: str) -> None:
-        if not path or not os.path.isdir(path):
+        if not path or not safe_is_dir(path):
             self.log_event(f"Folder unavailable: {path}", severity="error")
             return
         if self._is_pane_b_active():
@@ -1272,10 +1426,11 @@ class FolioApp(App[None]):
 
     def _explorer_highlighted_folder(self) -> FolderItem | None:
         folders = self.explorer_center_listing.folders
-        if not folders:
+        if not folders or self.explorer_folder_cursor < 0:
             return None
-        idx = max(0, min(self.explorer_folder_cursor, len(folders) - 1))
-        return folders[idx]
+        if self.explorer_folder_cursor >= len(folders):
+            return folders[-1]
+        return folders[self.explorer_folder_cursor]
 
     def _explorer_highlighted_file(self) -> object | None:
         files = self.explorer_right_listing.files
@@ -1324,7 +1479,7 @@ class FolioApp(App[None]):
                     is_link=fl.is_link,  # type: ignore[attr-defined]
                 )
         sub = self._explorer_highlighted_folder()
-        if sub is not None:
+        if sub is not None and sub.access == "ok":
             return Entry(uid=norm_key(sub.path), name=sub.name, kind="folder", path=sub.path, filetype="Folder")
         if self.explorer_dir:
             p = Path(self.explorer_dir)
@@ -1332,11 +1487,14 @@ class FolioApp(App[None]):
         return None
 
     def _seed_explorer_from_path(self, path: str, *, prefer_parent: bool = True) -> None:
-        resolved = os.path.abspath(str(Path(path).expanduser()))
-        if not os.path.isdir(resolved):
-            resolved = os.getcwd()
+        resolved = safe_resolve(path)
+        if not resolved or not safe_is_dir(resolved):
+            self.log_event(f"Explorer seed folder unavailable: {path}", severity="error")
+            resolved = _safe_cwd()
+            if not resolved or not safe_is_dir(resolved):
+                return
         pdir = parent_directory(resolved) if prefer_parent else None
-        if pdir is not None:
+        if pdir is not None and safe_is_dir(pdir):
             self._explorer_load_dir(pdir, select_child=resolved, refresh=False)
         else:
             self._explorer_load_dir(resolved, select_child="", refresh=False)
@@ -1344,29 +1502,244 @@ class FolioApp(App[None]):
     def _explorer_pinned_keys(self) -> frozenset[str]:
         return frozenset(norm_key(b.path) for b in self.bookmarks.pins)
 
-    def _explorer_sync_right_listing(self, *, preserve_file: str = "") -> None:
+    def _cancel_explorer_nav_workers(self) -> None:
+        if self._explorer_right_cancel is not None:
+            self._explorer_right_cancel.set()
+            self._explorer_right_cancel = None
+        self.explorer_right_generation += 1
+        if self._explorer_probe_cancel is not None:
+            self._explorer_probe_cancel.set()
+            self._explorer_probe_cancel = None
+        self.explorer_probe_generation += 1
+
+    def _explorer_expected_right_target(self) -> str:
         sub = self._explorer_highlighted_folder()
-        target = sub.path if sub is not None else self.explorer_dir
-        if target:
-            self.explorer_right_listing = list_directory_split(
-                target,
-                show_hidden=self.explorer_show_hidden,
-                folder_sort=self.explorer_folder_sort,
-                file_sort=self.explorer_file_sort,
-                pinned_keys=self._explorer_pinned_keys(),
-            )
-        else:
+        if sub is not None and sub.access == "ok":
+            return sub.path
+        return self.explorer_dir
+
+    def _explorer_dispatch_right_listing(self, target_path: str, preserve_file: str = "") -> int:
+        if self._explorer_right_cancel is not None:
+            self._explorer_right_cancel.set()
+        self.explorer_right_generation += 1
+        gen = self.explorer_right_generation
+        cancel_ev = threading.Event()
+        self._explorer_right_cancel = cancel_ev
+        if not target_path:
             self.explorer_right_listing = DirListing(path="", folders=(), files=())
+            self.explorer_right_cursor = 0
+            return gen
+
+        cached = self._explorer_folder_cache.get(norm_key(target_path))
+        if cached is not None:
+            self.explorer_right_listing = cached
+            self.explorer_right_cursor = 0
+            if preserve_file and cached.files:
+                want = norm_key(preserve_file)
+                for idx, fl in enumerate(cached.files):
+                    if norm_key(fl.path) == want:
+                        self.explorer_right_cursor = idx
+                        break
+
+        show_hid = self.explorer_show_hidden
+        fsort = self.explorer_folder_sort
+        filesort = self.explorer_file_sort
+        pkeys = self._explorer_pinned_keys()
+        hcache = self.health_cache
+
+        if not self.is_running:
+            return gen
+
+        def _worker() -> None:
+            if cancel_ev.is_set():
+                return
+            listing = list_directory_split(
+                target_path,
+                show_hidden=show_hid,
+                folder_sort=fsort,
+                file_sort=filesort,
+                pinned_keys=pkeys,
+                health_cache=hcache,
+            )
+            if cancel_ev.is_set():
+                return
+            self.post_message(ExplorerRightListingMessage(gen, target_path, listing, preserve_file))
+
+        self.run_worker(
+            _worker,
+            name=f"explorer-right-{gen}",
+            group="folio-explorer-right",
+            thread=True,
+            exclusive=False,
+        )
+        return gen
+
+    def _explorer_dispatch_access_probe(
+        self,
+        dir_path: str,
+        parent_dir: str | None,
+        paths: Sequence[str],
+    ) -> int:
+        if self._explorer_probe_cancel is not None:
+            self._explorer_probe_cancel.set()
+        self.explorer_probe_generation += 1
+        gen = self.explorer_probe_generation
+        cancel_ev = threading.Event()
+        self._explorer_probe_cancel = cancel_ev
+        probe_paths = tuple(paths)
+        if not probe_paths or not self.is_running:
+            return gen
+
+        hcache = self.health_cache
+
+        def _worker() -> None:
+            if cancel_ev.is_set():
+                return
+            access_map = probe_folder_access_map(
+                probe_paths,
+                health_cache=hcache,
+                cancel_event=cancel_ev,
+            )
+            if cancel_ev.is_set():
+                return
+            self.post_message(ExplorerAccessProbeMessage(gen, dir_path, parent_dir, access_map))
+
+        self.run_worker(
+            _worker,
+            name=f"explorer-probe-{gen}",
+            group="folio-explorer-probe",
+            thread=True,
+            exclusive=False,
+        )
+        return gen
+
+    def on_explorer_right_listing_message(self, message: ExplorerRightListingMessage) -> None:
+        if self.view_mode != "explorer":
+            return
+        if message.generation != self.explorer_right_generation:
+            return
+        expected = self._explorer_expected_right_target()
+        if not expected or not message.target_path:
+            return
+        if norm_key(message.target_path) != norm_key(expected):
+            return
+        self.explorer_right_listing = message.listing
+        if not message.listing.error:
+            if len(self._explorer_folder_cache) >= 32:
+                self._explorer_folder_cache.clear()
+            self._explorer_folder_cache[norm_key(message.target_path)] = message.listing
         self.explorer_right_cursor = 0
-        if preserve_file and self.explorer_right_listing.files:
-            want = norm_key(preserve_file)
+        if message.preserve_file and self.explorer_right_listing.files:
+            want = norm_key(message.preserve_file)
             for idx, fl in enumerate(self.explorer_right_listing.files):
                 if norm_key(fl.path) == want:
                     self.explorer_right_cursor = idx
                     break
+        if self.is_running:
+            self.refresh_surfaces()
+
+    def on_explorer_access_probe_message(self, message: ExplorerAccessProbeMessage) -> None:
+        if self.view_mode != "explorer":
+            return
+        if message.generation != self.explorer_probe_generation:
+            return
+        if not self.explorer_dir or not message.dir_path:
+            return
+        if norm_key(message.dir_path) != norm_key(self.explorer_dir):
+            return
+        if not message.access_map:
+            return
+
+        center_changed = False
+        new_center_folders: list[FolderItem] = []
+        for item in self.explorer_center_listing.folders:
+            st = message.access_map.get(norm_key(item.path))
+            if st is not None and st != item.access:
+                center_changed = True
+                new_center_folders.append(
+                    FolderItem(
+                        name=item.name,
+                        path=item.path,
+                        modified=item.modified,
+                        is_link=item.is_link,
+                        is_hidden=item.is_hidden,
+                        access=st,
+                    )
+                )
+            else:
+                new_center_folders.append(item)
+
+        if center_changed:
+            self.explorer_center_listing = DirListing(
+                path=self.explorer_center_listing.path,
+                folders=tuple(new_center_folders),
+                files=self.explorer_center_listing.files,
+                error=self.explorer_center_listing.error,
+            )
+
+        parent_changed = False
+        if (
+            message.parent_dir
+            and self.explorer_parent_dir
+            and norm_key(message.parent_dir) == norm_key(self.explorer_parent_dir)
+        ):
+            new_parent_folders: list[FolderItem] = []
+            for item in self.explorer_parent_folders:
+                st = message.access_map.get(norm_key(item.path))
+                if st is not None and st != item.access:
+                    parent_changed = True
+                    new_parent_folders.append(
+                        FolderItem(
+                            name=item.name,
+                            path=item.path,
+                            modified=item.modified,
+                            is_link=item.is_link,
+                            is_hidden=item.is_hidden,
+                            access=st,
+                        )
+                    )
+                else:
+                    new_parent_folders.append(item)
+            if parent_changed:
+                self.explorer_parent_folders = tuple(new_parent_folders)
+
+        folders = self.explorer_center_listing.folders
+        old_cursor = self.explorer_folder_cursor
+        cursor_shifted = False
+        if folders:
+            if old_cursor < 0:
+                nxt = _first_accessible_folder_index(folders)
+                if nxt != old_cursor:
+                    self.explorer_folder_cursor = nxt
+                    cursor_shifted = True
+            elif old_cursor >= len(folders) or folders[old_cursor].access != "ok":
+                nxt = -1
+                for i in range(old_cursor + 1, len(folders)):
+                    if folders[i].access == "ok":
+                        nxt = i
+                        break
+                if nxt < 0:
+                    nxt = _first_accessible_folder_index(folders)
+                if nxt != old_cursor:
+                    self.explorer_folder_cursor = nxt
+                    cursor_shifted = True
+
+        if cursor_shifted:
+            self._explorer_clear_visual()
+            self._explorer_sync_right_listing()
+
+        if (center_changed or parent_changed or cursor_shifted) and self.is_running:
+            self.refresh_surfaces()
+
+    def _explorer_sync_right_listing(self, *, preserve_file: str = "") -> None:
+        target = self._explorer_expected_right_target()
+        self._explorer_dispatch_right_listing(target, preserve_file=preserve_file)
 
     def _explorer_load_dir(self, path: str, *, select_child: str = "", refresh: bool = True) -> None:
-        resolved = os.path.abspath(str(Path(path).expanduser()))
+        resolved = safe_resolve(path)
+        if not resolved or not safe_is_dir(resolved):
+            self.log_event(f"Explorer folder unavailable: {path}", severity="error")
+            return
         self._explorer_clear_visual()
         self.explorer_mark_anchor_center = None
         self.explorer_mark_anchor_right = None
@@ -1379,6 +1752,7 @@ class FolioApp(App[None]):
             folder_sort=self.explorer_folder_sort,
             file_sort=self.explorer_file_sort,
             pinned_keys=pkeys,
+            health_cache=self.health_cache,
         )
         pdir = parent_directory(resolved)
         self.explorer_parent_dir = pdir
@@ -1388,27 +1762,34 @@ class FolioApp(App[None]):
                 show_hidden=self.explorer_show_hidden,
                 folder_sort=self.explorer_folder_sort,
                 pinned_keys=pkeys,
+                health_cache=self.health_cache,
             ).folders
         else:
             self.explorer_parent_folders = ()
 
         folders = self.explorer_center_listing.folders
-        self.explorer_folder_cursor = 0
+        selected_idx = -1
         if select_child and folders:
             want = norm_key(select_child)
             for idx, item in enumerate(folders):
-                if norm_key(item.path) == want:
-                    self.explorer_folder_cursor = idx
+                if norm_key(item.path) == want and item.access == "ok":
+                    selected_idx = idx
                     break
+        if selected_idx < 0 and folders:
+            selected_idx = _first_accessible_folder_index(folders)
+        self.explorer_folder_cursor = selected_idx if folders else 0
         self.explorer_narrow_show_files = False
         self._explorer_sync_right_listing()
-        if refresh:
+        probe_paths = [f.path for f in folders] + [f.path for f in self.explorer_parent_folders]
+        self._explorer_dispatch_access_probe(resolved, pdir, probe_paths)
+        if refresh and self.is_running:
             self.refresh_surfaces()
 
     def explorer_cycle_folder_sort(self) -> None:
         idx = EXPLORER_FOLDER_SORTS.index(self.explorer_folder_sort) if self.explorer_folder_sort in EXPLORER_FOLDER_SORTS else -1
         self.explorer_folder_sort = EXPLORER_FOLDER_SORTS[(idx + 1) % len(EXPLORER_FOLDER_SORTS)]
         self._save_pref("explorer_folder_sort", self.explorer_folder_sort)
+        self._explorer_folder_cache.clear()
         if self.explorer_dir:
             sub = self._explorer_highlighted_folder()
             self._explorer_load_dir(self.explorer_dir, select_child=sub.path if sub else "")
@@ -1429,6 +1810,7 @@ class FolioApp(App[None]):
             return
         self.explorer_file_sort = target
         self._save_pref("explorer_file_sort", self.explorer_file_sort)
+        self._explorer_folder_cache.clear()
         cur_fl = self._explorer_highlighted_file()
         keep = cur_fl.path if cur_fl is not None else ""  # type: ignore[attr-defined]
         self._explorer_sync_right_listing(preserve_file=keep)
@@ -1469,24 +1851,31 @@ class FolioApp(App[None]):
         folders = self.explorer_center_listing.folders
         if not folders:
             return
-        new_idx = max(0, min(self.explorer_folder_cursor + delta, len(folders) - 1))
+        new_idx = _step_accessible_folder_index(folders, self.explorer_folder_cursor, delta)
         if new_idx == self.explorer_folder_cursor:
             return
         self.explorer_folder_cursor = new_idx
         self._explorer_sync_right_listing()
-        if self.explorer_visual_pane == "center" and self.explorer_visual_anchor is not None:
+        if new_idx >= 0 and self.explorer_visual_pane == "center" and self.explorer_visual_anchor is not None:
             self._explorer_apply_visual_span("center")
-        self.refresh_surfaces()
+        elif new_idx < 0:
+            self._explorer_clear_visual()
+        if self.is_running:
+            self.refresh_surfaces()
 
     def explorer_set_center_cursor(self, idx: int) -> None:
         folders = self.explorer_center_listing.folders
         if not folders:
             return
-        self.explorer_folder_cursor = max(0, min(idx, len(folders) - 1))
+        clamped = max(0, min(idx, len(folders) - 1))
+        if folders[clamped].access != "ok":
+            return
+        self.explorer_folder_cursor = clamped
         self._explorer_sync_right_listing()
         if self.explorer_visual_pane == "center" and self.explorer_visual_anchor is not None:
             self._explorer_apply_visual_span("center")
-        self.refresh_surfaces()
+        if self.is_running:
+            self.refresh_surfaces()
 
     def explorer_move_right(self, delta: int) -> None:
         total = len(self.explorer_find_hits) if self.explorer_finder_active else len(self.explorer_right_listing.files)
@@ -1524,43 +1913,88 @@ class FolioApp(App[None]):
         if not siblings:
             return
         cur_k = norm_key(self.explorer_dir)
-        cur_idx = next((i for i, f in enumerate(siblings) if norm_key(f.path) == cur_k), 0)
-        nxt = max(0, min(cur_idx + delta, len(siblings) - 1))
-        if nxt != cur_idx:
+        cur_idx = next((i for i, f in enumerate(siblings) if norm_key(f.path) == cur_k), -1)
+        nxt = _step_accessible_folder_index(siblings, cur_idx, delta)
+        if nxt >= 0 and nxt != cur_idx:
             self._explorer_load_dir(siblings[nxt].path)
 
     def explorer_select_parent_path(self, path: str) -> None:
-        if os.path.isdir(path):
-            if self.explorer_finder_active:
-                self._clear_explorer_finder(refresh=False)
-            self._explorer_load_dir(path)
+        if not path:
+            return
+        target_key = norm_key(path)
+        for sib in self.explorer_parent_folders:
+            if norm_key(sib.path) == target_key and sib.access != "ok":
+                self.log_event(f"Access {sib.access}: {sib.name}", severity="warning")
+                return
+        cached_state = self.health_cache.get(path)
+        if cached_state is not None and cached_state != "ok":
+            self.log_event(f"Access {cached_state}: {Path(path).name or path}", severity="warning")
+            return
+        if not safe_is_dir(path):
+            self.log_event(f"Folder unavailable: {path}", severity="error")
+            return
+        if self.explorer_finder_active:
+            self._clear_explorer_finder(refresh=False)
+        self._explorer_load_dir(path)
+        if self.is_running:
             self.query_one("#explorer-center", MillerCurrentPane).focus()
 
     def explorer_jump_to_dir(self, path: str) -> None:
-        if not os.path.isdir(path):
+        if not safe_is_dir(path):
             self.log_event(f"Root unavailable: {path}", severity="warning")
             return
         self._clear_explorer_finder(refresh=False)
         self._explorer_load_dir(path)
-        self.query_one("#explorer-center", MillerCurrentPane).focus()
+        if self.is_running:
+            self.query_one("#explorer-center", MillerCurrentPane).focus()
         self.log_event(f"Explorer root: {path}")
 
     def explorer_drill_in(self) -> None:
         sub = self._explorer_highlighted_folder()
         if sub is None:
-            if self.explorer_right_listing.files:
+            if self.explorer_right_listing.files and (
+                not self.explorer_dir
+                or not self.explorer_right_listing.path
+                or norm_key(self.explorer_right_listing.path) == norm_key(self.explorer_dir)
+            ):
                 self.explorer_narrow_show_files = True
+                if self.is_running:
+                    self.refresh_surfaces()
+                    self.query_one("#explorer-right", ExplorerFilesFinderPane).focus()
+            elif self.explorer_center_listing.folders and self.explorer_folder_cursor < 0:
+                self.log_event("All subfolders here are restricted or offline", severity="warning")
+            return
+        if sub.access != "ok":
+            self.log_event(f"Access {sub.access}: {sub.name}", severity="warning")
+            return
+        cached_state = self.health_cache.get(sub.path)
+        if cached_state is not None and cached_state != "ok":
+            self.log_event(f"Access {cached_state}: {sub.name}", severity="warning")
+            return
+        right_matches = bool(
+            self.explorer_right_listing.path
+            and norm_key(self.explorer_right_listing.path) == norm_key(sub.path)
+        )
+        if right_matches and self.explorer_right_listing.error:
+            err_lower = self.explorer_right_listing.error.casefold()
+            state: AccessState = "denied" if ("denied" in err_lower or "permission" in err_lower) else "offline"
+            self.health_cache.set(sub.path, state)
+            self.log_event(f"Access {state}: {sub.name} ({self.explorer_right_listing.error})", severity="warning")
+            return
+        if not safe_is_dir(sub.path):
+            self.health_cache.set(sub.path, "offline")
+            self.log_event(f"Folder unavailable: {sub.name}", severity="warning")
+            return
+        if right_matches and not self.explorer_right_listing.folders and self.explorer_right_listing.files:
+            # Leaf folder with files: glide directly into the right Files pane
+            self.explorer_narrow_show_files = True
+            if self.is_running:
                 self.refresh_surfaces()
                 self.query_one("#explorer-right", ExplorerFilesFinderPane).focus()
             return
-        if self.explorer_right_listing.folders or self.explorer_right_listing.error or not self.explorer_right_listing.files:
-            self._explorer_load_dir(sub.path)
+        self._explorer_load_dir(sub.path)
+        if self.is_running:
             self.query_one("#explorer-center", MillerCurrentPane).focus()
-        else:
-            # Leaf folder with files: glide directly into the right Files pane
-            self.explorer_narrow_show_files = True
-            self.refresh_surfaces()
-            self.query_one("#explorer-right", ExplorerFilesFinderPane).focus()
 
     def explorer_glide_up(self) -> None:
         if self.explorer_finder_active:
@@ -1588,9 +2022,13 @@ class FolioApp(App[None]):
         self._explorer_visual_span_paths.clear()
         self._explorer_visual_preexisting.clear()
 
+    def _explorer_center_is_accessible(self, idx: int) -> bool:
+        folders = self.explorer_center_listing.folders
+        return 0 <= idx < len(folders) and folders[idx].access == "ok"
+
     def _explorer_entries_for_pane(self, pane: str) -> tuple[list[Entry], str]:
         if pane == "center" and not self.explorer_finder_active:
-            root_ref = self.explorer_dir or os.getcwd()
+            root_ref = self.explorer_dir or _safe_cwd()
             entries = [
                 Entry(
                     uid=norm_key(f.path),
@@ -1605,7 +2043,7 @@ class FolioApp(App[None]):
             ]
             return entries, root_ref
         if self.explorer_finder_active:
-            root_ref = self.explorer_find_root or self.explorer_dir or os.getcwd()
+            root_ref = self.explorer_find_root or self.explorer_dir or _safe_cwd()
             entries = [
                 Entry(
                     uid=norm_key(h.path),
@@ -1618,7 +2056,7 @@ class FolioApp(App[None]):
                 for h in self.explorer_find_hits
             ]
             return entries, root_ref
-        root_ref = self.explorer_right_listing.path or self.explorer_dir or os.getcwd()
+        root_ref = self.explorer_right_listing.path or self.explorer_dir or _safe_cwd()
         entries = [
             Entry(
                 uid=norm_key(fl.path),
@@ -1641,9 +2079,19 @@ class FolioApp(App[None]):
         if not entries:
             return
         cur = self.explorer_folder_cursor if pane == "center" else self.explorer_right_cursor
+        if self.explorer_visual_anchor < 0 or cur < 0:
+            return
         lo = max(0, min(self.explorer_visual_anchor, cur))
         hi = min(len(entries) - 1, max(self.explorer_visual_anchor, cur))
-        new_entries = entries[lo : hi + 1]
+        if pane == "center" and not self.explorer_finder_active:
+            folders = self.explorer_center_listing.folders
+            new_entries = [
+                entries[i]
+                for i in range(lo, hi + 1)
+                if i < len(folders) and folders[i].access == "ok"
+            ]
+        else:
+            new_entries = entries[lo : hi + 1]
         new_paths = {e.path for e in new_entries}
         drop_paths = [p for p in self._explorer_visual_span_paths if p not in new_paths and norm_key(p) not in self._explorer_visual_preexisting]
         if drop_paths:
@@ -1665,44 +2113,82 @@ class FolioApp(App[None]):
         if not entries:
             return
         self._explorer_clear_visual()
-        cur = self.explorer_folder_cursor if pane == "center" else self.explorer_right_cursor
-        cur = max(0, min(cur, len(entries) - 1))
+        if pane == "center" and not self.explorer_finder_active:
+            folders = self.explorer_center_listing.folders
+            if self.explorer_folder_cursor < 0:
+                self.log_event("Cannot mark restricted or offline folders", severity="warning")
+                return
+            cur = min(self.explorer_folder_cursor, len(entries) - 1)
+            if cur >= len(folders) or folders[cur].access != "ok":
+                item_name = folders[cur].name if cur < len(folders) else "folder"
+                access_lbl = folders[cur].access if cur < len(folders) else "denied"
+                self.log_event(f"Access {access_lbl}: cannot mark {item_name}", severity="warning")
+                return
+            entry = entries[cur]
+            now_marked = self.marked.toggle(entry, root_ref)
+            self.explorer_mark_anchor_center = cur
+            if advance:
+                nxt = _step_accessible_folder_index(folders, cur, 1)
+                if nxt >= 0 and nxt != cur:
+                    self.explorer_folder_cursor = nxt
+                    self._explorer_sync_right_listing()
+            verb = "Marked" if now_marked else "Unmarked"
+            self.log_event(f"{verb} {entry.name} · {self.marked.count} in queue")
+            if self.is_running:
+                self.refresh_surfaces()
+            return
+
+        cur = max(0, min(self.explorer_right_cursor, len(entries) - 1))
         entry = entries[cur]
         now_marked = self.marked.toggle(entry, root_ref)
-        if pane == "center":
-            self.explorer_mark_anchor_center = cur
-            if advance and cur < len(entries) - 1:
-                self.explorer_folder_cursor = cur + 1
-                self._explorer_sync_right_listing()
-        else:
-            self.explorer_mark_anchor_right = cur
-            if advance and cur < len(entries) - 1:
-                self.explorer_right_cursor = cur + 1
+        self.explorer_mark_anchor_right = cur
+        if advance and cur < len(entries) - 1:
+            self.explorer_right_cursor = cur + 1
         verb = "Marked" if now_marked else "Unmarked"
         self.log_event(f"{verb} {entry.name} · {self.marked.count} in queue")
-        self.refresh_surfaces()
+        if self.is_running:
+            self.refresh_surfaces()
 
     def explorer_range_step(self, pane: str, delta: int) -> None:
         entries, root_ref = self._explorer_entries_for_pane(pane)
         if not entries:
             return
         self._explorer_clear_visual()
-        cur = self.explorer_folder_cursor if pane == "center" else self.explorer_right_cursor
-        cur = max(0, min(cur, len(entries) - 1))
-        nxt = max(0, min(cur + delta, len(entries) - 1))
-        batch = [entries[cur]] if cur == nxt else [entries[cur], entries[nxt]]
-        self.marked.mark_many(batch, root_ref)
-        if pane == "center":
-            if self.explorer_mark_anchor_center is None:
+        if pane == "center" and not self.explorer_finder_active:
+            folders = self.explorer_center_listing.folders
+            if self.explorer_folder_cursor < 0:
+                self.log_event("Cannot mark restricted or offline folders", severity="warning")
+                return
+            cur = min(self.explorer_folder_cursor, len(entries) - 1)
+            if cur >= len(folders) or folders[cur].access != "ok":
+                item_name = folders[cur].name if cur < len(folders) else "folder"
+                access_lbl = folders[cur].access if cur < len(folders) else "denied"
+                self.log_event(f"Access {access_lbl}: cannot mark {item_name}", severity="warning")
+                return
+            nxt = _step_accessible_folder_index(folders, cur, delta)
+            if nxt < 0:
+                return
+            batch = [entries[cur]] if cur == nxt else [entries[cur], entries[nxt]]
+            self.marked.mark_many(batch, root_ref)
+            if self.explorer_mark_anchor_center is None or self.explorer_mark_anchor_center < 0:
                 self.explorer_mark_anchor_center = cur
             self.explorer_folder_cursor = nxt
             self._explorer_sync_right_listing()
-        else:
-            if self.explorer_mark_anchor_right is None:
-                self.explorer_mark_anchor_right = cur
-            self.explorer_right_cursor = nxt
+            self.log_event(f"Range selected · {self.marked.count} in queue")
+            if self.is_running:
+                self.refresh_surfaces()
+            return
+
+        cur = max(0, min(self.explorer_right_cursor, len(entries) - 1))
+        nxt = max(0, min(cur + delta, len(entries) - 1))
+        batch = [entries[cur]] if cur == nxt else [entries[cur], entries[nxt]]
+        self.marked.mark_many(batch, root_ref)
+        if self.explorer_mark_anchor_right is None:
+            self.explorer_mark_anchor_right = cur
+        self.explorer_right_cursor = nxt
         self.log_event(f"Range selected · {self.marked.count} in queue")
-        self.refresh_surfaces()
+        if self.is_running:
+            self.refresh_surfaces()
 
     def explorer_toggle_visual(self, pane: str) -> None:
         entries, _root_ref = self._explorer_entries_for_pane(pane)
@@ -1711,10 +2197,22 @@ class FolioApp(App[None]):
         if self.explorer_visual_anchor is not None and self.explorer_visual_pane == pane:
             self._explorer_clear_visual()
             self.log_event(f"Visual range locked · {self.marked.count} in queue")
-            self.refresh_surfaces()
+            if self.is_running:
+                self.refresh_surfaces()
             return
-        cur = self.explorer_folder_cursor if pane == "center" else self.explorer_right_cursor
-        cur = max(0, min(cur, len(entries) - 1))
+        if pane == "center" and not self.explorer_finder_active:
+            folders = self.explorer_center_listing.folders
+            if self.explorer_folder_cursor < 0:
+                self.log_event("Cannot start visual range: all folders restricted or offline", severity="warning")
+                return
+            cur = min(self.explorer_folder_cursor, len(entries) - 1)
+            if cur >= len(folders) or folders[cur].access != "ok":
+                item_name = folders[cur].name if cur < len(folders) else "folder"
+                access_lbl = folders[cur].access if cur < len(folders) else "denied"
+                self.log_event(f"Access {access_lbl}: cannot mark {item_name}", severity="warning")
+                return
+        else:
+            cur = max(0, min(self.explorer_right_cursor, len(entries) - 1))
         self.explorer_visual_pane = pane
         self.explorer_visual_anchor = cur
         if pane == "center":
@@ -1725,46 +2223,76 @@ class FolioApp(App[None]):
         self._explorer_visual_span_paths = set()
         self._explorer_apply_visual_span(pane)
         self.log_event("Visual range mode · ↑↓ sweep · v keep · Esc exit")
-        self.refresh_surfaces()
+        if self.is_running:
+            self.refresh_surfaces()
 
     def explorer_select_all(self, pane: str) -> None:
         entries, root_ref = self._explorer_entries_for_pane(pane)
         if not entries:
             return
+        if pane == "center" and not self.explorer_finder_active:
+            folders = self.explorer_center_listing.folders
+            entries = [e for e, f in zip(entries, folders) if f.access == "ok"]
+            if not entries:
+                self.log_event("No accessible folders to select", severity="warning")
+                return
         self._explorer_clear_visual()
         marked_now, count = self.marked.toggle_all(entries, root_ref)
         verb = "Marked" if marked_now else "Unmarked"
         self.log_event(f"{verb} all {count} item(s) · {self.marked.count} in queue")
-        self.refresh_surfaces()
+        if self.is_running:
+            self.refresh_surfaces()
 
     def explorer_click_select(self, pane: str, idx: int, *, ctrl: bool = False, shift: bool = False) -> None:
         entries, root_ref = self._explorer_entries_for_pane(pane)
         if not entries:
             return
-        idx = max(0, min(idx, len(entries) - 1))
+        if idx < 0 or idx >= len(entries):
+            return
+        is_center = pane == "center" and not self.explorer_finder_active
+        if is_center and not self._explorer_center_is_accessible(idx):
+            return
         self._explorer_clear_visual()
-        widget = (
-            self.query_one("#explorer-center", MillerCurrentPane)
-            if pane == "center"
-            else self.query_one("#explorer-right", ExplorerFilesFinderPane)
-        )
-        widget.focus()
-        if shift:
-            anchor = (
-                (self.explorer_mark_anchor_center if self.explorer_mark_anchor_center is not None else self.explorer_folder_cursor)
+        if self.is_running:
+            widget = (
+                self.query_one("#explorer-center", MillerCurrentPane)
                 if pane == "center"
-                else (self.explorer_mark_anchor_right if self.explorer_mark_anchor_right is not None else self.explorer_right_cursor)
+                else self.query_one("#explorer-right", ExplorerFilesFinderPane)
             )
-            lo, hi = min(anchor, idx), max(anchor, idx)
-            batch = entries[lo : hi + 1]
-            self.marked.mark_many(batch, root_ref)
-            if pane == "center":
+            widget.focus()
+        if shift:
+            if is_center:
+                raw_anchor = (
+                    self.explorer_mark_anchor_center
+                    if (self.explorer_mark_anchor_center is not None and self.explorer_mark_anchor_center >= 0)
+                    else self.explorer_folder_cursor
+                )
+                anchor = raw_anchor if raw_anchor >= 0 else idx
+                lo, hi = min(anchor, idx), max(anchor, idx)
+                folders = self.explorer_center_listing.folders
+                batch = [
+                    entries[i]
+                    for i in range(lo, hi + 1)
+                    if i < len(folders) and folders[i].access == "ok"
+                ]
+                if batch:
+                    self.marked.mark_many(batch, root_ref)
                 self.explorer_folder_cursor = idx
                 self._explorer_sync_right_listing()
             else:
+                raw_anchor = (
+                    self.explorer_mark_anchor_right
+                    if (self.explorer_mark_anchor_right is not None and self.explorer_mark_anchor_right >= 0)
+                    else self.explorer_right_cursor
+                )
+                anchor = raw_anchor if raw_anchor >= 0 else idx
+                lo, hi = min(anchor, idx), max(anchor, idx)
+                batch = entries[lo : hi + 1]
+                self.marked.mark_many(batch, root_ref)
                 self.explorer_right_cursor = idx
             self.log_event(f"Range marked {len(batch)} item(s) · {self.marked.count} in queue")
-            self.refresh_surfaces()
+            if self.is_running:
+                self.refresh_surfaces()
             return
         if pane == "center":
             self.explorer_folder_cursor = idx
@@ -1777,7 +2305,8 @@ class FolioApp(App[None]):
             now_marked = self.marked.toggle(entries[idx], root_ref)
             verb = "Marked" if now_marked else "Unmarked"
             self.log_event(f"{verb} {entries[idx].name} · {self.marked.count} in queue")
-        self.refresh_surfaces()
+        if self.is_running:
+            self.refresh_surfaces()
 
     def explorer_open_in_workbench(self) -> None:
         target_dir = ""
@@ -1802,16 +2331,33 @@ class FolioApp(App[None]):
                     select_file = fl.path  # type: ignore[attr-defined]
             if not target_dir:
                 sub = self._explorer_highlighted_folder()
-                target_dir = sub.path if sub is not None else self.explorer_dir
+                if sub is not None:
+                    if sub.access != "ok":
+                        self.log_event(f"Access {sub.access}: {sub.name}", severity="warning")
+                        return
+                    target_dir = sub.path
+                else:
+                    if self.explorer_center_listing.folders and self.explorer_folder_cursor < 0:
+                        self.log_event("Cannot open restricted or offline folder in Workbench", severity="warning")
+                        return
+                    target_dir = self.explorer_dir
 
-        if not target_dir or not os.path.isdir(target_dir):
+        if target_dir:
+            cached_state = self.health_cache.get(target_dir)
+            if cached_state is not None and cached_state != "ok":
+                self.log_event(f"Access {cached_state}: {Path(target_dir).name or target_dir}", severity="warning")
+                return
+        if not target_dir or not safe_is_dir(target_dir):
             self.log_event("No valid folder selected to open", severity="warning")
             return
         self._cancel_explorer_find()
+        self._cancel_explorer_nav_workers()
+        self._cancel_explorer_preview()
         self._pending_workbench_select_path = select_file
         self.view_mode = "workbench"
         self.load_folder(target_dir)
-        self.query_one("#tree", FolioTree).focus()
+        if self.is_running:
+            self.query_one("#tree", FolioTree).focus()
 
     def _cancel_explorer_find(self) -> None:
         if self._explorer_find_cancel is not None:
@@ -1849,7 +2395,7 @@ class FolioApp(App[None]):
             self.query_one("#explorer-center", MillerCurrentPane).focus()
             return
         root_dir = self.explorer_find_root if (self.explorer_finder_active and self.explorer_find_root) else self.explorer_dir
-        if not root_dir or not os.path.isdir(root_dir):
+        if not root_dir or not safe_is_dir(root_dir):
             self.log_event("Select a valid root folder before running Finder", severity="warning")
             return
         self._cancel_explorer_find()
@@ -1959,8 +2505,9 @@ class FolioApp(App[None]):
             self._pane_b_clear_visual()
             self.dual_active_pane = "A"
             if not self.explorer_dir:
-                seed = self.root.path if self.root is not None else os.getcwd()
-                self._seed_explorer_from_path(seed, prefer_parent=True)
+                seed = self.root.path if self.root is not None else _safe_cwd()
+                if seed:
+                    self._seed_explorer_from_path(seed, prefer_parent=True)
             elif self.root is not None and norm_key(self.root.path) != norm_key(self.explorer_dir):
                 self._seed_explorer_from_path(self.root.path, prefer_parent=True)
             self.view_mode = "explorer"
@@ -1972,6 +2519,7 @@ class FolioApp(App[None]):
             self.log_event(f"Explorer mode · Miller crawler at {self.explorer_dir}")
         else:
             self._cancel_explorer_find()
+            self._cancel_explorer_nav_workers()
             self._cancel_explorer_preview()
             self._explorer_clear_visual()
             self._pane_b_clear_visual()
@@ -1980,7 +2528,7 @@ class FolioApp(App[None]):
             with inp.prevent(Input.Changed):
                 inp.value = self.content_query if self.search_input_mode == "content" else self.filter_query
             inp.placeholder = "/ filter files & folders · Esc clears"
-            if self.root is None and self.explorer_dir and os.path.isdir(self.explorer_dir):
+            if self.root is None and self.explorer_dir and safe_is_dir(self.explorer_dir):
                 self.load_folder(self.explorer_dir)
             else:
                 self.refresh_surfaces()
@@ -2155,7 +2703,7 @@ class FolioApp(App[None]):
                 )
 
         sub = self._explorer_highlighted_folder()
-        if sub is not None:
+        if sub is not None and sub.access == "ok":
             grp = self._pinned_group_for_path(sub.path)
             listing = (
                 self.explorer_right_listing
@@ -3018,7 +3566,7 @@ class FolioApp(App[None]):
                 if hit is not None:
                     return hit.folder_path
             sub = self._explorer_highlighted_folder()
-            if sub is not None:
+            if sub is not None and sub.access == "ok":
                 return sub.path
             return self.explorer_dir
         cur = self.selected_entry()
@@ -3065,7 +3613,7 @@ class FolioApp(App[None]):
         if bm is None:
             self.log_event(f"Slot [{slot}] in '{self.active_group}' is empty · press p to pin", severity="warning")
             return
-        if not os.path.isdir(bm.path):
+        if not safe_is_dir(bm.path):
             self.log_event(f"Pinned folder offline: {bm.path} · Ctrl+O to archive or remove", severity="error")
             return
         if self._is_pane_b_active():
@@ -3175,7 +3723,7 @@ class FolioApp(App[None]):
         elif marked:
             p0 = Path(marked[0])
             t_path = marked[0]
-            t_kind = "folder" if p0.is_dir() else "file"
+            t_kind = "folder" if safe_is_dir(marked[0]) else "file"
             t_dir = t_path if t_kind == "folder" else str(p0.parent)
         else:
             self.log_event("Open a folder or select an item before running a tool", severity="warning")
@@ -3278,18 +3826,18 @@ class FolioApp(App[None]):
 
     def _default_destination(self) -> str:
         if self.dual_open:
-            if self.dual_active_pane == "A" and self.pane_b_dir and os.path.isdir(self.pane_b_dir):
+            if self.dual_active_pane == "A" and self.pane_b_dir and safe_is_dir(self.pane_b_dir):
                 return self.pane_b_dir
             if self.dual_active_pane == "B":
                 pane_a = self._pane_a_dir()
-                if pane_a and os.path.isdir(pane_a):
+                if pane_a and safe_is_dir(pane_a):
                     return pane_a
         cur_root = norm_key(self.root.path) if self.root is not None else ""
         for rd in self.bookmarks.recent_destinations(group=self.active_group, limit=3):
-            if os.path.isdir(rd.path) and norm_key(rd.path) != cur_root:
+            if safe_is_dir(rd.path) and norm_key(rd.path) != cur_root:
                 return rd.path
         for bm in self.bookmarks.pins:
-            if os.path.isdir(bm.path) and norm_key(bm.path) != cur_root:
+            if safe_is_dir(bm.path) and norm_key(bm.path) != cur_root:
                 return bm.path
         cur = self.selected_entry()
         if cur is not None:
@@ -3632,6 +4180,7 @@ class FolioApp(App[None]):
                 if self.dual_open:
                     self.refresh_surfaces()
                 return
+            self.health_cache.invalidate()
             self._explorer_folder_cache.clear()
             self._preview_cache.clear()
             self._explorer_dossier_sig = None
