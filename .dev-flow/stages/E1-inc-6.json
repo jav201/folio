@@ -6,9 +6,9 @@
  "title": "Requirements",
  "result": "PASS",
  "summary": "dev-flow E1 inc-6 Requirements \u00b7 checks 3 ran \u00b7 3 pass \u00b7 0 fail \u00b7 increments 6 \u00b7 stories 9 \u00b7 us 2 \u00b7 req 9 \u00b7 ears 9 \u00b7 slice 34 \u00b7 warnings 0 \u00b7 links 1 \u00b7 gaps 0 \u00b7 after E0 \u00b7 PASS",
- "time": "2026-12-12T22:38:42Z",
+ "time": "2026-12-12T23:08:40Z",
  "checks_sha256": "e98b122d9a9164b2047ec68f8b7d66dcf4e6fe5c1a01fd725dcf915568f830b3",
- "inputs_sha256": "959a2adfef79ce8072c3223d89457b3ed98cc69b380913b2163e78b4068fd99c",
+ "inputs_sha256": "34d088675117e8c0d68bb79d6a6508421cd807f101947794dd9b47b53e5775bc",
  "requires": [
   "E0"
  ],
@@ -44,5 +44,5 @@
    }
   }
  ],
- "seal": "0fd67fd951f387fdef118a5a8b1455f6eecffff5ce8d1b55140053cbb54a3dea"
+ "seal": "f0101ef35f3b80ed6c30a9ce8bedd76d5ef00df964a3b19c4724ad583b40343b"
 }

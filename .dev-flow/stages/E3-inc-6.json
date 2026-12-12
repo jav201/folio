@@ -6,9 +6,9 @@
  "title": "Design review",
  "result": "PASS",
  "summary": "dev-flow E3 inc-6 Design review \u00b7 checks 1 ran \u00b7 1 pass \u00b7 0 fail \u00b7 findings 11 \u00b7 major 10 \u00b7 ruled 11 \u00b7 after E2 \u00b7 PASS",
- "time": "2026-12-12T22:38:42Z",
+ "time": "2026-12-12T23:08:40Z",
  "checks_sha256": "e98b122d9a9164b2047ec68f8b7d66dcf4e6fe5c1a01fd725dcf915568f830b3",
- "inputs_sha256": "aef0642db42baa1a5924efe8c299866a7d6063022fb7aab9e10025fb446a942c",
+ "inputs_sha256": "3728af8163ac5d02ac8099d0507125527c462693fc8d1f8c270b1390660466c3",
  "requires": [
   "E2"
  ],
@@ -24,5 +24,5 @@
    }
   }
  ],
- "seal": "6be63cb7990f6a939bdceb294317dd75177b08acb62f20d85d4b326d6b572b49"
+ "seal": "b9307b6512faa999fab6bb0b86f1f13a32322c89248014f8a71c7d0c931e31e5"
 }
