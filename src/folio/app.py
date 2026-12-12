@@ -12,7 +12,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 from rich.text import Text
-from textual.app import App, ComposeResult
+from textual.app import App, ComposeResult, SuspendNotSupported
 from textual.binding import Binding
 from textual.command import DiscoveryHit, Hit, Hits, Provider
 from textual.containers import Horizontal, Vertical
@@ -30,6 +30,14 @@ from folio.actions import (
     open_file_in_os,
     open_terminal_in_folder,
     reveal_in_file_manager,
+)
+from folio.bash_runner import (
+    BashBackend,
+    BashRunner,
+    BashRunResult,
+    build_interactive_argv,
+    detect_bash_backend,
+    expand_bash_placeholders,
 )
 from folio.bookmarks import ARCHIVE_GROUP, DEFAULT_GROUP, BookmarkStorageError, BookmarkStore
 from folio.explorer import (
@@ -140,12 +148,14 @@ from folio.tools import (
     ToolError,
     ToolSpec,
     ToolTarget,
+    build_adhoc_command_spec,
     build_tool_argv,
     ensure_tools_file,
     run_tool_capture,
     run_tool_detached,
 )
 from folio.widgets import (
+    BashDrawer,
     CockpitConsole,
     DossierInspector,
     EventLog,
@@ -275,6 +285,25 @@ class ExplorerContentEventMessage(Message):
 
 # Pin handler_name AFTER class definition (Message.__init_subclass__ overwrites class-body values).
 ExplorerContentEventMessage.handler_name = "on_explorer_content_event_message"
+
+
+class BashOutputMessage(Message):
+    def __init__(self, generation: int, text: str) -> None:
+        super().__init__()
+        self.generation = generation
+        self.text = text
+
+
+BashOutputMessage.handler_name = "on_bash_output_message"
+
+
+class BashFinishedMessage(Message):
+    def __init__(self, result: BashRunResult) -> None:
+        super().__init__()
+        self.result = result
+
+
+BashFinishedMessage.handler_name = "on_bash_finished_message"
 
 
 class _SearchFolioTree(FolioTree):
@@ -574,6 +603,19 @@ class FolioCommands(Provider):
             ("Open file with OS default app (e)", "Launch selected item via OS handler", app.action_open_os),
             ("Reveal in Explorer / file manager (x)", "Open folder or select file in OS FM", app.action_reveal_fm),
             ("Open terminal here (!)", "Spawn a terminal in the selected folder", app.action_open_shell),
+            (
+                "Toggle built-in Bash terminal drawer (` / Ctrl+T)",
+                f"Drawer: {'OPEN' if app.bash_drawer_open else 'CLOSED'} · Backend: {app.bash_backend.label if app.bash_backend else 'NONE'}",
+                app.action_toggle_bash_drawer,
+            ),
+            ("Open fullscreen interactive Bash (Alt+!)", "Suspend folio and drop into interactive Bash in active folder", app.action_open_fullscreen_bash),
+            (
+                "Toggle command shell Bash / PowerShell (Alt+B)",
+                f"Colon command shell: {app.command_shell_pref.upper()}",
+                app.action_toggle_command_shell,
+            ),
+            ("Stop running Bash command (Ctrl+C)", "Terminate active Bash drawer process group cleanly", app.action_bash_cancel),
+            ("Copy Bash drawer output (Alt+Y)", "Copy plain scrollback output from Bash drawer to clipboard", app.action_bash_copy_output),
             ("Send to / Run tool or PowerShell script (s)", "Run tools.json entries or '> alias' on selection", app.action_send_to_tool),
             ("Run ad-hoc PowerShell command (:)", "Type any $PROFILE alias or inline {path}/{marked} command", app.action_adhoc_pwsh),
             ("Copy marked / selected (c)", "Open pre-flight Copy review dialog", app.action_copy_op),
@@ -655,6 +697,15 @@ class FolioApp(App[None]):
     #cockpit-queue { width: 50%; height: 100%; background: $panel; border-right: tall $track; padding: 0 1; }
     #cockpit-activity { width: 1fr; height: 100%; background: $panel; padding: 0 1; }
 
+    #bash-drawer { height: 11; background: $panel; border-top: tall $accent; }
+    #bash-header { height: 1; background: $elevated; padding: 0 1; text-wrap: nowrap; text-overflow: clip; }
+    #bash-log { height: 1fr; background: $ground; padding: 0 1; }
+    #bash-log:focus { border-left: heavy $accent; }
+    #bash-prompt-row { height: 1; background: $elevated; }
+    #bash-prompt-prefix { width: 2; height: 1; background: $elevated; color: $accent; text-style: bold; }
+    #bash-input { width: 1fr; height: 1; border: none; background: $elevated; color: $ink; padding: 0 1 0 0; }
+    #bash-input:focus { background: $selected; border-left: heavy $accent; }
+
     #key-legend { height: 1; background: $elevated; color: $ink; padding: 0 1; }
 
     #modal-box { width: 78; max-width: 92%; height: auto; max-height: 90%; padding: 1 2; background: $panel; border: heavy $accent; }
@@ -730,6 +781,11 @@ class FolioApp(App[None]):
         Binding("e", "open_os", "Open", show=False),
         Binding("x", "reveal_fm", "Folder", show=False),
         Binding("exclamation_mark", "open_shell", "Shell", show=False),
+        Binding("grave_accent", "toggle_bash_drawer(False)", "Bash", show=False),
+        Binding("ctrl+t", "toggle_bash_drawer(True)", "Bash Drawer", show=False),
+        Binding("alt+b", "toggle_command_shell", "Shell Mode", show=False),
+        Binding("alt+y", "bash_copy_output", "Copy Bash", show=False),
+        Binding("alt+exclamation_mark,alt+!", "open_fullscreen_bash", "Full Bash", show=False),
         Binding("s", "send_to_tool", "Tools", show=False),
         Binding("colon", "adhoc_pwsh", "PS Cmd", show=False),
         Binding("c", "copy_op", "Copy", show=False),
@@ -937,6 +993,18 @@ class FolioApp(App[None]):
         self.explorer_places_cursor: int = 0
         self.clipboard_jump_path: ClipboardPath | None = None
 
+        # Built-in Bash Terminal Drawer & shell preference state (inc-6)
+        raw_shell = str(self.bookmarks.get_pref("command_shell", "bash") or "bash").strip().lower()
+        self.command_shell_pref: str = raw_shell if raw_shell in {"bash", "powershell"} else "bash"
+        self.bash_backend: BashBackend | None = detect_bash_backend()
+        self.bash_runner: BashRunner = BashRunner()
+        self.bash_drawer_open: bool = False
+        self.bash_running: bool = False
+        self.bash_generation: int = 0
+        self.bash_last_exit: int | None = None
+        self.bash_cwd: str = ""
+        self._bash_prev_focus_id: str = ""
+
         for p in PALETTES.values():
             t = p.tokens
             self.register_theme(Theme(
@@ -973,7 +1041,13 @@ class FolioApp(App[None]):
     @property
     def is_cockpit_open(self) -> bool:
         h = self.size.height or 0
-        return (not self.dual_open) and self.is_big_screen and h >= COCKPIT_MIN_HEIGHT and self.cockpit_console_open
+        return (
+            (not self.dual_open)
+            and (not self.bash_drawer_open)
+            and self.is_big_screen
+            and h >= COCKPIT_MIN_HEIGHT
+            and self.cockpit_console_open
+        )
 
     def get_theme_variable_defaults(self) -> dict[str, str]:
         return dict(PALETTES["corgi"].tokens)
@@ -999,6 +1073,8 @@ class FolioApp(App[None]):
         yield self.event_log
         self.cockpit = CockpitConsole()
         yield self.cockpit
+        self.bash_drawer = BashDrawer(id="bash-drawer", classes="hidden")
+        yield self.bash_drawer
         yield KeyLegendBar(id="key-legend")
 
     def on_mount(self) -> None:
@@ -1074,6 +1150,7 @@ class FolioApp(App[None]):
             self._explorer_find_cancel.set()
         if self._explorer_content_cancel is not None:
             self._explorer_content_cancel.set()
+        self.bash_runner.cancel()
 
     def _cancel_pin_health_worker(self) -> None:
         if self._pin_health_cancel is not None:
@@ -1819,6 +1896,22 @@ class FolioApp(App[None]):
             self.query_one("#tree", FolioTree).focus()
 
     def on_key(self, event: Key) -> None:
+        if not isinstance(self.screen, ModalScreen) and self.bash_drawer_open:
+            fid = getattr(self.focused, "id", "") if self.focused is not None else ""
+            in_bash = fid in {"bash-drawer", "bash-input", "bash-log"}
+            if event.key == "ctrl+c" and (in_bash or self.bash_running):
+                event.prevent_default()
+                event.stop()
+                self.action_bash_cancel()
+                return
+            if fid == "bash-input" and event.key in {"up", "down"}:
+                event.prevent_default()
+                event.stop()
+                delta = -1 if event.key == "up" else 1
+                if hasattr(self, "bash_drawer"):
+                    self.bash_drawer.step_history(delta, self.bookmarks.recent_commands)
+                return
+
         if (
             event.key == "tab"
             and self.view_mode == "explorer"
@@ -4738,8 +4831,23 @@ class FolioApp(App[None]):
         else:
             self.cockpit.set_class(True, "hidden")
             self.event_log.set_class(False, "hidden")
-            self.event_log.styles.height = 7 if self.log_open else 1
-            self.event_log.history.display = self.log_open
+            effective_log_open = self.log_open and (not self.bash_drawer_open)
+            self.event_log.styles.height = 7 if effective_log_open else 1
+            self.event_log.history.display = effective_log_open
+
+        if hasattr(self, "bash_drawer"):
+            self.bash_drawer.set_class(not self.bash_drawer_open, "hidden")
+            if self.bash_drawer_open:
+                h = self.size.height or 34
+                drawer_h = 8 if h <= 26 else (11 if h <= 38 else 14)
+                self.bash_drawer.styles.height = drawer_h
+                self.bash_drawer.refresh_header(
+                    self.bash_backend,
+                    self.bash_cwd or self._active_bash_dir(),
+                    running=self.bash_running,
+                    last_exit=self.bash_last_exit,
+                    shell_pref=self.command_shell_pref,
+                )
 
         # Top mode + breadcrumb bar
         top = Text(no_wrap=True, overflow="crop")
@@ -4900,6 +5008,10 @@ class FolioApp(App[None]):
     # --- Input & Actions ---
 
     def on_input_changed(self, event: Input.Changed) -> None:
+        if event.input.id == "bash-input":
+            if hasattr(self, "bash_drawer"):
+                self.bash_drawer.reset_history_nav()
+            return
         if event.input.id != "filter-input":
             return
         if self.view_mode == "explorer":
@@ -4917,6 +5029,14 @@ class FolioApp(App[None]):
             self._refresh_search_chrome(self.size.width or 120)
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
+        if event.input.id == "bash-input":
+            raw_cmd = event.value
+            with event.input.prevent(Input.Changed):
+                event.input.value = ""
+            if hasattr(self, "bash_drawer"):
+                self.bash_drawer.reset_history_nav()
+            self.submit_bash_drawer_command(raw_cmd)
+            return
         if event.input.id != "filter-input":
             return
         if self.view_mode == "explorer":
@@ -5196,6 +5316,9 @@ class FolioApp(App[None]):
 
     def action_escape_back(self) -> None:
         if isinstance(self.screen, ModalScreen):
+            return
+        if self.bash_drawer_open:
+            self._close_bash_drawer()
             return
         if self.dual_open and self.pane_b_visual_anchor is not None:
             self._pane_b_clear_visual()
@@ -5637,13 +5760,26 @@ class FolioApp(App[None]):
                     self.log_event(f"Opened tools config: {tpath}")
                 return
 
+            if choice.id == "__adhoc_pwsh__":
+                try:
+                    choice = build_adhoc_command_spec(
+                        choice.command,
+                        preferred_shell=self.command_shell_pref,
+                        mode=choice.mode,
+                        use_marked=bool(target.marked),
+                        backend=self.bash_backend,
+                    )
+                except ToolError as exc:
+                    self.log_event(str(exc), severity="error")
+                    return
+
             try:
-                argv, cwd = build_tool_argv(choice, target)
+                argv, cwd = build_tool_argv(choice, target, bash_backend=self.bash_backend)
             except ToolError as exc:
                 self.log_event(str(exc), severity="error")
                 return
 
-            if choice.id.startswith("__adhoc_pwsh__"):
+            if choice.id in {"__adhoc_pwsh__", "__adhoc_bash__"}:
                 try:
                     self.bookmarks.record_command(choice.command)
                 except Exception:
@@ -5663,7 +5799,7 @@ class FolioApp(App[None]):
                 try:
                     with self.suspend():
                         proc = subprocess.run(argv, cwd=cwd, check=False)
-                except OSError as exc:
+                except (SuspendNotSupported, OSError, ValueError) as exc:
                     self.log_event(f"{choice.label} failed · {exc}", severity="error")
                 else:
                     sev = "information" if proc.returncode == 0 else "warning"
@@ -6208,7 +6344,302 @@ class FolioApp(App[None]):
             active_tag = "COCKPIT" if self.is_cockpit_open else ("BIG" if self.is_big_screen else "STANDARD")
             self.log_event(f"Layout mode: {self.layout_mode.upper()} (active: {active_tag})")
 
+    # --- Built-in Bash Terminal Drawer & Shell Mode (inc-6) ---
+
+    def _active_bash_dir(self) -> str:
+        """Resolve active pane directory (never a highlighted child folder) for Bash drawer seeding."""
+        if self._is_pane_b_active() and self.pane_b_dir:
+            return self.pane_b_dir
+        if self.view_mode == "explorer" and self.explorer_dir:
+            return self.explorer_dir
+        if self.root is not None and self.root.path:
+            return self.root.path
+        return _safe_cwd()
+
+    def _is_widget_visible_focusable(self, widget_id: str) -> object | None:
+        if not widget_id:
+            return None
+        try:
+            widget = self.query_one(f"#{widget_id}")
+        except Exception:
+            return None
+        if not getattr(widget, "can_focus", False):
+            return None
+        node = widget
+        while node is not None and node is not self.screen:
+            if hasattr(node, "has_class") and node.has_class("hidden"):
+                return None
+            if getattr(node, "display", True) is False:
+                return None
+            node = getattr(node, "parent", None)
+        return widget
+
+    def _restore_bash_prev_focus(self) -> None:
+        prev = self._is_widget_visible_focusable(self._bash_prev_focus_id)
+        if prev is not None:
+            prev.focus()  # type: ignore[attr-defined]
+            return
+        if self._is_pane_b_active():
+            self.query_one("#pane-b", SecondaryFolderPane).focus()
+        elif self.view_mode == "explorer":
+            target = "#explorer-right" if self.explorer_drawer_active else "#explorer-center"
+            self.query_one(target).focus()
+        else:
+            self.query_one("#tree", FolioTree).focus()
+
+    def _close_bash_drawer(self) -> None:
+        self.bash_drawer_open = False
+        self.refresh_surfaces()
+        self._restore_bash_prev_focus()
+        self.refresh_key_legend()
+
+    def action_toggle_bash_drawer(self, allow_in_input: bool = True) -> None:
+        if isinstance(self.screen, ModalScreen):
+            return
+        if not allow_in_input and isinstance(self.focused, Input):
+            return
+        if self.bash_drawer_open:
+            self._close_bash_drawer()
+            return
+        fid = getattr(self.focused, "id", "") if self.focused is not None else ""
+        if fid and fid not in {"bash-drawer", "bash-input", "bash-log"}:
+            self._bash_prev_focus_id = fid
+        active_dir = self._active_bash_dir()
+        if active_dir:
+            self.bash_cwd = active_dir
+        self.bash_drawer_open = True
+        self.refresh_surfaces()
+        try:
+            self.query_one("#bash-input", Input).focus()
+        except Exception:
+            pass
+        self.refresh_key_legend()
+
+    def submit_bash_drawer_command(self, raw_cmd: str) -> None:
+        cleaned = raw_cmd.strip()
+        if not cleaned:
+            return
+        if self.bash_backend is None:
+            msg = "Bash not found on this host (install Git Bash or WSL, or press Alt+B for PowerShell mode)"
+            if hasattr(self, "bash_drawer"):
+                self.bash_drawer.append_output(msg)
+            self.log_event(msg, severity="warning")
+            return
+
+        cur = self.selected_entry()
+        start_cwd = self.bash_cwd or self._active_bash_dir()
+        sel_path = cur.path if cur is not None else start_cwd
+        marked = tuple(self.marked.sorted_paths())
+        try:
+            expanded = expand_bash_placeholders(
+                cleaned,
+                path=sel_path,
+                dir_path=start_cwd,
+                marked=marked,
+                backend_kind=self.bash_backend.kind,
+            )
+        except ValueError as exc:
+            if hasattr(self, "bash_drawer"):
+                self.bash_drawer.append_output(f"[error] {exc}")
+            self.log_event(str(exc), severity="error")
+            return
+
+        try:
+            self.bookmarks.record_command(cleaned)
+        except (BookmarkStorageError, OSError):
+            pass
+
+        if hasattr(self, "bash_drawer"):
+            self.bash_drawer.append_output(f"$ {cleaned}", is_command_echo=True)
+
+        if self.bash_running:
+            self.bash_runner.cancel(up_to_generation=self.bash_generation)
+
+        self.bash_generation += 1
+        gen = self.bash_generation
+        self.bash_cwd = start_cwd
+        self.bash_running = True
+        self.bash_last_exit = None
+        backend = self.bash_backend
+
+        if hasattr(self, "bash_drawer"):
+            self.bash_drawer.refresh_header(
+                backend,
+                start_cwd,
+                running=True,
+                last_exit=None,
+                shell_pref=self.command_shell_pref,
+            )
+
+        def _on_output(g: int, chunk: str) -> None:
+            try:
+                self.call_from_thread(self.post_message, BashOutputMessage(g, chunk))
+            except RuntimeError:
+                pass
+
+        def _on_finish(result: BashRunResult) -> None:
+            try:
+                self.call_from_thread(self.post_message, BashFinishedMessage(result))
+            except RuntimeError:
+                pass
+
+        def _worker() -> None:
+            self.bash_runner.run_command(
+                backend,
+                expanded,
+                start_cwd,
+                gen,
+                on_output=_on_output,
+                on_finish=_on_finish,
+            )
+
+        threading.Thread(target=_worker, name=f"folio-bash-{gen}", daemon=True).start()
+
+    def on_bash_output_message(self, message: BashOutputMessage) -> None:
+        if message.generation != self.bash_generation:
+            return
+        if hasattr(self, "bash_drawer"):
+            self.bash_drawer.append_output(message.text)
+
+    def on_bash_finished_message(self, message: BashFinishedMessage) -> None:
+        res = message.result
+        if res.generation != self.bash_generation:
+            return
+        self.bash_running = False
+        self.bash_last_exit = res.returncode
+        if res.error:
+            if hasattr(self, "bash_drawer"):
+                self.bash_drawer.append_output(f"[error] {res.error}")
+            self.log_event(f"Bash error: {res.error}", severity="error")
+
+        new_cwd = res.cwd or self.bash_cwd
+        if new_cwd:
+            self.bash_cwd = new_cwd
+
+        if (
+            self.view_mode == "explorer"
+            and new_cwd
+            and _safe_norm_key(new_cwd) != _safe_norm_key(res.start_cwd)
+            and _safe_norm_key(new_cwd) != _safe_norm_key(self.explorer_dir)
+            and self.health_cache.get(new_cwd) not in {"denied", "offline"}
+            and safe_is_dir(new_cwd)
+        ):
+            had_bash_focus = getattr(self.focused, "id", "") == "bash-input"
+            self._explorer_load_dir(new_cwd, refresh=True)
+            if had_bash_focus:
+                try:
+                    self.query_one("#bash-input", Input).focus()
+                except Exception:
+                    pass
+
+        if hasattr(self, "bash_drawer"):
+            self.bash_drawer.refresh_header(
+                self.bash_backend,
+                self.bash_cwd or self._active_bash_dir(),
+                running=False,
+                last_exit=self.bash_last_exit,
+                shell_pref=self.command_shell_pref,
+            )
+
+    def action_bash_cancel(self) -> None:
+        if isinstance(self.screen, ModalScreen):
+            return
+        if self.bash_running:
+            gen = self.bash_generation
+            self.bash_generation += 1
+            self.bash_runner.cancel(up_to_generation=gen)
+            self.bash_running = False
+            self.bash_last_exit = 130
+            if hasattr(self, "bash_drawer"):
+                self.bash_drawer.append_output("^C [cancelled]")
+                self.bash_drawer.refresh_header(
+                    self.bash_backend,
+                    self.bash_cwd or self._active_bash_dir(),
+                    running=False,
+                    last_exit=130,
+                    shell_pref=self.command_shell_pref,
+                )
+            self.log_event("Bash command cancelled (^C)", severity="warning")
+            return
+        if self.bash_drawer_open and getattr(self.focused, "id", "") == "bash-input":
+            try:
+                inp = self.query_one("#bash-input", Input)
+                with inp.prevent(Input.Changed):
+                    inp.value = ""
+                if hasattr(self, "bash_drawer"):
+                    self.bash_drawer.reset_history_nav()
+            except Exception:
+                pass
+
+    def action_bash_copy_output(self) -> None:
+        if isinstance(self.screen, ModalScreen):
+            return
+        text = self.bash_drawer.plain_output_text() if hasattr(self, "bash_drawer") else ""
+        if not text.strip():
+            self.log_event("Bash drawer has no output to copy", severity="warning")
+            return
+        try:
+            copy_text_to_clipboard(text)
+        except (ActionError, OSError) as exc:
+            self.log_event(f"Could not copy Bash output ({exc})", severity="error")
+            return
+        self.log_event(f"Copied {len(text.splitlines())} Bash output line(s) to clipboard")
+
+    def action_open_fullscreen_bash(self) -> None:
+        if isinstance(self.screen, ModalScreen):
+            return
+        if self.bash_backend is None:
+            self.log_event(
+                "Bash not found on this host · install Git Bash or WSL for fullscreen Bash",
+                severity="warning",
+            )
+            return
+        cand = self.bash_cwd or self._active_bash_dir()
+        launch_cwd = ""
+        if cand and self.health_cache.get(cand) not in {"denied", "offline"} and safe_is_dir(cand):
+            launch_cwd = cand
+        else:
+            fallback = _safe_cwd()
+            if fallback and safe_is_dir(fallback):
+                launch_cwd = fallback
+        if not launch_cwd:
+            self.log_event("Fullscreen Bash skipped · no accessible working directory", severity="warning")
+            return
+        try:
+            argv = build_interactive_argv(self.bash_backend, cwd=launch_cwd)
+        except ValueError as exc:
+            self.log_event(str(exc), severity="error")
+            return
+        self.log_event(f"Launching fullscreen {self.bash_backend.label} in {launch_cwd}…")
+        try:
+            with self.suspend():
+                proc = subprocess.run(argv, cwd=launch_cwd, check=False)
+        except (SuspendNotSupported, OSError, ValueError) as exc:
+            self.log_event(f"Fullscreen Bash unavailable ({exc})", severity="warning")
+            return
+        sev = "information" if proc.returncode == 0 else "warning"
+        self.log_event(f"Fullscreen {self.bash_backend.label} exited · code {proc.returncode}", severity=sev)
+        self.action_rescan()
+
+    def action_toggle_command_shell(self) -> None:
+        if isinstance(self.screen, ModalScreen):
+            return
+        self.command_shell_pref = "powershell" if self.command_shell_pref == "bash" else "bash"
+        try:
+            self.bookmarks.set_pref("command_shell", self.command_shell_pref)
+        except (BookmarkStorageError, OSError) as exc:
+            self.log_event(
+                f"Colon command shell: {self.command_shell_pref.upper()} (could not save: {exc})",
+                severity="warning",
+            )
+        else:
+            self.log_event(f"Colon command shell: {self.command_shell_pref.upper()}")
+        self.refresh_surfaces()
+
     def action_toggle_log(self) -> None:
+        if self.bash_drawer_open:
+            self.log_event("Close Bash drawer (Esc / Ctrl+T) before toggling Cockpit / Event Log")
+            return
         if (not self.dual_open) and self.is_big_screen and (self.size.height or 0) >= COCKPIT_MIN_HEIGHT:
             self.cockpit_console_open = not self.cockpit_console_open
             self.refresh_surfaces()

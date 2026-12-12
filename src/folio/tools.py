@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -12,9 +13,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Sequence
 
+from folio.bash_runner import (
+    BashBackend,
+    build_bash_command_argv,
+    detect_bash_backend,
+    expand_bash_placeholders,
+    to_wsl_path,
+)
 from folio.bookmarks import default_config_dir
 
-TOOL_KINDS = ("argv", "pwsh_alias", "ps1")
+TOOL_KINDS = ("argv", "pwsh_alias", "ps1", "bash")
+_UNSET: object = object()
 TOOL_MODES = ("detached", "capture", "interactive")
 TOOL_SCOPES = ("any", "file", "folder", "marked")
 MAX_CAPTURE_CHARS = 64 * 1024
@@ -201,6 +210,7 @@ def build_tool_argv(
     *,
     platform_name: str | None = None,
     which: Callable[[str], str | None] | None = None,
+    bash_backend: BashBackend | None | object = _UNSET,
 ) -> tuple[list[str], str]:
     """Build an argv-list command and working directory for `spec` (never shell=True)."""
     if spec.kind not in TOOL_KINDS:
@@ -213,6 +223,42 @@ def build_tool_argv(
         expanded = _expand_tokens(spec.argv, target)
         expanded[0] = os.path.expandvars(os.path.expanduser(expanded[0]))
         return (expanded, cwd)
+
+    if spec.kind == "bash":
+        if bash_backend is _UNSET or (bash_backend is None and (platform_name is not None or which is not None)):
+            backend = detect_bash_backend(platform_name=platform_name, which=which)
+        else:
+            backend = bash_backend if isinstance(bash_backend, BashBackend) else None
+        if backend is None:
+            raise ToolError("Bash (Git Bash / WSL / bash) not found on this host")
+        raw_cmd = spec.command.strip()
+        if not raw_cmd or "\0" in raw_cmd:
+            raise ToolError(f"Tool '{spec.label}' has an empty Bash command")
+        try:
+            cmd_part = expand_bash_placeholders(
+                raw_cmd,
+                path=target.path,
+                dir_path=target.directory,
+                marked=target.effective_items,
+                backend_kind=backend.kind,
+            )
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+        expanded_args = _expand_tokens(spec.args, target) if spec.args else []
+        quoted_parts: list[str] = []
+        for arg in expanded_args:
+            if "\0" in arg:
+                raise ToolError("Bash tool argument cannot contain a NUL character")
+            val = to_wsl_path(arg) if backend.kind == "wsl" else ""
+            quoted_parts.append(shlex.quote(val or arg))
+        bash_expr = f"{cmd_part} {' '.join(quoted_parts)}".strip()
+        if spec.mode == "interactive" and spec.pause_on_exit:
+            bash_expr += "; printf '\\nPress Enter to return to folio...'; read -r _"
+        try:
+            argv = build_bash_command_argv(backend, bash_expr, cwd=cwd)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+        return (argv, cwd)
 
     pwsh = detect_pwsh(platform_name=platform_name, which=which)
     if not pwsh:
@@ -245,6 +291,53 @@ def build_tool_argv(
         argv.append("-NoProfile")
     argv.extend(["-Command", ps_expr])
     return (argv, cwd)
+
+
+def build_adhoc_bash_spec(command_text: str, *, mode: str = "capture", use_marked: bool = False) -> ToolSpec:
+    """Create an on-the-fly ToolSpec for running a Bash command or pipeline safely."""
+    cleaned = command_text.strip()
+    if not cleaned:
+        raise ToolError("Enter a Bash command")
+    if "\0" in cleaned:
+        raise ToolError("Bash command cannot contain a NUL character")
+    inline = _has_placeholders(cleaned)
+    return ToolSpec(
+        id="__adhoc_bash__",
+        label=f"Bash: {cleaned}",
+        kind="bash",
+        mode=mode if mode in {"capture", "interactive"} else "capture",
+        scope="any",
+        command=cleaned,
+        args=() if inline else (("{marked}",) if use_marked else ("{path}",)),
+        load_profile=False,
+        pause_on_exit=(mode == "interactive"),
+        description="Inline placeholders expanded" if inline else "Ad-hoc Bash command",
+    )
+
+
+def build_adhoc_command_spec(
+    command_text: str,
+    *,
+    preferred_shell: str = "bash",
+    mode: str = "capture",
+    use_marked: bool = False,
+    backend: BashBackend | None | object = _UNSET,
+    platform_name: str | None = None,
+    which: Callable[[str], str | None] | None = None,
+    exists_fn: Callable[[str], bool] | None = None,
+) -> ToolSpec:
+    """Select Bash ToolSpec by default when Bash is available, falling back cleanly to PowerShell."""
+    pref = (preferred_shell or "bash").strip().lower()
+    if pref == "bash":
+        if backend is _UNSET or (
+            backend is None and (platform_name is not None or which is not None or exists_fn is not None)
+        ):
+            resolved = detect_bash_backend(platform_name=platform_name, which=which, exists_fn=exists_fn)
+        else:
+            resolved = backend if isinstance(backend, BashBackend) else None
+        if resolved is not None:
+            return build_adhoc_bash_spec(command_text, mode=mode, use_marked=use_marked)
+    return build_adhoc_pwsh_spec(command_text, mode=mode, use_marked=use_marked)
 
 
 def build_adhoc_pwsh_spec(command_text: str, *, mode: str = "capture", use_marked: bool = False) -> ToolSpec:

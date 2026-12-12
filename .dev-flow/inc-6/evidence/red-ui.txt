@@ -1,0 +1,105 @@
+folio.__file__ = /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Pilot-Tester-self-dec82bc2/src/folio/__init__.py
+---
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/javiergranados/miniforge3/envs/deskenv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Pilot-Tester-self-dec82bc2
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.9, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 20 items
+
+tests/test_inc6_ui.py::test_bash_drawer_compose_and_live_header_lifecycle FAILED [  5%]
+tests/test_inc6_ui.py::test_bash_drawer_refresh_header_backends_and_sanitized_cwd FAILED [ 10%]
+tests/test_inc6_ui.py::test_bash_drawer_append_output_sanitizes_ansi_preserves_sgr_and_literal_markup FAILED [ 15%]
+tests/test_inc6_ui.py::test_bash_drawer_mru_history_navigation_and_draft_restore FAILED [ 20%]
+tests/test_inc6_ui.py::test_bash_drawer_startup_hidden_toggle_keys_and_modal_guard FAILED [ 25%]
+tests/test_inc6_ui.py::test_bash_drawer_big_screen_tucks_cockpit_guards_log_and_restores FAILED [ 30%]
+tests/test_inc6_ui.py::test_bash_drawer_narrow_tucks_expanded_event_log_and_restores FAILED [ 35%]
+tests/test_inc6_ui.py::test_bash_drawer_escape_priority_and_visible_focus_fallback FAILED [ 40%]
+tests/test_inc6_ui.py::test_key_legend_bar_bash_drawer_precedence_and_width_fit FAILED [ 45%]
+tests/test_inc6_ui.py::test_bash_drawer_live_submit_stream_cd_sync_and_noop_echo FAILED [ 50%]
+tests/test_inc6_ui.py::test_bash_drawer_stale_generation_messages_discarded FAILED [ 55%]
+tests/test_inc6_ui.py::test_bash_drawer_ctrl_c_cancels_live_sleep_and_clears_idle_input FAILED [ 60%]
+tests/test_inc6_ui.py::test_bash_drawer_alt_y_copy_output_error_and_modal_guard FAILED [ 65%]
+tests/test_inc6_ui.py::test_bash_drawer_on_unmount_terminates_active_child_process FAILED [ 70%]
+tests/test_inc6_ui.py::test_fullscreen_bash_handoff_suspends_runs_and_rescans FAILED [ 75%]
+tests/test_inc6_ui.py::test_fullscreen_bash_handoff_handles_errors_missing_bash_and_modal_guard FAILED [ 80%]
+tests/test_inc6_ui.py::test_alt_b_toggles_and_persists_command_shell_pref_across_restart FAILED [ 85%]
+tests/test_inc6_ui.py::test_colon_adhoc_command_routes_bash_default_and_records_history FAILED [ 90%]
+tests/test_inc6_ui.py::test_colon_adhoc_command_falls_back_to_powershell_when_selected_or_missing_bash FAILED [ 95%]
+tests/test_inc6_ui.py::test_command_palette_registers_bash_actions_and_keeps_adhoc_pwsh FAILED [100%]
+
+=================================== FAILURES ===================================
+E   AssertionError: BashDrawer class missing from folio.widgets
+    assert False
+     +  where False = hasattr(widgets_mod, 'BashDrawer')
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Pilot-Tester-self-dec82bc2/tests/test_inc6_ui.py:241: AssertionError: BashDrawer class missing from folio.widgets
+E   AssertionError: assert False
+     +  where False = hasattr(widgets_mod, 'BashDrawer')
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Pilot-Tester-self-dec82bc2/tests/test_inc6_ui.py:302: AssertionError: assert False
+E   textual.css.query.NoMatches: No nodes match '#bash-drawer' on Screen(id='_default')
+/home/javiergranados/miniforge3/envs/deskenv/lib/python3.12/site-packages/textual/dom.py:1505: textual.css.query.NoMatches: No nodes match '#bash-drawer' on Screen(id='_default')
+E   textual.css.query.NoMatches: No nodes match '#bash-drawer' on Screen(id='_default')
+/home/javiergranados/miniforge3/envs/deskenv/lib/python3.12/site-packages/textual/dom.py:1505: textual.css.query.NoMatches: No nodes match '#bash-drawer' on Screen(id='_default')
+E   textual.css.query.NoMatches: No nodes match '#bash-drawer' on Screen(id='_default')
+/home/javiergranados/miniforge3/envs/deskenv/lib/python3.12/site-packages/textual/dom.py:1505: textual.css.query.NoMatches: No nodes match '#bash-drawer' on Screen(id='_default')
+E   textual.css.query.NoMatches: No nodes match '#bash-drawer' on Screen(id='_default')
+/home/javiergranados/miniforge3/envs/deskenv/lib/python3.12/site-packages/textual/dom.py:1505: textual.css.query.NoMatches: No nodes match '#bash-drawer' on Screen(id='_default')
+E   textual.css.query.NoMatches: No nodes match '#bash-drawer' on Screen(id='_default')
+/home/javiergranados/miniforge3/envs/deskenv/lib/python3.12/site-packages/textual/dom.py:1505: textual.css.query.NoMatches: No nodes match '#bash-drawer' on Screen(id='_default')
+E   AttributeError: 'FolioApp' object has no attribute 'bash_drawer_open'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Pilot-Tester-self-dec82bc2/tests/test_inc6_ui.py:670: AttributeError: 'FolioApp' object has no attribute 'bash_drawer_open'
+E   AttributeError: 'FolioApp' object has no attribute 'bash_drawer_open'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Pilot-Tester-self-dec82bc2/tests/test_inc6_ui.py:752: AttributeError: 'FolioApp' object has no attribute 'bash_drawer_open'
+E   textual.css.query.NoMatches: No nodes match '#bash-drawer' on Screen(id='_default')
+/home/javiergranados/miniforge3/envs/deskenv/lib/python3.12/site-packages/textual/dom.py:1505: textual.css.query.NoMatches: No nodes match '#bash-drawer' on Screen(id='_default')
+E   AssertionError: BashOutputMessage missing from folio.app
+    assert False
+     +  where False = hasattr(app_mod, 'BashOutputMessage')
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Pilot-Tester-self-dec82bc2/tests/test_inc6_ui.py:891: AssertionError: BashOutputMessage missing from folio.app
+E   textual.css.query.NoMatches: No nodes match '#bash-drawer' on Screen(id='_default')
+/home/javiergranados/miniforge3/envs/deskenv/lib/python3.12/site-packages/textual/dom.py:1505: textual.css.query.NoMatches: No nodes match '#bash-drawer' on Screen(id='_default')
+E   textual.css.query.NoMatches: No nodes match '#bash-drawer' on Screen(id='_default')
+/home/javiergranados/miniforge3/envs/deskenv/lib/python3.12/site-packages/textual/dom.py:1505: textual.css.query.NoMatches: No nodes match '#bash-drawer' on Screen(id='_default')
+E   AssertionError: FolioApp.bash_runner missing
+    assert False
+     +  where False = hasattr(FolioApp(title='FolioApp', classes={'-theme-corgi', '-dark-mode'}, pseudo_classes={'focus', 'dark'}), 'bash_runner')
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Pilot-Tester-self-dec82bc2/tests/test_inc6_ui.py:1078: AssertionError: FolioApp.bash_runner missing
+E   AssertionError: assert (False)
+     +  where False = hasattr(FolioApp(title='FolioApp', classes={'-theme-corgi', '-dark-mode'}, pseudo_classes={'focus', 'dark'}), 'bash_backend')
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Pilot-Tester-self-dec82bc2/tests/test_inc6_ui.py:1123: AssertionError: assert (False)
+E   AssertionError: assert False
+     +  where False = hasattr(FolioApp(title='FolioApp', classes={'-theme-corgi', '-dark-mode'}, pseudo_classes={'focus', 'dark'}), 'bash_backend')
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Pilot-Tester-self-dec82bc2/tests/test_inc6_ui.py:1178: AssertionError: assert False
+E   AttributeError: 'FolioApp' object has no attribute 'command_shell_pref'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Pilot-Tester-self-dec82bc2/tests/test_inc6_ui.py:1236: AttributeError: 'FolioApp' object has no attribute 'command_shell_pref'
+E   AttributeError: 'FolioApp' object has no attribute 'command_shell_pref'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Pilot-Tester-self-dec82bc2/tests/test_inc6_ui.py:1282: AttributeError: 'FolioApp' object has no attribute 'command_shell_pref'
+E   AttributeError: 'FolioApp' object has no attribute 'command_shell_pref'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Pilot-Tester-self-dec82bc2/tests/test_inc6_ui.py:1325: AttributeError: 'FolioApp' object has no attribute 'command_shell_pref'
+E   AssertionError: Bash Drawer missing from palette (52 items)
+    assert (None is not None)
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-UI-Pilot-Tester-self-dec82bc2/tests/test_inc6_ui.py:1397: AssertionError: Bash Drawer missing from palette (52 items)
+=========================== short test summary info ============================
+FAILED tests/test_inc6_ui.py::test_bash_drawer_compose_and_live_header_lifecycle
+FAILED tests/test_inc6_ui.py::test_bash_drawer_refresh_header_backends_and_sanitized_cwd
+FAILED tests/test_inc6_ui.py::test_bash_drawer_append_output_sanitizes_ansi_preserves_sgr_and_literal_markup
+FAILED tests/test_inc6_ui.py::test_bash_drawer_mru_history_navigation_and_draft_restore
+FAILED tests/test_inc6_ui.py::test_bash_drawer_startup_hidden_toggle_keys_and_modal_guard
+FAILED tests/test_inc6_ui.py::test_bash_drawer_big_screen_tucks_cockpit_guards_log_and_restores
+FAILED tests/test_inc6_ui.py::test_bash_drawer_narrow_tucks_expanded_event_log_and_restores
+FAILED tests/test_inc6_ui.py::test_bash_drawer_escape_priority_and_visible_focus_fallback
+FAILED tests/test_inc6_ui.py::test_key_legend_bar_bash_drawer_precedence_and_width_fit
+FAILED tests/test_inc6_ui.py::test_bash_drawer_live_submit_stream_cd_sync_and_noop_echo
+FAILED tests/test_inc6_ui.py::test_bash_drawer_stale_generation_messages_discarded
+FAILED tests/test_inc6_ui.py::test_bash_drawer_ctrl_c_cancels_live_sleep_and_clears_idle_input
+FAILED tests/test_inc6_ui.py::test_bash_drawer_alt_y_copy_output_error_and_modal_guard
+FAILED tests/test_inc6_ui.py::test_bash_drawer_on_unmount_terminates_active_child_process
+FAILED tests/test_inc6_ui.py::test_fullscreen_bash_handoff_suspends_runs_and_rescans
+FAILED tests/test_inc6_ui.py::test_fullscreen_bash_handoff_handles_errors_missing_bash_and_modal_guard
+FAILED tests/test_inc6_ui.py::test_alt_b_toggles_and_persists_command_shell_pref_across_restart
+FAILED tests/test_inc6_ui.py::test_colon_adhoc_command_routes_bash_default_and_records_history
+FAILED tests/test_inc6_ui.py::test_colon_adhoc_command_falls_back_to_powershell_when_selected_or_missing_bash
+FAILED tests/test_inc6_ui.py::test_command_palette_registers_bash_actions_and_keeps_adhoc_pwsh
+============================== 20 failed in 4.14s ==============================

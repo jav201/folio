@@ -1,0 +1,96 @@
+# RED transcript — inc-6 core (base commit 0a7868e)
+folio.__file__ = /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-Core-Tester-self-1d5ddded/src/folio/__init__.py
+folio.tools.__file__ = /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-Core-Tester-self-1d5ddded/src/folio/tools.py
+
+# Rule 5 note:
+# - R-BASH-001, R-BASH-002, R-BASH-003 target new module src/folio/bash_runner.py, which does not exist on base commit 0a7868e; RED is skipped for R-BASH-001..003 per rule 5 (an import error proves nothing).
+# - R-BASH-004 targets existing module src/folio/tools.py on base; its 4 tests are executed below to establish RED on base.
+
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/javiergranados/miniforge3/envs/deskenv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-Core-Tester-self-1d5ddded
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.9, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 18 items / 14 deselected / 4 selected
+
+tests/test_inc6_core.py::test_tools_bash_kind_loading_argv_expansion_real_capture_and_pause FAILED [ 25%]
+tests/test_inc6_core.py::test_build_adhoc_bash_and_command_spec_bash_first_and_pwsh_fallback FAILED [ 50%]
+tests/test_inc6_core.py::test_build_tool_argv_bash_wsl_quoting_and_missing_backend_error FAILED [ 75%]
+tests/test_inc6_core.py::test_build_tool_argv_preserves_argv_pwsh_alias_and_ps1_with_bash_backend_kwarg FAILED [100%]
+
+=================================== FAILURES ===================================
+______ test_tools_bash_kind_loading_argv_expansion_real_capture_and_pause ______
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1073/test_tools_bash_kind_loading_a0')
+
+    def test_tools_bash_kind_loading_argv_expansion_real_capture_and_pause(tmp_path: Path):
+        """R-BASH-004/1: TOOL_KINDS supports bash, tools.json loads kind=bash, and build_tool_argv runs real Bash."""
+        from folio.tools import (
+            TOOL_KINDS,
+            ToolError,
+            ToolSpec,
+            ToolTarget,
+            build_tool_argv,
+            load_user_tools,
+            run_tool_capture,
+        )
+    
+>       assert "bash" in TOOL_KINDS
+E       AssertionError: assert 'bash' in ('argv', 'pwsh_alias', 'ps1')
+
+tests/test_inc6_core.py:928: AssertionError
+_____ test_build_adhoc_bash_and_command_spec_bash_first_and_pwsh_fallback ______
+
+    def test_build_adhoc_bash_and_command_spec_bash_first_and_pwsh_fallback():
+        """R-BASH-004/2: Ad-hoc command specs prefer Bash when available and fall back cleanly to PowerShell."""
+>       from folio.tools import ToolError, build_adhoc_bash_spec, build_adhoc_command_spec
+E       ImportError: cannot import name 'build_adhoc_bash_spec' from 'folio.tools' (/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-E4-Core-Tester-self-1d5ddded/src/folio/tools.py)
+
+tests/test_inc6_core.py:1021: ImportError
+_______ test_build_tool_argv_bash_wsl_quoting_and_missing_backend_error ________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x70230efc08f0>
+
+    def test_build_tool_argv_bash_wsl_quoting_and_missing_backend_error(monkeypatch: pytest.MonkeyPatch):
+        """R-BASH-004/3: WSL bash_backend translates Windows paths in inline & trailing args; missing Bash raises ToolError."""
+>       from folio.bash_runner import BashBackend, to_wsl_path
+E       ModuleNotFoundError: No module named 'folio.bash_runner'
+
+tests/test_inc6_core.py:1079: ModuleNotFoundError
+_ test_build_tool_argv_preserves_argv_pwsh_alias_and_ps1_with_bash_backend_kwarg _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-1073/test_build_tool_argv_preserves0')
+
+    def test_build_tool_argv_preserves_argv_pwsh_alias_and_ps1_with_bash_backend_kwarg(tmp_path: Path):
+        """R-BASH-004/4: Existing argv, pwsh_alias, ps1, and unsupported-kind behavior stays intact."""
+        from folio.tools import (
+            ToolError,
+            ToolSpec,
+            ToolTarget,
+            build_adhoc_pwsh_spec,
+            build_tool_argv,
+            ps_single_quote,
+        )
+    
+        f1 = tmp_path / "O'Brien map.s19"
+        f2 = tmp_path / "cal $v2.s19"
+        f1.write_text("S0", encoding="utf-8")
+        f2.write_text("S0", encoding="utf-8")
+        target = ToolTarget(path=str(f1), kind="file", directory=str(tmp_path), marked=(str(f1), str(f2)))
+        win_which = lambda name: r"C:\Program Files\PowerShell\7\pwsh.exe" if name == "pwsh.exe" else None
+    
+        # 1. Direct argv preserved
+        spec_argv = ToolSpec("diff", "Diff", "argv", "detached", scope="marked", argv=("code", "--diff", "{marked[0]}", "{marked[1]}"))
+>       argv_res, cwd = build_tool_argv(spec_argv, target, bash_backend=None)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: build_tool_argv() got an unexpected keyword argument 'bash_backend'
+
+tests/test_inc6_core.py:1152: TypeError
+=========================== short test summary info ============================
+FAILED tests/test_inc6_core.py::test_tools_bash_kind_loading_argv_expansion_real_capture_and_pause
+FAILED tests/test_inc6_core.py::test_build_adhoc_bash_and_command_spec_bash_first_and_pwsh_fallback
+FAILED tests/test_inc6_core.py::test_build_tool_argv_bash_wsl_quoting_and_missing_backend_error
+FAILED tests/test_inc6_core.py::test_build_tool_argv_preserves_argv_pwsh_alias_and_ps1_with_bash_backend_kwarg
+======================= 4 failed, 14 deselected in 0.20s =======================

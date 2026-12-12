@@ -1,0 +1,28 @@
+mutant-run: 9 mutant(s)
+R-BASH-001: KILLED
+    1 failed, 1 passed in 0.33s
+
+R-BASH-002: KILLED
+    1 failed, 8 passed in 0.35s
+
+R-BASH-003: KILLED
+    1 failed, 10 passed in 0.33s
+
+R-BASH-004: KILLED
+    1 failed, 15 passed in 0.40s
+
+R-BASH-005: KILLED
+    1 failed, 21 passed in 2.84s
+
+R-BASH-006: KILLED
+    1 failed, 23 passed in 5.01s
+
+R-BASH-007: KILLED
+    1 failed, 29 passed in 13.32s
+
+R-BASH-008: KILLED
+    1 failed, 32 passed in 13.31s
+
+R-BASH-009: KILLED
+    1 failed, 34 passed in 14.17s
+

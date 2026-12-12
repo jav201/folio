@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import re
+from collections import deque
 from collections.abc import Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING
@@ -13,8 +14,9 @@ from textual import events
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.widgets import RichLog, Static
+from textual.widgets import Input, RichLog, Static
 
+from folio.bash_runner import MAX_SCROLLBACK_LINES, BashBackend, sanitize_bash_ansi
 from folio.explorer import EXPLORER_SORT_LABELS
 from folio.fs_safe import is_valid_path_input, safe_is_dir
 from folio.models import (
@@ -592,6 +594,33 @@ class KeyLegendBar(Static):
         except Exception:
             focused = None
         fid = getattr(focused, "id", "") if focused is not None else ""
+
+        bash_focused = bool(getattr(app, "bash_drawer_open", False)) and fid in {
+            "bash-drawer",
+            "bash-input",
+            "bash-log",
+        }
+        if bash_focused:
+            bpairs = [
+                ("↵", "Run"),
+                ("↑↓", "Hist"),
+                ("^C", "Stop"),
+                ("Alt+Y", "Copy"),
+                ("Alt+!", "Full"),
+                ("Esc", "Close"),
+            ]
+            if w >= 112:
+                bpairs.insert(-1, ("Alt+B", "Shell"))
+            bpairs = _pack_chips(bpairs, content_w)
+            key_style = f"bold {pal['ground']} on {pal['accent']}"
+            lbl_style = f"{pal['ink']} on {pal['elevated']}"
+            sep_style = f"{pal['dim']} on {pal['elevated']}"
+            for idx, (key, lbl) in enumerate(bpairs):
+                if idx:
+                    out.append(" ", style=sep_style)
+                out.append(f" {key} ", style=key_style)
+                out.append(f" {lbl}", style=lbl_style)
+            return out
 
         dual_open = bool(getattr(app, "dual_open", False))
         dual_active = str(getattr(app, "dual_active_pane", "A"))
@@ -2250,3 +2279,155 @@ class CockpitConsole(Horizontal):
                 a_out.append(clip(message, max(8, aw - len(prefix))).rstrip(), style=str(pal["ink"]))
                 lines_written += 1
         self.activity_pane.update(a_out)
+
+
+class BashDrawer(Vertical):
+    """Option A full-width slide-up Bottom Bash Terminal Drawer (hidden by default)."""
+
+    def __init__(self, *, id: str | None = "bash-drawer", classes: str | None = "hidden") -> None:
+        super().__init__(id=id, classes=classes)
+        self._plain_lines: deque[str] = deque(maxlen=MAX_SCROLLBACK_LINES)
+        self._history_index: int = -1
+        self._history_draft: str = ""
+
+    def compose(self) -> ComposeResult:
+        yield Static("", id="bash-header", markup=False)
+        yield RichLog(
+            id="bash-log",
+            max_lines=MAX_SCROLLBACK_LINES,
+            min_width=20,
+            wrap=True,
+            highlight=False,
+            markup=False,
+            auto_scroll=True,
+        )
+        with Horizontal(id="bash-prompt-row"):
+            yield Static("$ ", id="bash-prompt-prefix", markup=False)
+            yield Input(
+                placeholder="bash command ({path} {dir} {marked}) · ↑↓ history · Esc close",
+                id="bash-input",
+            )
+
+    def refresh_header(
+        self,
+        backend: BashBackend | None,
+        cwd: str,
+        *,
+        running: bool = False,
+        last_exit: int | None = None,
+        shell_pref: str = "bash",
+    ) -> None:
+        try:
+            hdr = self.query_one("#bash-header", Static)
+        except Exception:
+            return
+        app: FolioApp = self.app  # type: ignore[assignment]
+        pal = app.pal
+        w = max(20, hdr.content_size.width or self.content_size.width or self.size.width or 80)
+
+        out = Text(no_wrap=True, overflow="crop")
+        if backend is not None:
+            badge_txt = f" {backend.label} "
+            badge_style = f"bold {pal['ground']} on {pal['accent']}"
+        else:
+            badge_txt = " NO BASH "
+            badge_style = f"bold {pal['ground']} on {pal['alert']}"
+        out.append(badge_txt, style=badge_style)
+        out.append(" ", style=f"{pal['dim']} on {pal['elevated']}")
+
+        pref_txt = " :BASH " if shell_pref == "bash" else " :PS "
+        out.append(pref_txt, style=f"bold {pal['source']} on {pal['panel']}")
+        out.append(" ", style=f"{pal['dim']} on {pal['elevated']}")
+
+        if running:
+            st_txt = " RUNNING "
+            st_style = f"bold {pal['ground']} on {pal['warn']}"
+        elif last_exit is not None and last_exit != 0:
+            st_txt = f" EXIT {last_exit} "
+            st_style = f"bold {pal['ground']} on {pal['alert']}"
+        else:
+            st_txt = " READY "
+            st_style = f"bold {pal['ground']} on {pal['ready']}"
+        out.append(st_txt, style=st_style)
+
+        right = ""
+        if w >= 112:
+            right = "^C Stop · Alt+Y Copy · Alt+! Full · Esc Close"
+        elif w >= 86:
+            right = "^C Stop · Esc Close"
+
+        used = cell_len(out.plain)
+        right_cost = (cell_len(right) + 2) if right else 0
+        cwd_budget = w - used - right_cost - 2
+        clean_cwd = _single_line(cwd or "")
+        if clean_cwd and cwd_budget >= 6:
+            out.append("  ", style=f"{pal['dim']} on {pal['elevated']}")
+            out.append(tail_clip(clean_cwd, cwd_budget), style=f"{pal['ink']} on {pal['elevated']}")
+
+        if right:
+            rem = w - cell_len(out.plain) - cell_len(right)
+            if rem >= 1:
+                out.append(" " * rem, style=f"{pal['dim']} on {pal['elevated']}")
+                out.append(right, style=f"{pal['dim']} on {pal['elevated']}")
+
+        out.truncate(w, overflow="crop")
+        hdr.update(out)
+
+    def append_output(self, text_chunk: str, *, is_command_echo: bool = False) -> None:
+        try:
+            log = self.query_one("#bash-log", RichLog)
+        except Exception:
+            log = None
+        pal = self.app.pal  # type: ignore[attr-defined]
+        lines = text_chunk.split("\n")
+        for raw_line in lines:
+            sanitized = sanitize_bash_ansi(raw_line)
+            rendered = Text.from_ansi(sanitized)
+            if is_command_echo:
+                rendered.stylize(f"bold {pal['accent']}")
+            self._plain_lines.append(rendered.plain)
+            if log is not None:
+                log.write(rendered)
+
+    def step_history(self, delta: int, history: Sequence[str]) -> None:
+        try:
+            inp = self.query_one("#bash-input", Input)
+        except Exception:
+            return
+        if delta < 0:
+            if not history:
+                return
+            if self._history_index == -1:
+                self._history_draft = inp.value
+                self._history_index = 0
+            else:
+                self._history_index = min(len(history) - 1, self._history_index + 1)
+            new_val = history[self._history_index]
+        elif delta > 0:
+            if self._history_index == -1:
+                return
+            if self._history_index == 0:
+                self._history_index = -1
+                new_val = self._history_draft
+            else:
+                self._history_index -= 1
+                new_val = history[self._history_index]
+        else:
+            return
+        with inp.prevent(Input.Changed):
+            inp.value = new_val
+        inp.cursor_position = len(new_val)
+
+    def reset_history_nav(self) -> None:
+        self._history_index = -1
+        self._history_draft = ""
+
+    def plain_output_text(self) -> str:
+        return "\n".join(self._plain_lines)
+
+    def clear_output(self) -> None:
+        self._plain_lines.clear()
+        try:
+            self.query_one("#bash-log", RichLog).clear()
+        except Exception:
+            pass
