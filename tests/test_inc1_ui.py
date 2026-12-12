@@ -294,6 +294,8 @@ async def test_r_net_009_load_folder_oserror_and_resolve_runtime_error(tmp_path:
         monkeypatch.setattr(Path, "resolve", _failing_resolve)
         app.load_folder(str(loop_dir))
         await _wait_workers(app, pilot)
+        assert app.root is not None
+        assert norm_key(app.root.path) == norm_key(str(loop_dir))
 
 
 @pytest.mark.asyncio
@@ -501,6 +503,48 @@ async def test_r_exp_005_newline_in_folder_name_sanitized_single_line(tmp_path: 
         assert ok_b_y == evil_y + 1
         row_map = dict(center._row_indices)
         assert row_map.get(ok_b_y) == 1
+
+        # F-10: ANSI/CSI/OSC 52 terminal escape sequences and C0/C1 controls must be stripped
+        app.explorer_center_listing = DirListing(
+            path=str(root),
+            folders=(
+                FolderItem(name="a\x1b]52;c;dGVzdA==\x1b\\b", path=str(ok_a)),
+                FolderItem(name="c\x1b[31mRED\x1b[0md\x9b2J", path=str(ok_b), access="denied"),
+            ),
+            files=(),
+        )
+        rendered_esc = center.render().plain
+        assert "\x1b" not in rendered_esc
+        assert "\x9b" not in rendered_esc
+        assert "]52;" not in rendered_esc
+        assert "[31m" not in rendered_esc
+        assert "ab" in rendered_esc or "a b" in rendered_esc
+
+
+@pytest.mark.asyncio
+async def test_r_net_009_deleted_cwd_explorer_startup_and_select_parent_no_crash(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    missing_start = tmp_path / "offline_start"
+
+    def _dead_cwd() -> str:
+        raise FileNotFoundError(errno.ENOENT, "cwd deleted")
+
+    monkeypatch.setattr(os, "getcwd", _dead_cwd)
+    app = _make_app(tmp_path, initial_path=missing_start, explore=True)
+    async with app.run_test(size=(120, 34), notifications=False) as pilot:
+        await pilot.pause()
+        assert app.explorer_dir == ""
+        assert any(sev == "error" for _, sev, _ in app.event_log.entries)
+        parent_out = app.query_one("#explorer-parent", MillerParentPane).render()
+        center_out = app.query_one("#explorer-center", MillerCurrentPane).render()
+        right_out = app.query_one("#explorer-right", ExplorerFilesFinderPane).render()
+        assert parent_out.plain
+        assert center_out.plain
+        assert right_out.plain
+        app.explorer_select_parent_path("   ")
+        app.explorer_select_parent_path("bad\x00path")
 
 
 # ---------------------------------------------------------------------------

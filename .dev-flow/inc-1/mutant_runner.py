@@ -54,8 +54,8 @@ ANCHORS = [
     (
         "R-NET-006",
         "fs_safe.py",
-        "    if not had_device_prefix and (stripped.startswith(\"\\\\\\\\\") or stripped.startswith(\"//\")):\n        if len(stripped) > 2 and stripped[2] not in (\"\\\\\", \"/\"):\n            return True",
-        "    if raw.startswith(\"\\\\\\\\\") or raw.startswith(\"//\"):\n        return True",
+        "    if not had_device_prefix and stripped.startswith(\"\\\\\\\\\"):\n        if len(stripped) > 2 and stripped[2] != \"\\\\\":\n            return True",
+        "    if norm_slash.startswith(\"\\\\\\\\\"):\n        return True",
     ),
     (
         "R-NET-007",

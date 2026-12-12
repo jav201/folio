@@ -59,6 +59,7 @@ from folio.explorer_widgets import ExplorerFilesFinderPane, MillerCurrentPane, M
 from folio.fs_safe import (
     AccessState,
     PathHealthCache,
+    is_valid_path_input,
     safe_is_dir,
     safe_resolve,
     safe_stat,
@@ -1134,6 +1135,7 @@ class FolioApp(App[None]):
             show_hidden=self.explorer_show_hidden,
             sort_mode=self.pane_b_sort,
             pinned_keys=self._explorer_pinned_keys(),
+            health_cache=self.health_cache,
         )
         entries = self._pane_b_entries()
         if not entries:
@@ -1330,6 +1332,7 @@ class FolioApp(App[None]):
                     show_hidden=self.explorer_show_hidden,
                     sort_mode=self.pane_b_sort,
                     pinned_keys=self._explorer_pinned_keys(),
+                    health_cache=self.health_cache,
                 )
                 if len(self._pane_b_folder_cache) >= 32:
                     self._pane_b_folder_cache.clear()
@@ -1919,11 +1922,19 @@ class FolioApp(App[None]):
             self._explorer_load_dir(siblings[nxt].path)
 
     def explorer_select_parent_path(self, path: str) -> None:
-        if not path:
+        if not is_valid_path_input(path):
             return
-        target_key = norm_key(path)
+        try:
+            target_key = norm_key(path)
+        except (OSError, ValueError):
+            self.log_event(f"Folder unavailable: {path}", severity="error")
+            return
         for sib in self.explorer_parent_folders:
-            if norm_key(sib.path) == target_key and sib.access != "ok":
+            try:
+                sib_key = norm_key(sib.path)
+            except (OSError, ValueError):
+                continue
+            if sib_key == target_key and sib.access != "ok":
                 self.log_event(f"Access {sib.access}: {sib.name}", severity="warning")
                 return
         cached_state = self.health_cache.get(path)
@@ -2408,7 +2419,11 @@ class FolioApp(App[None]):
         if self.explorer_dir and norm_key(root_dir) == norm_key(self.explorer_dir):
             self.explorer_find_root_folders = self.explorer_center_listing.folders
         else:
-            self.explorer_find_root_folders = list_directory_split(root_dir, show_hidden=self.explorer_show_hidden).folders
+            self.explorer_find_root_folders = list_directory_split(
+                root_dir,
+                show_hidden=self.explorer_show_hidden,
+                health_cache=self.health_cache,
+            ).folders
         self.explorer_find_query = needle
         self.explorer_finder_active = True
         self.explorer_find_running = True
@@ -2750,6 +2765,7 @@ class FolioApp(App[None]):
                     folder_sort=fsort,
                     file_sort=filesort,
                     pinned_keys=pkeys,
+                    health_cache=self.health_cache,
                 )
                 self.post_message(ExplorerPreviewMessage(gen, path, None, listing))
 

@@ -109,8 +109,8 @@
 ### R-EXP-005 Grayed-out restricted folder and remote chip rendering
 
 - **Story:** US-2
-- **Statement:** When Explorer renders folders with `denied` or `offline` access states or remote drive anchors, the system shall render restricted folders in dimmed contrast-safe gray with a `LOCKED` or `OFFLINE` tag, sanitize embedded newlines, and render remote drive chips with a `NET` indicator.
-- **Pass threshold:** 4/4 visual indicators
+- **Statement:** When Explorer renders folders with `denied` or `offline` access states or remote drive anchors, the system shall render restricted folders in dimmed contrast-safe gray with a `LOCKED` or `OFFLINE` tag, strip terminal escape sequences and control characters including embedded newlines, and render remote drive chips with a `NET` indicator.
+- **Pass threshold:** 5/5 visual indicators
 - **Negative control:** a mutant that omits the `LOCKED` and `OFFLINE` tags from inaccessible folder rows
 
 ### R-EXP-006 Inaccessible sibling folder rendering and navigation rejection

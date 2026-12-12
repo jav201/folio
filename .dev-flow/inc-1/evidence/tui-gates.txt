@@ -1,0 +1,8 @@
+=== tui_lint --strict src/folio ===
+tui_lint: 0 error(s), 0 warning(s) · files 16 · rules 18: inspected 5 · none present 13 · unplaced 0 · ignored 0 · suppressed 0 · PASS
+tui_lint: none present: TUI-COL-01, TUI-COL-02, TUI-COL-03, TUI-CSS-01, TUI-CSS-02, TUI-CSS-03, TUI-CSS-04, TUI-CSS-05, TUI-PY-01, TUI-PY-02, TUI-PY-03, TUI-PY-04, TUI-PY-08
+
+=== tui_audit folio.app:FolioApp --sizes 80x24,120x34 --strict ===
+tui_audit [80x24]: ink=56.3% segments=246 runs/cell=0.128
+tui_audit [120x34]: ink=38.4% segments=613 runs/cell=0.150
+tui_audit: 0 error(s), 0 warning(s) · sizes 2 · rules 7: inspected 7 · none present 0 · unplaced 0 · ignored 0 · suppressed 0 · PASS

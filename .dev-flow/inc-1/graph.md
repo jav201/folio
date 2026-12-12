@@ -51,10 +51,10 @@ is_network_path
 req: R-NET-006
 in: str path; str? platform_name = None; (Callable) str->int? drive_type_fn = None
 out: bool remote
-func: classifies UNC paths and Windows DRIVE_REMOTE drives as remote while classifying local drives, local extended device paths, and POSIX paths including triple-slash as non-remote
+func: classifies UNC paths and Windows DRIVE_REMOTE drives as remote while classifying local drives, backslash or forward-slash extended device paths, empty UNC prefixes, and POSIX paths including triple-slash as non-remote
 module: src/folio/fs_safe.py
 examples: (T-11) path `"\\\\server\\share\\proj"` -> remote `True`
-examples: (T-12) path `"\\\\?\\C:\\Users\\dev"` on `"nt"` with drive_type_fn `3` -> remote `False`
+examples: (T-12) path `"\\\\?\\C:\\Users\\dev"` and `"//?/C:/Users/dev"` on `"nt"` with drive_type_fn `3` -> remote `False`
 examples: (T-13) path `"///tmp/local"` on `"posix"` -> remote `False`
 examples: (T-14) path `"Z:\\Work"` with drive_type_fn `4` on `"nt"` -> remote `True`
 
@@ -116,9 +116,9 @@ MillerCurrentPane.render
 req: R-EXP-005, R-EXP-008, R-EXP-009
 in: MillerCurrentPane self
 out: Text rendered
-func: renders remote drive chips with NET badge, renders denied or offline folder rows in palette-safe dimmed gray with LOCKED or OFFLINE tag, sanitizes newlines, and displays an all-locked notice with zero highlighted rows when cursor is negative
+func: renders remote drive chips with NET badge, renders denied or offline folder rows in palette-safe dimmed gray with LOCKED or OFFLINE tag, strips ANSI/OSC escape sequences and control characters including newlines, and displays an all-locked notice with zero highlighted rows when cursor is negative
 module: src/folio/explorer_widgets.py
-examples: (T-26) folder with access `"denied"` -> rendered contains `"LOCKED"`
+examples: (T-26) folder with access `"denied"` -> rendered contains `"LOCKED"` and strips OSC/CSI escapes
 examples: (T-27) anchor with is_remote `True` -> rendered contains `"NET"`
 examples: (T-28) all folders locked with cursor `-1` -> rendered shows all-locked notice and highlights zero rows
 
@@ -134,7 +134,7 @@ MillerParentPane.render
 req: R-EXP-006
 in: MillerParentPane self
 out: Text rendered
-func: renders inaccessible sibling folders in palette-safe dimmed gray with locked indicator, sanitizes newlines, and tags remote anchors with NET
+func: renders inaccessible sibling folders in palette-safe dimmed gray with locked indicator, strips ANSI/OSC escapes and newlines, guards empty explorer_dir when cwd is deleted, and tags remote anchors with NET
 module: src/folio/explorer_widgets.py
 examples: (T-30) parent sibling with access `"denied"` -> rendered includes dimmed locked style
 

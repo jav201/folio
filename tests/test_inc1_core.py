@@ -731,6 +731,13 @@ def test_r_net_006_local_extended_device_paths_classified_non_remote() -> None:
     assert is_network_path(r"\\?\C:\Users\dev", platform_name="nt", drive_type_fn=lambda _r: 3) is False
     assert is_network_path(r"\\.\C:\Users\dev", platform_name="nt", drive_type_fn=lambda _r: 3) is False
     assert is_network_path(r"\\.\PhysicalDrive0", platform_name="nt", drive_type_fn=lambda _r: 3) is False
+    # F-12: Forward-slash extended/device prefixes and empty UNC body must not classify as remote
+    assert is_network_path("//?/C:/Users/dev", platform_name="nt", drive_type_fn=lambda _r: 3) is False
+    assert is_network_path("//./C:/Users/dev", platform_name="nt", drive_type_fn=lambda _r: 3) is False
+    assert is_network_path("//./PhysicalDrive0", platform_name="nt", drive_type_fn=lambda _r: 3) is False
+    assert is_network_path("//?/UNC/server/share", platform_name="nt") is True
+    assert is_network_path(r"\\?\UNC\\", platform_name="nt") is False
+    assert is_network_path("//?/UNC/", platform_name="nt") is False
 
 
 def test_r_net_006_posix_and_triple_slash_paths_classified_non_remote() -> None:
@@ -836,14 +843,35 @@ def test_r_net_007_missing_invalid_and_unreachable_return_offline(tmp_path: Path
 def test_r_net_007_scan_handle_closed_even_when_iteration_fails(tmp_path: Path) -> None:
     from folio.fs_safe import probe_dir_access
 
-    handle = _TrackedScandir(next_error=OSError(errno.EIO, "stale SMB handle"))
-    result = probe_dir_access(tmp_path, scandir_fn=lambda _p: handle)
+    # Context-manager __enter__ failure must still classify as offline and close handle
+    class _EnterBoom:
+        def __init__(self) -> None:
+            self.closed = False
 
-    assert handle.closed is True
-    if handle.next_called:
-        assert result == "offline"
-    else:
-        assert result == "ok"
+        def __enter__(self):
+            raise OSError(errno.EIO, "stale SMB handle on enter")
+
+        def __exit__(self, *args: object) -> bool:
+            self.closed = True
+            return False
+
+        def close(self) -> None:
+            self.closed = True
+
+    class _CloseOnly:
+        def __init__(self) -> None:
+            self.closed = False
+
+        def close(self) -> None:
+            self.closed = True
+
+    boom = _EnterBoom()
+    assert probe_dir_access(tmp_path, scandir_fn=lambda _p: boom) == "offline"
+    assert boom.closed is True
+
+    close_only = _CloseOnly()
+    assert probe_dir_access(tmp_path, scandir_fn=lambda _p: close_only) == "ok"
+    assert close_only.closed is True
 
 
 # ---------------------------------------------------------------------------

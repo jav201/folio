@@ -1,0 +1,475 @@
+folio.__file__ = /home/javiergranados/Github/folio/src/folio/__init__.py
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/javiergranados/miniforge3/envs/deskenv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/javiergranados/Github/folio
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.9, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 94 items / 91 deselected / 3 selected
+
+tests/test_inc1_core.py::test_r_net_006_local_extended_device_paths_classified_non_remote FAILED [ 33%]
+tests/test_inc1_ui.py::test_r_exp_005_newline_in_folder_name_sanitized_single_line FAILED [ 66%]
+tests/test_inc1_ui.py::test_r_net_009_deleted_cwd_explorer_startup_and_select_parent_no_crash FAILED [100%]
+
+=================================== FAILURES ===================================
+E   AssertionError: assert True is False
+     +  where True = <function is_network_path at 0x784d2227f920>('//?/C:/Users/dev', platform_name='nt', drive_type_fn=<function test_r_net_006_local_extended_device_paths_classified_non_remote.<locals>.<lambda> at 0x784d21ffa7a0>)
+/home/javiergranados/Github/folio/tests/test_inc1_core.py:735: AssertionError: assert True is False
+E   AssertionError: assert '\x1b' not in 'ROOTS  ~   ...parent/child'
+      
+      '\x1b' is contained here:
+        ROOTS  ~   /  d cycle
+        FOLDERS IN: exp_root (2)              o A-Z
+        ───────────────────────────────────────────
+        ▸ a]52;c;dGVzdA==\b                     ›
+      ?    +...
+      
+      ...Full output truncated, use '-vv' to show
+/home/javiergranados/Github/folio/tests/test_inc1_ui.py:517: AssertionError: assert '\x1b' not in 'ROOTS  ~   ...parent/child'
+E   textual.css.query.NoMatches: No nodes match '#explorer-parent' on Screen(id='_default')
+
+During handling of the above exception, another exception occurred:
+E   FileNotFoundError: [Errno 2] cwd deleted
+----------------------------- Captured stderr call -----------------------------
+╭───────────────────── Traceback (most recent call last) ──────────────────────╮
+│ /home/javiergranados/miniforge3/envs/deskenv/lib/python3.12/site-packages/te │
+│ xtual/widget.py:4285 in render_lines                                         │
+│                                                                              │
+│   4282 │   │   │   │   Strip.blank(crop.width, self.visual_style.rich_style) │
+│   4283 │   │   │   ] * crop.height                                           │
+│   4284 │   │   else:                                                         │
+│ ❱ 4285 │   │   │   strips = self._styles_cache.render_widget(self, crop)     │
+│   4286 │   │   return strips                                                 │
+│   4287 │                                                                     │
+│   4288 │   def get_style_at(self, x: int, y: int) -> Style:                  │
+│                                                                              │
+│ ╭────────────────────── locals ───────────────────────╮                      │
+│ │ crop = Region(x=0, y=0, width=52, height=30)        │                      │
+│ │ self = ExplorerFilesFinderPane(id='explorer-right') │                      │
+│ ╰─────────────────────────────────────────────────────╯                      │
+│                                                                              │
+│ /home/javiergranados/miniforge3/envs/deskenv/lib/python3.12/site-packages/te │
+│ xtual/_styles_cache.py:116 in render_widget                                  │
+│                                                                              │
+│   113 │   │   base_background, background = widget.background_colors         │
+│   114 │   │   styles = widget.styles                                         │
+│   115 │   │   app = widget.app                                               │
+│ ❱ 116 │   │   strips = self.render(                                          │
+│   117 │   │   │   styles,                                                    │
+│   118 │   │   │   widget.region.size,                                        │
+│   119 │   │   │   base_background,                                           │
+│                                                                              │
+│ ╭───────────────────────────────── locals ─────────────────────────────────╮ │
+│ │             app = FolioApp(                                              │ │
+│ │                   │   title='FolioApp',                                  │ │
+│ │                   │   classes={'-theme-corgi', '-dark-mode'},            │ │
+│ │                   │   pseudo_classes={'dark', 'focus'}                   │ │
+│ │                   )                                                      │ │
+│ │      background = Color(13, 13, 13)                                      │ │
+│ │ base_background = Color(13, 13, 13)                                      │ │
+│ │ border_subtitle = None                                                   │ │
+│ │    border_title = None                                                   │ │
+│ │            crop = Region(x=0, y=0, width=52, height=30)                  │ │
+│ │            self = <StylesCache width=52>                                 │ │
+│ │          styles = RenderStyles(                                          │ │
+│ │                   │   ExplorerFilesFinderPane(id='explorer-right'),      │ │
+│ │                   │   background=Color(13, 13, 13),                      │ │
+│ │                   │   padding=Spacing(                                   │ │
+│ │                   │   │   top=0,                                         │ │
+│ │                   │   │   right=1,                                       │ │
+│ │                   │   │   bottom=0,                                      │ │
+│ │                   │   │   left=1                                         │ │
+│ │                   │   ),                                                 │ │
+│ │                   │   width=Scalar(                                      │ │
+│ │                   │   │   value=1.0,                                     │ │
+│ │                   │   │   unit=<Unit.FRACTION: 2>,                       │ │
+│ │                   │   │   percent_unit=<Unit.WIDTH: 4>                   │ │
+│ │                   │   ),                                                 │ │
+│ │                   │   height=Scalar(                                     │ │
+│ │                   │   │   value=100.0,                                   │ │
+│ │                   │   │   unit=<Unit.HEIGHT: 5>,                         │ │
+│ │                   │   │   percent_unit=<Unit.WIDTH: 4>                   │ │
+│ │                   │   ),                                                 │ │
+│ │                   │   scrollbar_color=Color(102, 55, 24),                │ │
+│ │                   │   scrollbar_color_hover=Color(127, 69, 30),          │ │
+│ │                   │   scrollbar_color_active=Color(255, 138, 61),        │ │
+│ │                   │   scrollbar_corner_color=Color(0, 0, 0),             │ │
+│ │                   │   scrollbar_background=Color(0, 0, 0),               │ │
+│ │                   │   scrollbar_background_hover=Color(0, 0, 0),         │ │
+│ │                   │   scrollbar_background_active=Color(0, 0, 0),        │ │
+│ │                   │   scrollbar_size_vertical=2,                         │ │
+│ │                   │   scrollbar_size_horizontal=1,                       │ │
+│ │                   │   link_color=Color(255, 255, 255, a=0.87),           │ │
+│ │                   │   auto_link_color=True,                              │ │
+│ │                   │   link_background=Color(0, 0, 0, a=0),               │ │
+│ │                   │   link_style=Style(underline=True),                  │ │
+│ │                   │   link_color_hover=Color(255, 255, 255, a=0.87),     │ │
+│ │                   │   auto_link_color_hover=True,                        │ │
+│ │                   │   link_background_hover=Color(255, 138, 61),         │ │
+│ │                   │   link_style_hover=Style(                            │ │
+│ │                   │   │   bold=True,                                     │ │
+│ │                   │   │   underline=False                                │ │
+│ │                   │   )                                                  │ │
+│ │                   )                                                      │ │
+│ │          widget = ExplorerFilesFinderPane(id='explorer-right')           │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│ /home/javiergranados/miniforge3/envs/deskenv/lib/python3.12/site-packages/te │
+│ xtual/_styles_cache.py:221 in render                                         │
+│                                                                              │
+│   218 │   │                                                                  │
+│   219 │   │   for y in crop.line_range:                                      │
+│   220 │   │   │   if is_dirty(y) or y not in self._cache:                    │
+│ ❱ 221 │   │   │   │   strip = render_line(                                   │
+│   222 │   │   │   │   │   styles,                                            │
+│   223 │   │   │   │   │   y,                                                 │
+│   224 │   │   │   │   │   size,                                              │
+│                                                                              │
+│ ╭───────────────────────────────── locals ─────────────────────────────────╮ │
+│ │             _height = 30                                                 │ │
+│ │           add_strip = <built-in method append of list object at          │ │
+│ │                       0x784d20868480>                                    │ │
+│ │          ansi_theme = <rich.terminal_theme.TerminalTheme object at       │ │
+│ │                       0x784d21cf6f90>                                    │ │
+│ │          background = Color(13, 13, 13)                                  │ │
+│ │     base_background = Color(13, 13, 13)                                  │ │
+│ │     border_subtitle = None                                               │ │
+│ │        border_title = None                                               │ │
+│ │        content_size = Size(width=50, height=30)                          │ │
+│ │                crop = Region(x=0, y=0, width=52, height=30)              │ │
+│ │             filters = [                                                  │ │
+│ │                       │   <textual.filter.ANSIToTruecolor object at      │ │
+│ │                       0x784d2089c620>                                    │ │
+│ │                       ]                                                  │ │
+│ │            is_dirty = <built-in method __contains__ of set object at     │ │
+│ │                       0x784d13f1fd80>                                    │ │
+│ │         native_ansi = False                                              │ │
+│ │             opacity = 1.0                                                │ │
+│ │             padding = Spacing(top=0, right=1, bottom=0, left=1)          │ │
+│ │ render_content_line = <bound method Widget.render_line of                │ │
+│ │                       ExplorerFilesFinderPane(id='explorer-right')>      │ │
+│ │         render_line = <bound method StylesCache.render_line of           │ │
+│ │                       <StylesCache width=52>>                            │ │
+│ │                self = <StylesCache width=52>                             │ │
+│ │                size = Size(width=52, height=30)                          │ │
+│ │              strips = []                                                 │ │
+│ │              styles = RenderStyles(                                      │ │
+│ │                       │   ExplorerFilesFinderPane(id='explorer-right'),  │ │
+│ │                       │   background=Color(13, 13, 13),                  │ │
+│ │                       │   padding=Spacing(                               │ │
+│ │                       │   │   top=0,                                     │ │
+│ │                       │   │   right=1,                                   │ │
+│ │                       │   │   bottom=0,                                  │ │
+│ │                       │   │   left=1                                     │ │
+│ │                       │   ),                                             │ │
+│ │                       │   width=Scalar(                                  │ │
+│ │                       │   │   value=1.0,                                 │ │
+│ │                       │   │   unit=<Unit.FRACTION: 2>,                   │ │
+│ │                       │   │   percent_unit=<Unit.WIDTH: 4>               │ │
+│ │                       │   ),                                             │ │
+│ │                       │   height=Scalar(                                 │ │
+│ │                       │   │   value=100.0,                               │ │
+│ │                       │   │   unit=<Unit.HEIGHT: 5>,                     │ │
+│ │                       │   │   percent_unit=<Unit.WIDTH: 4>               │ │
+│ │                       │   ),                                             │ │
+│ │                       │   scrollbar_color=Color(102, 55, 24),            │ │
+│ │                       │   scrollbar_color_hover=Color(127, 69, 30),      │ │
+│ │                       │   scrollbar_color_active=Color(255, 138, 61),    │ │
+│ │                       │   scrollbar_corner_color=Color(0, 0, 0),         │ │
+│ │                       │   scrollbar_background=Color(0, 0, 0),           │ │
+│ │                       │   scrollbar_background_hover=Color(0, 0, 0),     │ │
+│ │                       │   scrollbar_background_active=Color(0, 0, 0),    │ │
+│ │                       │   scrollbar_size_vertical=2,                     │ │
+│ │                       │   scrollbar_size_horizontal=1,                   │ │
+│ │                       │   link_color=Color(255, 255, 255, a=0.87),       │ │
+│ │                       │   auto_link_color=True,                          │ │
+│ │                       │   link_background=Color(0, 0, 0, a=0),           │ │
+│ │                       │   link_style=Style(underline=True),              │ │
+│ │                       │   link_color_hover=Color(                        │ │
+│ │                       │   │   255,                                       │ │
+│ │                       │   │   255,                                       │ │
+│ │                       │   │   255,                                       │ │
+│ │                       │   │   a=0.87                                     │ │
+│ │                       │   ),                                             │ │
+│ │                       │   auto_link_color_hover=True,                    │ │
+│ │                       │   link_background_hover=Color(255, 138, 61),     │ │
+│ │                       │   link_style_hover=Style(                        │ │
+│ │                       │   │   bold=True,                                 │ │
+│ │                       │   │   underline=False                            │ │
+│ │                       │   )                                              │ │
+│ │                       )                                                  │ │
+│ │               width = 52                                                 │ │
+│ │                   y = 0                                                  │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│ /home/javiergranados/miniforge3/envs/deskenv/lib/python3.12/site-packages/te │
+│ xtual/_styles_cache.py:455 in render_line                                    │
+│                                                                              │
+│   452 │   │   │   # Content with border and padding (C)                      │
+│   453 │   │   │   content_y = y - gutter.top                                 │
+│   454 │   │   │   if content_y < content_height:                             │
+│ ❱ 455 │   │   │   │   line = render_content_line(y - gutter.top)             │
+│   456 │   │   │   │   line = line.adjust_cell_length(content_width, inner.ri │
+│   457 │   │   │   else:                                                      │
+│   458 │   │   │   │   line = Strip.blank(content_width, inner.rich_style)    │
+│                                                                              │
+│ ╭───────────────────────────────── locals ─────────────────────────────────╮ │
+│ │           ansi_theme = <rich.terminal_theme.TerminalTheme object at      │ │
+│ │                        0x784d21cf6f90>                                   │ │
+│ │           background = Color(13, 13, 13)                                 │ │
+│ │      base_background = Color(13, 13, 13)                                 │ │
+│ │        border_bottom = ''                                                │ │
+│ │  border_bottom_color = Color(0, 255, 0)                                  │ │
+│ │          border_left = ''                                                │ │
+│ │    border_left_color = Color(0, 255, 0)                                  │ │
+│ │         border_right = ''                                                │ │
+│ │   border_right_color = Color(0, 255, 0)                                  │ │
+│ │      border_subtitle = None                                              │ │
+│ │         border_title = None                                              │ │
+│ │           border_top = ''                                                │ │
+│ │     border_top_color = Color(0, 255, 0)                                  │ │
+│ │   cache_simple_strip = False                                             │ │
+│ │       content_height = 30                                                │ │
+│ │         content_size = Size(width=50, height=30)                         │ │
+│ │        content_width = 50                                                │ │
+│ │            content_y = 0                                                 │ │
+│ │           from_color = <bound method Style.from_color of <class          │ │
+│ │                        'rich.style.Style'>>                              │ │
+│ │               gutter = Spacing(top=0, right=1, bottom=0, left=1)         │ │
+│ │               height = 30                                                │ │
+│ │                inner = Style(background=Color(13, 13, 13))               │ │
+│ │          native_ansi = False                                             │ │
+│ │              opacity = 1.0                                               │ │
+│ │                outer = Style(background=Color(13, 13, 13))               │ │
+│ │       outline_bottom = ''                                                │ │
+│ │ outline_bottom_color = Color(0, 255, 0)                                  │ │
+│ │         outline_left = ''                                                │ │
+│ │   outline_left_color = Color(0, 255, 0)                                  │ │
+│ │        outline_right = ''                                                │ │
+│ │  outline_right_color = Color(0, 255, 0)                                  │ │
+│ │          outline_top = ''                                                │ │
+│ │    outline_top_color = Color(0, 255, 0)                                  │ │
+│ │           pad_bottom = 0                                                 │ │
+│ │             pad_left = 1                                                 │ │
+│ │            pad_right = 1                                                 │ │
+│ │              pad_top = 0                                                 │ │
+│ │              padding = Spacing(top=0, right=1, bottom=0, left=1)         │ │
+│ │  render_content_line = <bound method Widget.render_line of               │ │
+│ │                        ExplorerFilesFinderPane(id='explorer-right')>     │ │
+│ │                 self = <StylesCache width=52>                            │ │
+│ │                 size = Size(width=52, height=30)                         │ │
+│ │               styles = RenderStyles(                                     │ │
+│ │                        │   ExplorerFilesFinderPane(                      │ │
+│ │                        │   │   id='explorer-right'                       │ │
+│ │                        │   ),                                            │ │
+│ │                        │   background=Color(13, 13, 13),                 │ │
+│ │                        │   padding=Spacing(                              │ │
+│ │                        │   │   top=0,                                    │ │
+│ │                        │   │   right=1,                                  │ │
+│ │                        │   │   bottom=0,                                 │ │
+│ │                        │   │   left=1                                    │ │
+│ │                        │   ),                                            │ │
+│ │                        │   width=Scalar(                                 │ │
+│ │                        │   │   value=1.0,                                │ │
+│ │                        │   │   unit=<Unit.FRACTION: 2>,                  │ │
+│ │                        │   │   percent_unit=<Unit.WIDTH: 4>              │ │
+│ │                        │   ),                                            │ │
+│ │                        │   height=Scalar(                                │ │
+│ │                        │   │   value=100.0,                              │ │
+│ │                        │   │   unit=<Unit.HEIGHT: 5>,                    │ │
+│ │                        │   │   percent_unit=<Unit.WIDTH: 4>              │ │
+│ │                        │   ),                                            │ │
+│ │                        │   scrollbar_color=Color(102, 55, 24),           │ │
+│ │                        │   scrollbar_color_hover=Color(127, 69, 30),     │ │
+│ │                        │   scrollbar_color_active=Color(255, 138, 61),   │ │
+│ │                        │   scrollbar_corner_color=Color(0, 0, 0),        │ │
+│ │                        │   scrollbar_background=Color(0, 0, 0),          │ │
+│ │                        │   scrollbar_background_hover=Color(0, 0, 0),    │ │
+│ │                        │   scrollbar_background_active=Color(0, 0, 0),   │ │
+│ │                        │   scrollbar_size_vertical=2,                    │ │
+│ │                        │   scrollbar_size_horizontal=1,                  │ │
+│ │                        │   link_color=Color(255, 255, 255, a=0.87),      │ │
+│ │                        │   auto_link_color=True,                         │ │
+│ │                        │   link_background=Color(0, 0, 0, a=0),          │ │
+│ │                        │   link_style=Style(underline=True),             │ │
+│ │                        │   link_color_hover=Color(                       │ │
+│ │                        │   │   255,                                      │ │
+│ │                        │   │   255,                                      │ │
+│ │                        │   │   255,                                      │ │
+│ │                        │   │   a=0.87                                    │ │
+│ │                        │   ),                                            │ │
+│ │                        │   auto_link_color_hover=True,                   │ │
+│ │                        │   link_background_hover=Color(255, 138, 61),    │ │
+│ │                        │   link_style_hover=Style(                       │ │
+│ │                        │   │   bold=True,                                │ │
+│ │                        │   │   underline=False                           │ │
+│ │                        │   )                                             │ │
+│ │                        )                                                 │ │
+│ │                width = 52                                                │ │
+│ │                    y = 0                                                 │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│ /home/javiergranados/miniforge3/envs/deskenv/lib/python3.12/site-packages/te │
+│ xtual/widget.py:4263 in render_line                                          │
+│                                                                              │
+│   4260 │   │   │   return Strip.blank(self.size.width, self.visual_style.ric │
+│   4261 │   │                                                                 │
+│   4262 │   │   if self._dirty_regions:                                       │
+│ ❱ 4263 │   │   │   self._render_content()                                    │
+│   4264 │   │   try:                                                          │
+│   4265 │   │   │   line = self._render_cache.lines[y]                        │
+│   4266 │   │   except IndexError:                                            │
+│                                                                              │
+│ ╭────────────────────── locals ───────────────────────╮                      │
+│ │ self = ExplorerFilesFinderPane(id='explorer-right') │                      │
+│ │    y = 0                                            │                      │
+│ ╰─────────────────────────────────────────────────────╯                      │
+│                                                                              │
+│ /home/javiergranados/miniforge3/envs/deskenv/lib/python3.12/site-packages/te │
+│ xtual/widget.py:4245 in _render_content                                      │
+│                                                                              │
+│   4242 │   def _render_content(self) -> None:                                │
+│   4243 │   │   """Render all lines."""                                       │
+│   4244 │   │   width, height = self.size                                     │
+│ ❱ 4245 │   │   visual = self._render()                                       │
+│   4246 │   │   strips = Visual.to_strips(self, visual, width, height, self.v │
+│   4247 │   │   self._render_cache = _RenderCache(self.size, strips)          │
+│   4248 │   │   self._dirty_regions.clear()                                   │
+│                                                                              │
+│ ╭─────────────────────── locals ────────────────────────╮                    │
+│ │ height = 30                                           │                    │
+│ │   self = ExplorerFilesFinderPane(id='explorer-right') │                    │
+│ │  width = 50                                           │                    │
+│ ╰───────────────────────────────────────────────────────╯                    │
+│                                                                              │
+│ /home/javiergranados/miniforge3/envs/deskenv/lib/python3.12/site-packages/te │
+│ xtual/widget.py:4471 in _render                                              │
+│                                                                              │
+│   4468 │   │   if cached_visual is not None:                                 │
+│   4469 │   │   │   assert isinstance(cached_visual, Visual)                  │
+│   4470 │   │   │   return cached_visual                                      │
+│ ❱ 4471 │   │   visual = visualize(self, self.render(), markup=self._render_m │
+│   4472 │   │   self._layout_cache[cache_key] = visual                        │
+│   4473 │   │   return visual                                                 │
+│   4474                                                                       │
+│                                                                              │
+│ ╭─────────────────────────── locals ───────────────────────────╮             │
+│ │     cache_key = '_render.visual'                             │             │
+│ │ cached_visual = None                                         │             │
+│ │          self = ExplorerFilesFinderPane(id='explorer-right') │             │
+│ ╰──────────────────────────────────────────────────────────────╯             │
+│                                                                              │
+│ /home/javiergranados/Github/folio/src/folio/explorer_widgets.py:784 in       │
+│ render                                                                       │
+│                                                                              │
+│   781 │   │   target_path = app.explorer_right_listing.path or app.explorer_ │
+│   782 │   │   target_name = _single_line(Path(target_path).name or target_pa │
+│   783 │   │   files: tuple[FileItem, ...] = app.explorer_right_listing.files │
+│ ❱ 784 │   │   grp = _single_line(_pinned_group_for(app, target_path))        │
+│   785 │   │   fsort = app.explorer_file_sort                                 │
+│   786 │   │   sort_lbl = EXPLORER_SORT_LABELS.get(fsort, "A-Z")              │
+│   787 │   │   sort_pill = f"o {sort_lbl}"                                    │
+│                                                                              │
+│ ╭────────────────────────── locals ──────────────────────────╮               │
+│ │         app = FolioApp(                                    │               │
+│ │               │   title='FolioApp',                        │               │
+│ │               │   classes={'-theme-corgi', '-dark-mode'},  │               │
+│ │               │   pseudo_classes={'dark', 'focus'}         │               │
+│ │               )                                            │               │
+│ │       files = ()                                           │               │
+│ │     focused = False                                        │               │
+│ │           h = 30                                           │               │
+│ │         out = <text '' [] ''>                              │               │
+│ │         pal = {                                            │               │
+│ │               │   'ground': '#0D0D0D',                     │               │
+│ │               │   'panel': '#1A1A1A',                      │               │
+│ │               │   'elevated': '#242424',                   │               │
+│ │               │   'ink': '#F2F2F2',                        │               │
+│ │               │   'dim': '#A0A0A0',                        │               │
+│ │               │   'accent': '#FF8A3D',                     │               │
+│ │               │   'source': '#5CB8E4',                     │               │
+│ │               │   'ready': '#7BC96F',                      │               │
+│ │               │   'warn': '#FFB000',                       │               │
+│ │               │   'alert': '#FF5C5C',                      │               │
+│ │               │   ... +2                                   │               │
+│ │               }                                            │               │
+│ │        self = ExplorerFilesFinderPane(id='explorer-right') │               │
+│ │ target_name = ''                                           │               │
+│ │ target_path = ''                                           │               │
+│ │           w = 50                                           │               │
+│ ╰────────────────────────────────────────────────────────────╯               │
+│                                                                              │
+│ /home/javiergranados/Github/folio/src/folio/explorer_widgets.py:53 in        │
+│ _pinned_group_for                                                            │
+│                                                                              │
+│    50                                                                        │
+│    51 def _pinned_group_for(app: FolioApp, path: str) -> str:                │
+│    52 │   """Return pinned group name for `path`, or empty string if not pin │
+│ ❱  53 │   if not app.bookmarks.is_pinned(path):                              │
+│    54 │   │   return ""                                                      │
+│    55 │   return app.bookmarks.group_for_path(path)                          │
+│    56                                                                        │
+│                                                                              │
+│ ╭────────────────────── locals ──────────────────────╮                       │
+│ │  app = FolioApp(                                   │                       │
+│ │        │   title='FolioApp',                       │                       │
+│ │        │   classes={                               │                       │
+│ │        │   │   '-theme-corgi',                     │                       │
+│ │        │   │   '-dark-mode'                        │                       │
+│ │        │   },                                      │                       │
+│ │        │   pseudo_classes={'dark', 'focus'}        │                       │
+│ │        )                                           │                       │
+│ │ path = ''                                          │                       │
+│ ╰────────────────────────────────────────────────────╯                       │
+│                                                                              │
+│ /home/javiergranados/Github/folio/src/folio/bookmarks.py:363 in is_pinned    │
+│                                                                              │
+│   360 │                                                                      │
+│   361 │   def is_pinned(self, path: str) -> bool:                            │
+│   362 │   │   self.load()                                                    │
+│ ❱ 363 │   │   key = norm_key(path)                                           │
+│   364 │   │   return any(norm_key(b.path) == key and not b.archived for b in │
+│   365 │                                                                      │
+│   366 │   def group_for_path(self, path: str) -> str:                        │
+│                                                                              │
+│ ╭──────────────────────────── locals ─────────────────────────────╮          │
+│ │ path = ''                                                       │          │
+│ │ self = <folio.bookmarks.BookmarkStore object at 0x784d21fbf860> │          │
+│ ╰─────────────────────────────────────────────────────────────────╯          │
+│                                                                              │
+│ /home/javiergranados/Github/folio/src/folio/models.py:30 in norm_key         │
+│                                                                              │
+│    27                                                                        │
+│    28 def norm_key(path: str) -> str:                                        │
+│    29 │   """Normalized key for deduplicating filesystem paths (case-insensi │
+│ ❱  30 │   return os.path.normcase(os.path.abspath(path))                     │
+│    31                                                                        │
+│    32                                                                        │
+│    33 def classify_suffix(name: str, is_dir: bool, is_link: bool = False) -> │
+│                                                                              │
+│ ╭─ locals ──╮                                                                │
+│ │ path = '' │                                                                │
+│ ╰───────────╯                                                                │
+│ in abspath:412                                                               │
+│ ╭─ locals ──╮                                                                │
+│ │ path = '' │                                                                │
+│ ╰───────────╯                                                                │
+│                                                                              │
+│ /home/javiergranados/Github/folio/tests/test_inc1_ui.py:532 in _dead_cwd     │
+│                                                                              │
+│    529 │   missing_start = tmp_path / "offline_start"                        │
+│    530 │                                                                     │
+│    531 │   def _dead_cwd() -> str:                                           │
+│ ❱  532 │   │   raise FileNotFoundError(errno.ENOENT, "cwd deleted")          │
+│    533 │                                                                     │
+│    534 │   monkeypatch.setattr(os, "getcwd", _dead_cwd)                      │
+│    535 │   app = _make_app(tmp_path, initial_path=missing_start, explore=Tru │
+╰──────────────────────────────────────────────────────────────────────────────╯
+FileNotFoundError: [Errno 2] cwd deleted
+/home/javiergranados/Github/folio/tests/test_inc1_ui.py:532: FileNotFoundError: [Errno 2] cwd deleted
+=========================== short test summary info ============================
+FAILED tests/test_inc1_core.py::test_r_net_006_local_extended_device_paths_classified_non_remote
+FAILED tests/test_inc1_ui.py::test_r_exp_005_newline_in_folder_name_sanitized_single_line
+FAILED tests/test_inc1_ui.py::test_r_net_009_deleted_cwd_explorer_startup_and_select_parent_no_crash
+======================= 3 failed, 91 deselected in 1.09s =======================

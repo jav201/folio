@@ -168,17 +168,20 @@ def is_network_path(
         return False
     raw = str(path)
 
-    if raw.lower().startswith("\\\\?\\unc\\"):
-        return True
+    norm_slash = raw.replace("/", "\\")
 
-    stripped = raw
+    if norm_slash.lower().startswith("\\\\?\\unc\\"):
+        rest = norm_slash[8:].lstrip("\\")
+        return bool(rest)
+
+    stripped = norm_slash
     had_device_prefix = False
     if stripped.startswith(("\\\\?\\", "\\\\.\\")):
         stripped = stripped[4:]
         had_device_prefix = True
 
-    if not had_device_prefix and (stripped.startswith("\\\\") or stripped.startswith("//")):
-        if len(stripped) > 2 and stripped[2] not in ("\\", "/"):
+    if not had_device_prefix and stripped.startswith("\\\\"):
+        if len(stripped) > 2 and stripped[2] != "\\":
             return True
 
     plat = platform_name if platform_name is not None else os.name

@@ -1,6 +1,7 @@
 """Production Option 3 Miller Crawler & Root Finder Drawer widgets for FolioApp."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -10,6 +11,7 @@ from textual.binding import Binding
 from textual.widgets import Static
 
 from folio.explorer import EXPLORER_SORT_LABELS, FileItem, FindHit, FolderItem
+from folio.fs_safe import is_valid_path_input
 from folio.models import clip, fmt_bytes, fmt_time, norm_key
 from folio.themes import PALETTES
 from folio.widgets import tail_clip
@@ -18,7 +20,11 @@ if TYPE_CHECKING:
     from folio.app import FolioApp
 
 _HIGHLIGHT_EXTS = frozenset({"A2L", "S19", "BIN", "HEX", "PY", "JSON", "CSV", "PS1", "YAML", "YML", "TOML"})
-_LINE_BREAK_CHARS = ("\n", "\r", "\x0b", "\x0c", "\x85", "\u2028", "\u2029")
+_ANSI_OSC_RE = re.compile(r"(?:\x1b\]|\x9d)[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c|$)")
+_ANSI_CSI_RE = re.compile(r"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]")
+_ANSI_ESC_RE = re.compile(r"\x1b[@-Z\\-_]")
+_LINE_BREAK_RE = re.compile(r"[\r\n\x0b\x0c\x85\u2028\u2029]+")
+_CTRL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
 
 def _locked_ink(app: FolioApp) -> str:
@@ -30,10 +36,25 @@ def _locked_ink(app: FolioApp) -> str:
 
 
 def _single_line(text: str) -> str:
-    """Collapse embedded line breaks so rendered rows never desync click line indices."""
-    if not text or not any(ch in text for ch in _LINE_BREAK_CHARS):
+    """Strip ANSI/OSC/CSI terminal escapes and C0/C1 controls and collapse line breaks."""
+    if not text:
         return text
-    return " ".join(text.splitlines())
+    cleaned = _ANSI_OSC_RE.sub("", text)
+    cleaned = _ANSI_CSI_RE.sub("", cleaned)
+    cleaned = _ANSI_ESC_RE.sub("", cleaned)
+    cleaned = _LINE_BREAK_RE.sub(" ", cleaned)
+    cleaned = _CTRL_CHARS_RE.sub("", cleaned)
+    return cleaned
+
+
+def _safe_norm_key(path: str) -> str:
+    """Return norm_key(path) safely without crashing when path is empty or cwd is deleted."""
+    if not is_valid_path_input(path):
+        return ""
+    try:
+        return norm_key(path)
+    except (OSError, ValueError):
+        return ""
 
 
 def _window_slice(total: int, cursor: int, capacity: int) -> tuple[int, int]:
@@ -49,10 +70,15 @@ def _window_slice(total: int, cursor: int, capacity: int) -> tuple[int, int]:
 
 
 def _pinned_group_for(app: FolioApp, path: str) -> str:
-    """Return pinned group name for `path`, or empty string if not pinned."""
-    if not app.bookmarks.is_pinned(path):
+    """Return pinned group name for `path`, or empty string if not pinned or invalid."""
+    if not is_valid_path_input(path):
         return ""
-    return app.bookmarks.group_for_path(path)
+    try:
+        if not app.bookmarks.is_pinned(path):
+            return ""
+        return app.bookmarks.group_for_path(path)
+    except (OSError, ValueError):
+        return ""
 
 
 class MillerParentPane(Static):
@@ -163,14 +189,14 @@ class MillerParentPane(Static):
         if app.explorer_parent_dir is None:
             out.append("ROOTS / DRIVES\n", style=f"bold {pal['dim']}")
             out.append("─" * w + "\n", style=str(pal["track"]))
-            cur_key = norm_key(app.explorer_dir)
+            cur_key = _safe_norm_key(app.explorer_dir)
             cap = max(1, h - 2)
             anchors = app.explorer_anchors
-            active_idx = next((i for i, a in enumerate(anchors) if norm_key(a.path) == cur_key), 0)
+            active_idx = next((i for i, a in enumerate(anchors) if cur_key and _safe_norm_key(a.path) == cur_key), 0)
             start, end = _window_slice(len(anchors), active_idx, cap)
             line_y = 2
             for anc in anchors[start:end]:
-                is_cur = norm_key(anc.path) == cur_key
+                is_cur = bool(cur_key) and _safe_norm_key(anc.path) == cur_key
                 self._row_paths.append((line_y, anc.path, "ok"))
                 anc_lbl = _single_line(anc.label)
                 net_tag = " NET" if anc.is_remote else ""
@@ -203,13 +229,13 @@ class MillerParentPane(Static):
             out.append("  (No sibling folders)", style=str(pal["dim"]))
             return out
 
-        cur_key = norm_key(app.explorer_dir)
-        active_idx = next((i for i, f in enumerate(siblings) if norm_key(f.path) == cur_key), 0)
+        cur_key = _safe_norm_key(app.explorer_dir)
+        active_idx = next((i for i, f in enumerate(siblings) if cur_key and _safe_norm_key(f.path) == cur_key), 0)
         cap = max(1, h - 2)
         start, end = _window_slice(len(siblings), active_idx, cap)
         line_y = 2
         for f in siblings[start:end]:
-            is_cur = norm_key(f.path) == cur_key
+            is_cur = bool(cur_key) and _safe_norm_key(f.path) == cur_key
             is_locked = f.access != "ok"
             self._row_paths.append((line_y, f.path, f.access))
             clean_name = _single_line(f.name)

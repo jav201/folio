@@ -33,10 +33,10 @@
 - `safe_stat(path: str | Path, *, follow_symlinks: bool = False) -> os.stat_result | None`
   - Rejects invalid input -> `None`; uses `to_native_path`, catches `(PermissionError, OSError, RuntimeError, ValueError)` -> `None`.
 - `is_network_path(path: str | Path, *, platform_name: str | None = None, drive_type_fn: Callable[[str], int] | None = None) -> bool`
-  - Precedence:
+  - Precedence (matching both `\` and `/` separators):
     1. Invalid (empty/whitespace/NUL) -> `False`.
-    2. Case-insensitive prefix `\\?\unc\` -> `True`.
-    3. Strip `\\?\` or `\\.\` device prefix if present (NEVER treat `\\?\C:\...` or `\\.\...` as UNC!).
+    2. Case-insensitive prefix `\\?\unc\` or `//?/unc/` with at least one non-slash server character -> `True` (empty UNC body -> `False`).
+    3. Strip `\\?\`, `//?/`, `\\.\`, or `//./` device prefix if present (NEVER treat local extended/device paths as UNC!).
     4. UNC check: starts with exactly two slashes (`\\` or `//`) followed by a non-slash character (so `///tmp` and `//` return `False`).
     5. On `plat == "nt"`, if stripped path starts with `[A-Za-z]:`, query `drive_type_fn(f"{letter.upper()}:\\") == DRIVE_REMOTE` (default Win32 `GetDriveTypeW` with `argtypes=[ctypes.c_wchar_p]`, `restype=ctypes.c_uint`), catching all exceptions -> `False`.
 - `probe_dir_access(path: str | Path, *, scandir_fn: Callable[[str], object] | None = None) -> AccessState`
@@ -72,7 +72,8 @@
   - Dark palettes (`corgi`, `darkside`): `#6E6E6E` (CR 3.81/3.41 on Corgi, 3.96/3.62 on Darkside).
   - Light palette (`ledger`): `#756F63` (CR 3.87 on ground, 4.34 on panel, 3.42 on elevated — clearly dimmer than Ledger `dim` `#5E584B`).
   - Tags: `LOCKED` (for `denied`), `OFFLINE` (for `offline`), `NET` (for `is_remote` anchors).
-  - All dynamic names/error strings sanitized to single-line (replace `\r`/`\n` with spaces) before `Text.append` so click-map `line_y` indices never desync (C-17 safe).
+  - All dynamic names/error strings strip ANSI/OSC/CSI terminal escape sequences and C0/C1 control characters and collapse embedded line breaks before `Text.append` so OSC 52 / CSI injection cannot reach the terminal and click-map `line_y` indices never desync (C-17 + CWE-150 safe).
+  - `_pinned_group_for`, `MillerParentPane.render`, and `explorer_select_parent_path` guard empty/invalid paths and deleted-`cwd` `OSError` before calling `norm_key`.
 - **4-Pane Alternating Surface Elevation + Shaded Column-Space Delimitation (R-EXP-008):**
   - `#explorer-parent`: `$ground`
   - `#explorer-center`: `$panel`
