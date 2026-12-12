@@ -13,7 +13,10 @@
   <img src="https://img.shields.io/badge/python-3.12%2B-3776ab?style=flat" alt="Python 3.12+" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-ff8a2b?style=flat" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-6ec6f5?style=flat" alt="Windows and Linux" />
+  <a href="docs/FOLIO-QUICK-GUIDE.pdf"><img src="https://img.shields.io/badge/Quick%20Guide-PDF-e06d1f?style=flat" alt="Quick Guide PDF" /></a>
 </p>
+
+> **Quick Reference PDF:** Open or download the 4-page printable desk guide directly in GitHub: **[docs/FOLIO-QUICK-GUIDE.pdf](docs/FOLIO-QUICK-GUIDE.pdf)** (covers Smart Places, safe network drives, Unified Search 2.0, built-in Bash Drawer, and master keymap).
 
 ---
 
