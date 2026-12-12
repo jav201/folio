@@ -1500,6 +1500,40 @@ async def test_r_pb_002_render_sanitizes_names_dir_path_and_error(tmp_path: Path
         assert "]52;" not in err_plain
         assert "[31m" not in err_plain
 
+        # F-10 regression: EventLog.record and DossierInspector must also strip ANSI/OSC 52/newlines
+        app.log_event("Access denied: bad\x1b]52;c;dGVzdA==\x1b\\\x1b[31mRED\x1b[0m\ninj", severity="warning")
+        latest_txt = str(app.event_log.entries[-1][2])
+        assert "\x1b" not in latest_txt
+        assert "\n" not in latest_txt
+        assert "]52;" not in latest_txt
+        insp = app.query_one("#inspector", DossierInspector)
+        insp.update_explorer_view(
+            name="bad\x1b]52;c;dGVzdA==\x1b\\\nfolder",
+            path=str(pane_b_dir) + "\x1b[31mX",
+            is_dir=True,
+            size=None,
+            modified=None,
+            filetype="Folder\x1b[33mY",
+            listing=app.pane_b_listing,
+            pane_badge="PANE B DOSSIER",
+        )
+        insp_plain = insp._build_explorer_text(
+            name="bad\x1b]52;c;dGVzdA==\x1b\\\nfolder",
+            path=str(pane_b_dir) + "\x1b[31mX",
+            is_dir=True,
+            size=None,
+            modified=None,
+            filetype="Folder\x1b[33mY",
+            pinned_group="",
+            listing=app.pane_b_listing,
+            preview=None,
+            pending=False,
+            is_finder=False,
+            pane_badge="PANE B DOSSIER",
+        ).plain
+        assert "\x1b" not in insp_plain
+        assert "]52;" not in insp_plain
+
 
 @pytest.mark.asyncio
 async def test_r_pb_002_click_ignores_denied_and_offline_rows(
@@ -1929,6 +1963,14 @@ async def test_r_pb_003_drill_load_dir_and_dossier_guards(
             app.pane_b_cursor = idx_offline
             app._refresh_pane_b_dossier(insp)
             assert split_calls == [], f"_refresh_pane_b_dossier called list_directory_split on locked folder: {split_calls}"
+
+            # F-13 regression: open_folder_in_active_pane on a denied folder while Pane B is active
+            # must NOT emit a contradictory INFO "Pane B: ..." event after the access-denied warning.
+            ev_before_open = len(app.event_log.entries)
+            app.open_folder_in_active_pane(str(denied))
+            new_evs = app.event_log.entries[ev_before_open:]
+            assert any(sev == "warning" for _, sev, _ in new_evs)
+            assert not any(sev == "information" and "Pane B:" in msg for _, sev, msg in new_evs)
     finally:
         _restore_modes(cleanup)
 

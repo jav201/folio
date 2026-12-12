@@ -125,6 +125,7 @@ from folio.widgets import (
     KeyLegendBar,
     QuickDock,
     SecondaryFolderPane,
+    _single_line,
 )
 
 LAYOUT_MODES = ("auto", "big", "compact")
@@ -919,11 +920,11 @@ class FolioApp(App[None]):
             return
         cached = self.health_cache.get(path)
         if cached in {"denied", "offline"}:
-            self.log_event(f"Drive {cached}: {path}", severity="warning")
+            self.log_event(f"Drive {cached}: {_single_line(path)}", severity="warning")
             return
         if not safe_is_dir(path):
             self.health_cache.set(path, "offline")
-            self.log_event(f"Drive offline: {path}", severity="warning")
+            self.log_event(f"Drive offline: {_single_line(path)}", severity="warning")
             if self.is_running:
                 try:
                     self.query_one("#dock", QuickDock).refresh()
@@ -933,13 +934,13 @@ class FolioApp(App[None]):
         resolved = safe_resolve(path)
         if not resolved:
             self.health_cache.set(path, "offline")
-            self.log_event(f"Drive offline: {path}", severity="warning")
+            self.log_event(f"Drive offline: {_single_line(path)}", severity="warning")
             return
         access = probe_dir_access(resolved)
         if access != "ok":
             self.health_cache.set(path, access)
             self.health_cache.set(resolved, access)
-            self.log_event(f"Drive {access}: {path}", severity="warning")
+            self.log_event(f"Drive {access}: {_single_line(path)}", severity="warning")
             if self.is_running:
                 try:
                     self.query_one("#dock", QuickDock).refresh()
@@ -947,10 +948,10 @@ class FolioApp(App[None]):
                     pass
             return
         if self._is_pane_b_active():
-            self.pane_b_load_dir(resolved)
-            if self.is_running:
-                self.query_one("#pane-b", SecondaryFolderPane).focus()
-            self.log_event(f"Pane B drive: {resolved}")
+            if self.pane_b_load_dir(resolved):
+                if self.is_running:
+                    self.query_one("#pane-b", SecondaryFolderPane).focus()
+                self.log_event(f"Pane B drive: {_single_line(resolved)}")
             return
         if self.view_mode == "explorer":
             self.explorer_jump_to_dir(resolved)
@@ -1326,25 +1327,25 @@ class FolioApp(App[None]):
                 return pane_a
         return _safe_cwd()
 
-    def pane_b_load_dir(self, path: str, *, select_child: str = "", refresh: bool = True) -> None:
+    def pane_b_load_dir(self, path: str, *, select_child: str = "", refresh: bool = True) -> bool:
         if not is_valid_path_input(path):
             self.log_event("Pane B folder unavailable: invalid path", severity="error")
-            return
+            return False
         if not safe_is_dir(path):
             self.health_cache.set(path, "offline")
-            self.log_event(f"Pane B folder unavailable: {path}", severity="error")
-            return
+            self.log_event(f"Pane B folder unavailable: {_single_line(path)}", severity="error")
+            return False
         resolved = safe_resolve(path)
         if not resolved:
             self.health_cache.set(path, "offline")
-            self.log_event(f"Pane B folder unavailable: {path}", severity="error")
-            return
+            self.log_event(f"Pane B folder unavailable: {_single_line(path)}", severity="error")
+            return False
         access = probe_dir_access(resolved)
         if access != "ok":
             self.health_cache.set(path, access)
             self.health_cache.set(resolved, access)
-            self.log_event(f"Pane B access {access}: {resolved}", severity="warning")
-            return
+            self.log_event(f"Pane B access {access}: {_single_line(resolved)}", severity="warning")
+            return False
         self._pane_b_clear_visual()
         self.pane_b_mark_anchor = None
         self.pane_b_dir = resolved
@@ -1377,6 +1378,7 @@ class FolioApp(App[None]):
         self._dispatch_pane_b_access_probe(resolved)
         if refresh and self.is_running:
             self.refresh_surfaces()
+        return True
 
     def pane_b_refresh(self, *, preserve_path: str = "", refresh: bool = True) -> None:
         if not self.pane_b_dir:
@@ -1441,11 +1443,11 @@ class FolioApp(App[None]):
             return
         if cur.kind == "folder":
             if cur.state in {"denied", "offline"}:
-                self.log_event(f"Access {cur.state}: {cur.name}", severity="warning")
+                self.log_event(f"Access {cur.state}: {_single_line(cur.name)}", severity="warning")
                 return
             cached = self.health_cache.get(cur.path)
             if cached in {"denied", "offline"}:
-                self.log_event(f"Access {cached}: {cur.name}", severity="warning")
+                self.log_event(f"Access {cached}: {_single_line(cur.name)}", severity="warning")
                 return
             self.pane_b_load_dir(cur.path)
             return
@@ -1477,7 +1479,7 @@ class FolioApp(App[None]):
         cur = max(0, min(self.pane_b_cursor, len(entries) - 1))
         entry = entries[cur]
         if not self._pane_b_entry_is_accessible(entry):
-            self.log_event(f"Access {entry.state}: cannot mark {entry.name}", severity="warning")
+            self.log_event(f"Access {entry.state}: cannot mark {_single_line(entry.name)}", severity="warning")
             return
         root_ref = self.pane_b_dir or _safe_cwd()
         now_marked = self.marked.toggle(entry, root_ref)
@@ -1485,7 +1487,7 @@ class FolioApp(App[None]):
         if advance and cur < len(entries) - 1:
             self.pane_b_cursor = cur + 1
         verb = "Marked" if now_marked else "Unmarked"
-        self.log_event(f"{verb} {entry.name} · {self.marked.count} in queue")
+        self.log_event(f"{verb} {_single_line(entry.name)} · {self.marked.count} in queue")
         if self.is_running:
             self.refresh_surfaces()
 
@@ -1520,7 +1522,7 @@ class FolioApp(App[None]):
             return
         cur = max(0, min(self.pane_b_cursor, len(entries) - 1))
         if not self._pane_b_entry_is_accessible(entries[cur]):
-            self.log_event(f"Access {entries[cur].state}: cannot mark {entries[cur].name}", severity="warning")
+            self.log_event(f"Access {entries[cur].state}: cannot mark {_single_line(entries[cur].name)}", severity="warning")
             return
         self.pane_b_visual_anchor = cur
         self.pane_b_mark_anchor = cur
@@ -1581,7 +1583,7 @@ class FolioApp(App[None]):
         if ctrl:
             now_marked = self.marked.toggle(target_entry, root_ref)
             verb = "Marked" if now_marked else "Unmarked"
-            self.log_event(f"{verb} {target_entry.name} · {self.marked.count} in queue")
+            self.log_event(f"{verb} {_single_line(target_entry.name)} · {self.marked.count} in queue")
             if self.is_running:
                 self.refresh_surfaces()
             return
@@ -1688,12 +1690,12 @@ class FolioApp(App[None]):
 
     def open_folder_in_active_pane(self, path: str) -> None:
         if not path or not safe_is_dir(path):
-            self.log_event(f"Folder unavailable: {path}", severity="error")
+            self.log_event(f"Folder unavailable: {_single_line(path)}", severity="error")
             return
         if self._is_pane_b_active():
-            self.pane_b_load_dir(path)
-            self.query_one("#pane-b", SecondaryFolderPane).focus()
-            self.log_event(f"Pane B: {path}")
+            if self.pane_b_load_dir(path):
+                self.query_one("#pane-b", SecondaryFolderPane).focus()
+                self.log_event(f"Pane B: {_single_line(path)}")
             return
         self.load_folder(path)
         self.query_one("#tree", FolioTree).focus()

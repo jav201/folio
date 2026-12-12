@@ -1843,13 +1843,16 @@ class DossierInspector(VerticalScroll):
         badge = pane_badge or ("HIT DOSSIER" if is_finder else "LIVE DOSSIER")
         out.append(f"{badge}", style=f"bold {pal['accent'] if pane_badge else pal['dim']}")
         if pinned_group:
-            out.append(f"  ★ {clip(pinned_group, 14).rstrip()}", style=f"bold {pal['accent']}")
+            out.append(f"  ★ {clip(_single_line(pinned_group), 14).rstrip()}", style=f"bold {pal['accent']}")
         out.append("\n")
-        out.append(clip(name or path, w).rstrip() + "\n", style=f"bold {pal['ink']}")
+        clean_name = _single_line(name or path)
+        clean_path = _single_line(path)
+        clean_ft = _single_line(filetype)
+        out.append(clip(clean_name, w).rstrip() + "\n", style=f"bold {pal['ink']}")
         size_txt = "Folder" if is_dir else fmt_bytes(size)
-        meta_line = f"{filetype} · {size_txt} · {fmt_time(modified)}"
+        meta_line = f"{clean_ft} · {size_txt} · {fmt_time(modified)}"
         out.append(clip(meta_line, w).rstrip() + "\n", style=str(pal["source"]))
-        out.append(clip(tail_clip(path, w), w).rstrip() + "\n", style=str(pal["dim"]))
+        out.append(clip(tail_clip(clean_path, w), w).rstrip() + "\n", style=str(pal["dim"]))
 
         out.append("\n")
         if pane_badge:
@@ -1889,7 +1892,7 @@ class DossierInspector(VerticalScroll):
         if is_dir:
             out.append("SHALLOW FOLDER SUMMARY\n", style=f"bold {pal['dim']}")
             if listing is not None and listing.error:
-                out.append(f"! {listing.error}\n", style=f"bold {pal['alert']}")
+                out.append(f"! {_single_line(listing.error)}\n", style=f"bold {pal['alert']}")
             elif listing is not None:
                 direct_bytes = sum(f.size or 0 for f in listing.files)
                 out.append(
@@ -1900,11 +1903,11 @@ class DossierInspector(VerticalScroll):
                 shown = 0
                 nw = max(10, w - 16)
                 for sub in listing.folders[:6]:
-                    out.append(f"  [DIR ] {clip(sub.name, nw).rstrip()}\n", style=str(pal["source"]))
+                    out.append(f"  [DIR ] {clip(_single_line(sub.name), nw).rstrip()}\n", style=str(pal["source"]))
                     shown += 1
                 for fl in listing.files[: max(0, 12 - shown)]:
                     out.append(
-                        f"  {clip(fl.name, nw)}  {fmt_bytes(fl.size):>9}\n",
+                        f"  {clip(_single_line(fl.name), nw)}  {fmt_bytes(fl.size):>9}\n",
                         style=str(pal["ink"]),
                     )
                     shown += 1
@@ -1914,7 +1917,7 @@ class DossierInspector(VerticalScroll):
                 out.append("  Instant preview · no recursive scan needed\n", style=str(pal["dim"]))
             if pane_badge:
                 pane_a = app._pane_a_dir() if hasattr(app, "_pane_a_dir") else ""
-                a_lbl = os.path.basename(pane_a.rstrip(os.sep)) or pane_a
+                a_lbl = _single_line(os.path.basename(pane_a.rstrip(os.sep)) or pane_a)
                 if a_lbl:
                     out.append(
                         "\n" + clip(f"Target: → Pane A ({a_lbl})", w).rstrip() + "\n",
@@ -1941,10 +1944,10 @@ class DossierInspector(VerticalScroll):
             out.append("Select a file or folder to inspect.\n", style=str(pal["dim"]))
             return out
 
-        out.append(clip(entry.name, w).rstrip() + "\n", style=f"bold {pal['ink']}")
-        meta_line = f"{entry.filetype} · {fmt_bytes(entry.size, entry.state)} · {fmt_time(entry.modified)}"
+        out.append(clip(_single_line(entry.name), w).rstrip() + "\n", style=f"bold {pal['ink']}")
+        meta_line = f"{_single_line(entry.filetype)} · {fmt_bytes(entry.size, entry.state)} · {fmt_time(entry.modified)}"
         out.append(clip(meta_line, w).rstrip() + "\n", style=str(pal["source"]))
-        out.append(clip(entry.path, w).rstrip() + "\n", style=str(pal["dim"]))
+        out.append(clip(_single_line(entry.path), w).rstrip() + "\n", style=str(pal["dim"]))
 
         # Balanced Quick-Action Chip Deck (1-row only when w >= 68 so chips never wrap)
         out.append("\n")
@@ -1970,7 +1973,7 @@ class DossierInspector(VerticalScroll):
         out.append("─" * min(w, 80 if big else 64) + "\n", style=str(pal["track"]))
 
         if entry.issue or entry.state in {"denied", "offline"}:
-            out.append(f"! {entry.issue or entry.state.upper()}\n", style=f"bold {pal['alert']}")
+            out.append(f"! {_single_line(entry.issue or entry.state.upper())}\n", style=f"bold {pal['alert']}")
             if entry.kind == "folder" and entry.files is None:
                 return out
 
@@ -1996,12 +1999,12 @@ class DossierInspector(VerticalScroll):
             if entry.children:
                 for child in entry.children[:direct_limit]:
                     nw = max(8, w - 14)
-                    out.append(f"  {clip(child.name, nw)}  {fmt_bytes(child.size, child.state):>9}\n", style=str(pal["ink"]))
+                    out.append(f"  {clip(_single_line(child.name), nw)}  {fmt_bytes(child.size, child.state):>9}\n", style=str(pal["ink"]))
             else:
                 out.append("  No direct children\n", style=str(pal["dim"]))
             out.append(f"\nSurvey: {entry.state.upper()} · {entry.scanned_at}\n", style=str(pal["dim"]))
             if getattr(app, "dual_open", False) and getattr(app, "pane_b_dir", ""):
-                b_lbl = os.path.basename(app.pane_b_dir.rstrip(os.sep)) or app.pane_b_dir
+                b_lbl = _single_line(os.path.basename(app.pane_b_dir.rstrip(os.sep)) or app.pane_b_dir)
                 out.append(
                     clip(f"Target: → Pane B ({b_lbl})", w).rstrip() + "\n",
                     style=f"bold {pal['ready']}",
@@ -2052,13 +2055,14 @@ class EventLog(Vertical):
 
     def record(self, message: str, severity: str = "information", timestamp: str | None = None) -> None:
         moment = timestamp or datetime.now().strftime("%H:%M:%S")
-        self.entries.append((moment, severity, message))
+        clean_msg = _single_line(message)
+        self.entries.append((moment, severity, clean_msg))
         self.total_events += 1
         if len(self.entries) > self.MAX_ENTRIES:
             self.entries.pop(0)
             self.retheme()
         else:
-            self._write_entry(moment, severity, message)
+            self._write_entry(moment, severity, clean_msg)
         self._show_latest()
 
     def _color_for(self, severity: str) -> str:
@@ -2145,7 +2149,7 @@ class CockpitConsole(Horizontal):
                 path_w = max(10, qw - 20)
                 q_out.append("  ", style=str(pal["dim"]))
                 q_out.append(tag, style=f"bold {pal['accent']}" if item.kind == "folder" else f"bold {pal['source']}")
-                q_out.append(f" {tail_clip(item.path, path_w):<{path_w}} ", style=str(pal["ink"]))
+                q_out.append(f" {tail_clip(_single_line(item.path), path_w):<{path_w}} ", style=str(pal["ink"]))
                 q_out.append(f"{sz:>9}", style=str(pal["dim"]))
                 if idx < len(show_items) - 1 or count > max_rows:
                     q_out.append("\n")
@@ -2175,7 +2179,7 @@ class CockpitConsole(Horizontal):
         a_out.append("\n")
         a_out.append("─" * aw + "\n", style=str(pal["track"]))
 
-        tool_snippet = getattr(app, "last_tool_snippet", "")
+        tool_snippet = _single_line(getattr(app, "last_tool_snippet", ""))
         entries = list(app.event_log.entries)
         rows_budget = 5
         lines_written = 0

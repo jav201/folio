@@ -544,23 +544,35 @@ def test_r_fo_001_plan_transfer_handles_injected_permission_os_and_keep_both_err
                 assert plan.can_commit is False
                 assert plan.destination_error.strip() != ""
 
-    # Negative control: raw Path.resolve raising PermissionError / RuntimeError / OSError must not escape
+    # Negative control: raw Path.resolve raising PermissionError / RuntimeError / OSError / ValueError
+    # must produce an uncommittable plan (never escape unhandled and never fail open on symlinks!)
+    sym_src = src_dir / "sym_inj_src"
+    sym_src.symlink_to(src_file)
     for exc in (
         PermissionError(errno.EACCES, "resolve denied"),
         RuntimeError("symlink loop on resolve"),
         OSError(errno.EIO, "resolve network error"),
+        ValueError("invalid symlink target"),
     ):
         with monkeypatch.context() as mp:
             _patch_path_resolve_for_target(mp, "dst_inj", exc)
             for verb in ("COPY", "MOVE"):
                 plan = plan_transfer(verb, [str(src_file)], str(dst_dir))
                 assert isinstance(plan, OperationPlan)
+                assert plan.can_commit is False
+                assert plan.destination_error.strip() != ""
 
         with monkeypatch.context() as mp:
-            _patch_path_resolve_for_target(mp, "src_inj", exc)
+            _patch_path_resolve_for_target(mp, "sym_inj_src", exc)
             for verb in ("COPY", "MOVE"):
-                plan = plan_transfer(verb, [str(src_file)], str(dst_dir))
+                plan = plan_transfer(verb, [str(sym_src)], str(dst_dir))
                 assert isinstance(plan, OperationPlan)
+                assert plan.can_commit is False
+                assert _plan_error_reasons(plan)
+            zplan = plan_zip([str(sym_src)], str(dst_dir), "sym_pack")
+            assert isinstance(zplan, ZipPlan)
+            assert zplan.can_commit is False
+            assert _plan_error_reasons(zplan)
 
     # resolve_keep_both_path candidate check raising PermissionError must not crash plan_transfer
     with monkeypatch.context() as mp:
@@ -713,13 +725,20 @@ def test_r_fo_001_plan_extract_rejects_hostile_locked_zip_slip_and_symlink_loop(
         finally:
             os.chmod(locked_zip, 0o644)
 
-    # CWE-22 Zip Slip: relative traversal and absolute path members fail closed
+    # CWE-22 Zip Slip: relative traversal, absolute path, and non-dir "." members fail closed
     slip_zip = tmp_path / "slip.zip"
     with zipfile.ZipFile(slip_zip, "w") as zf:
         zf.writestr("../escape.txt", "pwned")
     p_slip = plan_extract(str(slip_zip), str(tmp_path / "slip_out"))
     assert p_slip.can_commit is False
     assert "../escape.txt" in p_slip.unsafe_entries
+
+    dot_zip = tmp_path / "dot_member.zip"
+    with zipfile.ZipFile(dot_zip, "w") as zf:
+        zf.writestr(".", "not a file")
+    p_dot = plan_extract(str(dot_zip), str(tmp_path / "dot_out"))
+    assert p_dot.can_commit is False
+    assert "." in p_dot.unsafe_entries
 
     # CWE-22 Symlink escape inside existing destination dir fails closed
     outside_dir = tmp_path / "outside_target"

@@ -220,15 +220,12 @@ def plan_transfer(
         if is_link:
             try:
                 src.resolve()
-            except RuntimeError as exc:
+            except (PermissionError, OSError, RuntimeError, ValueError) as exc:
                 blocked += 1
-                items.append(PlannedItem(str(src), name, "file", 0, str(dest_resolved / name), "", False, f"Symlink loop: {exc}"))
+                is_loop = isinstance(exc, RuntimeError) or getattr(exc, "errno", None) == errno.ELOOP
+                reason = f"Symlink loop: {exc}" if is_loop else f"Source symlink cannot be resolved: {exc}"
+                items.append(PlannedItem(str(src), name, "file", 0, str(dest_resolved / name), "", False, reason))
                 continue
-            except OSError as exc:
-                if getattr(exc, "errno", None) == errno.ELOOP:
-                    blocked += 1
-                    items.append(PlannedItem(str(src), name, "file", 0, str(dest_resolved / name), "", False, f"Symlink loop: {exc}"))
-                    continue
         is_dir = (not is_link) and stat.S_ISDIR(src_lstat.st_mode)
         kind = "folder" if is_dir else "file"
         if is_dir and probe_dir_access(src) != "ok":
@@ -659,13 +656,10 @@ def plan_zip(
         if is_link:
             try:
                 src.resolve()
-            except RuntimeError as exc:
-                blocked = f"Symlink loop: {exc}"
+            except (PermissionError, OSError, RuntimeError, ValueError) as exc:
+                is_loop = isinstance(exc, RuntimeError) or getattr(exc, "errno", None) == errno.ELOOP
+                blocked = f"Symlink loop: {exc}" if is_loop else f"Source symlink cannot be resolved: {exc}"
                 break
-            except OSError as exc:
-                if getattr(exc, "errno", None) == errno.ELOOP:
-                    blocked = f"Symlink loop: {exc}"
-                    break
         is_dir = (not is_link) and stat.S_ISDIR(src_lstat.st_mode)
         if is_dir and probe_dir_access(src) != "ok":
             blocked = f"Source folder is not accessible: {src.name or src}"
@@ -804,7 +798,7 @@ def execute_zip(
                 pass
 
 
-def _is_safe_zip_member(dest_resolved: Path, member_name: str) -> tuple[bool, Path]:
+def _is_safe_zip_member(dest_resolved: Path, member_name: str, *, is_dir: bool = False) -> tuple[bool, Path]:
     """Reject Zip Slip path traversal, absolute paths, drive letters, symlink loops, and NUL bytes."""
     if not member_name or "\0" in member_name:
         return (False, dest_resolved)
@@ -815,7 +809,7 @@ def _is_safe_zip_member(dest_resolved: Path, member_name: str) -> tuple[bool, Pa
     if any(p == ".." for p in parts):
         return (False, dest_resolved)
     if not parts:
-        return (True, dest_resolved)
+        return (True, dest_resolved) if is_dir else (False, dest_resolved)
     try:
         dest_real = dest_resolved.resolve()
         candidate = (dest_real.joinpath(*parts)).resolve()
@@ -921,7 +915,7 @@ def plan_extract(
         with zipfile.ZipFile(native_arch, "r") as zf:
             for info in zf.infolist():
                 if info.is_dir():
-                    ok, _ = _is_safe_zip_member(dest_resolved, info.filename)
+                    ok, _ = _is_safe_zip_member(dest_resolved, info.filename, is_dir=True)
                     if not ok:
                         unsafe.append(info.filename)
                     continue
@@ -929,7 +923,7 @@ def plan_extract(
                 total_uncomp += info.file_size
                 if info.flag_bits & 0x1:
                     encrypted += 1
-                ok, _ = _is_safe_zip_member(dest_resolved, info.filename)
+                ok, _ = _is_safe_zip_member(dest_resolved, info.filename, is_dir=False)
                 if not ok:
                     unsafe.append(info.filename)
     except (PermissionError, OSError, RuntimeError, ValueError, zipfile.BadZipFile) as exc:

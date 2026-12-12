@@ -11,6 +11,12 @@
 | F-7 | E3 | MAJOR | fixed | `.dev-flow/inc-2/interfaces.md`, `.dev-flow/inc-2/graph.md` |
 | F-8 | E3 | MAJOR | fixed | `.dev-flow/inc-2/interfaces.md` |
 | F-9 | E3 | MINOR | fixed | `.dev-flow/inc-2/01-requirements.md`, `.dev-flow/inc-2/graph.md` |
+| F-10 | E5 | MAJOR | fixed | `src/folio/widgets.py`, `src/folio/app.py`, `tests/test_inc2_ui.py` |
+| F-11 | E5 | MAJOR | fixed | `src/folio/fileops.py`, `tests/test_inc2_core.py` |
+| F-12 | E5 | MAJOR | fixed | `.dev-flow/inc-2/02-test-cases-ui.md` |
+| F-13 | E5 | MINOR | fixed | `src/folio/app.py`, `tests/test_inc2_ui.py` |
+| F-14 | E5 | MINOR | fixed | `src/folio/fileops.py`, `tests/test_inc2_core.py` |
+| F-15 | E5 | MINOR | rejected | `src/folio/widgets.py`, `src/folio/app.py` |
 
 ## Notes
 
@@ -24,3 +30,9 @@
 - **F-8 (MAJOR, fixed):** Updated `interfaces.md` so `_single_line`, `_locked_ink`, and `_safe_norm_key` are defined locally in `src/folio/widgets.py` with zero import from `folio.explorer_widgets`, preventing top-level circular imports.
 - **F-9 (MINOR, fixed):** Reconciled `plan_transfer` (`verb`), `send_to_trash` optional test seams, `pane_b_drill_in` (`inspect_files`), added `FolioApp._dispatch_pane_b_access_probe` modifying `[Data: FolioApp.pane_b_probe_generation]`, and added `QuickDock.action_activate_item` to `graph.md` and `01-requirements.md` Slice.
 - **E2 Extraction Report:** Reviewed `.dev-flow/inc-2/extract/diff-report.md` (35 marks from `inc-1/graph.md`, 64 real calls, 0 parse failures, 40 notation-level findings). All 40 are benign Code-Wire notation simplifications vs Python type annotations; zero semantic drift or rework needed in `inc-1`.
+- **F-10 (E5 MAJOR, fixed):** Sanitized `EventLog.record()`, `DossierInspector` (`_build_explorer_text`, `_build_text`), `CockpitConsole` (`item.path`, `last_tool_snippet`), and all `app.py` `open_drive_anchor` / `pane_b_*` log calls via `_single_line(...)` so ANSI/OSC 52/CSI/newlines cannot inject into terminal output or split the 1-line event strip.
+- **F-11 (E5 MAJOR, fixed):** Hardened `src.resolve()` on symlink sources in `plan_transfer` and `plan_zip` to catch `(PermissionError, OSError, RuntimeError, ValueError)` and return an uncommittable plan (`can_commit=False` with loop/resolve reason); strengthened `tests/test_inc2_core.py` to assert `can_commit is False` across symlink resolution errors.
+- **F-12 (E5 MAJOR, fixed):** Updated all 12 flagged test cases in `.dev-flow/inc-2/02-test-cases-ui.md` from `full` to `partial` per Role Card #4 audit (`16` `full` / `35` `partial` across 51 cases).
+- **F-13 (E5 MINOR, fixed):** Made `pane_b_load_dir` return `bool` (True when committed, False when refused) so `open_folder_in_active_pane` and `open_drive_anchor` never overwrite a Pane B access-denied warning with a contradictory `INFO: Pane B: ...` event.
+- **F-14 (E5 MINOR, fixed):** Updated `_is_safe_zip_member(..., is_dir=...)` to reject non-directory ZIP members with empty normalized parts (e.g. `"."`) as unsafe (`can_commit=False`).
+- **F-15 (E5 MINOR, rejected):** Clicking inside the Pane B region focusing `#pane-b` via Textual's standard `MouseDown` focus behavior is expected dual-pane UX; `SecondaryFolderPane.on_click` still rejects selecting, marking, or drilling into the denied/offline row with zero cursor/dir/queue mutation.
