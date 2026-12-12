@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from rich.cells import cell_len
 from rich.text import Text
 from textual import events
 from textual.binding import Binding
@@ -35,6 +36,47 @@ def _locked_ink(app: FolioApp) -> str:
     if pal_obj is not None and not pal_obj.dark:
         return "#756F63"
     return "#6E6E6E"
+
+
+def _clip_cells(text: str, max_cells: int) -> str:
+    """Clip text so its terminal display width (Rich cell_len) is <= max_cells."""
+    if max_cells <= 0 or not text:
+        return ""
+    if cell_len(text) <= max_cells:
+        return text
+    if max_cells == 1:
+        return "…"
+    out_chars: list[str] = []
+    used = 0
+    limit = max_cells - 1
+    for ch in text:
+        cw = cell_len(ch)
+        if used + cw > limit:
+            break
+        out_chars.append(ch)
+        used += cw
+    return "".join(out_chars) + "…"
+
+
+def _tail_clip_cells(text: str, max_cells: int) -> str:
+    """Keep trailing end of text so terminal display width (Rich cell_len) is <= max_cells."""
+    if max_cells <= 0 or not text:
+        return ""
+    if cell_len(text) <= max_cells:
+        return text
+    if max_cells == 1:
+        return "…"
+    out_rev: list[str] = []
+    used = 0
+    limit = max_cells - 1
+    for ch in reversed(text):
+        cw = cell_len(ch)
+        if used + cw > limit:
+            break
+        out_rev.append(ch)
+        used += cw
+    out_rev.reverse()
+    return "…" + "".join(out_rev)
 
 
 def _single_line(text: str) -> str:
@@ -1203,15 +1245,12 @@ class ExplorerFilesFinderPane(Static):
                 ex = hit.excerpts[ex_i]
 
             loc_tag = f":{_single_line(ex.location)}" if (ex is not None and ex.location) else ""
-            if len(loc_tag) > max(6, file_w // 2):
-                loc_tag = clip(loc_tag, max(6, file_w // 2)).rstrip()
-            rel_budget = max(4, file_w - len(loc_tag))
-            rel_txt = tail_clip(_single_line(hit.rel_path), rel_budget)
-            file_cell = f"{rel_txt}{loc_tag}"
-            if len(file_cell) < file_w:
-                file_pad = " " * (file_w - len(file_cell))
-            else:
-                file_pad = ""
+            if cell_len(loc_tag) > max(6, file_w // 2):
+                loc_tag = _clip_cells(loc_tag, max(6, file_w // 2))
+            rel_budget = max(4, file_w - cell_len(loc_tag))
+            rel_txt = _tail_clip_cells(_single_line(hit.rel_path), rel_budget)
+            file_cell_w = cell_len(rel_txt) + cell_len(loc_tag)
+            file_pad = " " * max(0, file_w - file_cell_w)
 
             cnt_txt = f"{hit.count:>3}×" if hit.count < 1000 else "999+"
             sz_txt = fmt_bytes(hit.size) if hit.size is not None else "—"
@@ -1301,22 +1340,26 @@ class ExplorerFilesFinderPane(Static):
         if not raw_txt:
             row.append(" " * snip_w, style=base_style)
             return
-        # Window excerpt around [cs, ce] if wider than snip_w
-        if len(raw_txt) > snip_w:
+        # Window excerpt around [cs, ce] using display cell width so CJK chars never push metadata off-screen (F-20)
+        if cell_len(raw_txt) > snip_w:
             if 0 <= cs <= ce <= len(raw_txt):
-                win_start = max(0, cs - max(4, snip_w // 4))
-                win_end = min(len(raw_txt), win_start + max(1, snip_w - 1))
-                if win_end - win_start < max(1, snip_w - 1):
-                    win_start = max(0, win_end - max(1, snip_w - 1))
+                win_start = max(0, cs - max(2, snip_w // 6))
                 prefix = "…" if win_start > 0 else ""
-                body_len = max(1, snip_w - len(prefix))
-                sliced = raw_txt[win_start : win_start + body_len]
-                disp = prefix + sliced
+                body_cells = max(1, snip_w - cell_len(prefix))
+                sliced_chars: list[str] = []
+                used_c = 0
+                for ch in raw_txt[win_start:]:
+                    cw = cell_len(ch)
+                    if used_c + cw > body_cells:
+                        break
+                    sliced_chars.append(ch)
+                    used_c += cw
+                disp = prefix + "".join(sliced_chars)
                 shift = len(prefix) - win_start
                 cs = max(len(prefix), min(len(disp), cs + shift))
                 ce = max(cs, min(len(disp), ce + shift))
             else:
-                disp = clip(raw_txt, snip_w).rstrip()
+                disp = _clip_cells(raw_txt, snip_w)
                 cs, ce = -1, -1
         else:
             disp = raw_txt
@@ -1329,7 +1372,7 @@ class ExplorerFilesFinderPane(Static):
                 row.append(disp[ce:], style=base_style)
         else:
             row.append(disp, style=base_style)
-        pad = snip_w - len(disp)
+        pad = snip_w - cell_len(disp)
         if pad > 0:
             row.append(" " * pad, style=base_style)
 

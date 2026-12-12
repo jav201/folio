@@ -1189,3 +1189,90 @@ def test_build_match_centered_preview_safe_non_dumping_fallback_for_non_line_and
     joined_bin = "\n".join(prev_bin.head_lines)
     assert "BINARY_SECRET_PAYLOAD" not in joined_bin
     assert "\x00" not in joined_bin
+
+
+def test_e5_f12_f21_redos_benign_bypasses_and_midstring_ext_spaces():
+    """E5 regression for F-12 (benign alternations + ReDoS bypasses) and F-21 (mid-string ext)."""
+    from folio.search import parse_search_query, validate_regex
+
+    # Benign disjoint quantified alternations must compile cleanly
+    for benign in (r"([a-z]|[0-9])+", r"(\d|_)+", r"(\w|\.)+", r"([A-Z]|-)+", r"(\s|;)+"):
+        pat, err = validate_regex(benign)
+        assert pat is not None, f"Benign regex falsely rejected: {benign!r} -> {err!r}"
+        assert err == ""
+
+    # Exponential / polynomial ReDoS bypass patterns must be rejected cleanly
+    for evil in (r"(?i:a|aa)+$", r"(ax|[a-z]x)+$", r"(a?){24}a{24}", r"a*a*a*a*a*b"):
+        pat, err = validate_regex(evil)
+        assert pat is None, f"ReDoS pattern bypassed guard: {evil!r}"
+        assert err != ""
+
+    # Mid-string ext: collapses only the removed token's separator space
+    q = parse_search_query("foo ext:c bar", mode="content")
+    assert q.extensions == (".c",)
+    assert q.pattern == "foo bar"
+
+
+def test_e5_f10_f11_f17_ooxml_location_escape_pdftotext_cap_and_bounded_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """E5 regression for F-10 (OOXML location CWE-150), F-11 (pdftotext 4MiB cap), F-17 (bounded line read)."""
+    import io
+    import sys
+    import time
+    import folio.search as search_mod
+    from folio.search import build_match_centered_preview, search_files
+
+    # F-10: Crafted OOXML ZIP member name with OSC/CSI escapes must be sanitized in MatchExcerpt.location
+    evil_docx = tmp_path / "crafted.docx"
+    with zipfile.ZipFile(evil_docx, "w") as zf:
+        zf.writestr(
+            "word/\x1b]52;c;ZHVtbXk=\x07\x1b[31mpwn.xml",
+            "<w:document><w:body><w:t>TORQUE_SAFE_HIT</w:t></w:body></w:document>",
+        )
+    res_ox = search_files([str(evil_docx)], "TORQUE_SAFE_HIT", generation=1)
+    assert len(res_ox.matches) == 1
+    fm = next(iter(res_ox.matches.values()))
+    assert "\x1b" not in fm.excerpts[0].location
+    assert "\x07" not in fm.excerpts[0].location
+
+    # F-11: pdftotext outputting >4 MiB must NOT deadlock or drop text (returns capped 'ok' quickly)
+    fake_pdf = tmp_path / "huge.pdf"
+    fake_pdf.write_bytes(b"%PDF-1.4\n%%EOF")
+    helper = tmp_path / "fake_pdftotext.py"
+    helper.write_text(
+        "import sys\n"
+        "chunk = b'TORQUE_PDF_BIG ' * 4096\n"
+        "for _ in range(90):\n"
+        "    try:\n"
+        "        sys.stdout.buffer.write(chunk)\n"
+        "        sys.stdout.buffer.flush()\n"
+        "    except BrokenPipeError:\n"
+        "        break\n",
+        encoding="utf-8",
+    )
+    real_popen = subprocess.Popen
+
+    def _fake_popen(argv, *args, **kwargs):
+        if argv and argv[0] == "/fake/pdftotext":
+            return real_popen([sys.executable, str(helper)], *args, **kwargs)
+        return real_popen(argv, *args, **kwargs)
+
+    monkeypatch.setattr(shutil, "which", lambda name: "/fake/pdftotext" if name == "pdftotext" else None)
+    monkeypatch.setattr(subprocess, "Popen", _fake_popen)
+    t0 = time.monotonic()
+    txt, st = search_mod._extract_pdf_text(str(fake_pdf), str(fake_pdf))
+    elapsed = time.monotonic() - t0
+    assert st == "ok"
+    assert "TORQUE_PDF_BIG" in txt
+    assert elapsed < 3.0, f"F-11 pipe deadlock detected: elapsed={elapsed:.2f}s"
+
+    # F-17: 5 MiB single-line file (no newline) scans line-1 bounded prefix and stays bounded in preview
+    big_single = tmp_path / "minified.js"
+    big_single.write_bytes(b"TORQUE_START_TOKEN " + b"x" * (5 * 1024 * 1024))
+    res_big = search_files([str(big_single)], "TORQUE_START_TOKEN", generation=2)
+    assert norm_key(str(big_single)) in res_big.matches
+    assert res_big.partial == 1
+    pv = build_match_centered_preview(str(big_single), line_no=1, query_label="TORQUE_START_TOKEN")
+    assert pv.kind == "text"
+    assert any("TORQUE_START_TOKEN" in ln for ln in pv.head_lines)

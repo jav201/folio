@@ -81,6 +81,8 @@ _XML_TAG_RE = re.compile(r"<[^>]+>")
 _EXT_TOKEN_RE = re.compile(r"^[a-z0-9][a-z0-9_+~-]{0,15}$")
 _INLINE_EXT_RE = re.compile(r"(?:^|(?<=\s))ext:([^\s]+)(?=$|\s)", re.IGNORECASE)
 _INLINE_GLOB_EXT_RE = re.compile(r"(?:^|(?<=\s))\*\.([a-z0-9][a-z0-9_+~-]{0,15})(?=$|\s)", re.IGNORECASE)
+_INLINE_EXT_CLEAN_RE = re.compile(r"(^|\s)ext:([^\s]+)(\s|$)", re.IGNORECASE)
+_INLINE_GLOB_CLEAN_RE = re.compile(r"(^|\s)\*\.([a-z0-9][a-z0-9_+~-]{0,15})(\s|$)", re.IGNORECASE)
 _PRINTABLE_ASCII_RUN_RE = re.compile(rb"[ -~]{2,}")
 _UTF16LE_RUN_RE = re.compile(rb"(?:[ -~]\x00){2,}")
 
@@ -283,32 +285,167 @@ def _is_repeating_quantifier_at(pattern: str, idx: int) -> tuple[bool, int]:
     return False, idx
 
 
+def _branch_first_charset(branch_tokens: list[str]) -> tuple[bool, set[str]]:
+    """Return (is_wildcard, chars) approximating starting characters of a branch token sequence."""
+    if not branch_tokens:
+        return True, set()
+    first = branch_tokens[0]
+    if first in {".", "()"}:
+        return True, set()
+    if first == "\\d":
+        return False, set("0123456789")
+    if first == "\\s":
+        return False, {" ", "\t", "\r", "\n"}
+    if first == "\\w":
+        return False, set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")
+    if first in {"\\D", "\\S", "\\W"}:
+        return True, set()
+    if first.startswith("\\") and len(first) == 2:
+        return False, {first[1]}
+    if first.startswith("[") and first.endswith("]"):
+        body = first[1:-1]
+        if not body or body.startswith("^"):
+            return True, set()
+        chars: set[str] = set()
+        idx = 0
+        m = len(body)
+        while idx < m:
+            if body[idx] == "\\" and idx + 1 < m:
+                esc = body[idx : idx + 2]
+                _, sub = _branch_first_charset([esc])
+                chars.update(sub)
+                idx += 2
+                continue
+            if idx + 2 < m and body[idx + 1] == "-":
+                lo_c, hi_c = ord(body[idx]), ord(body[idx + 2])
+                if lo_c <= hi_c and (hi_c - lo_c) <= 128:
+                    for code in range(lo_c, hi_c + 1):
+                        chars.add(chr(code))
+                else:
+                    return True, set()
+                idx += 3
+                continue
+            chars.add(body[idx])
+            idx += 1
+        return False, chars
+    return False, {first}
+
+
+def _branches_may_overlap(b1: list[str], b2: list[str]) -> bool:
+    """Conservatively check whether two alternation branches inside a repeated group can overlap."""
+    if not b1 or not b2:
+        return True
+    s1 = "".join(b1)
+    s2 = "".join(b2)
+    if s1 == s2 or s1.startswith(s2) or s2.startswith(s1):
+        return True
+    w1, c1 = _branch_first_charset(b1)
+    w2, c2 = _branch_first_charset(b2)
+    if w1 or w2:
+        return True
+    # Case-insensitive fold because Folio defaults to re.IGNORECASE
+    f1 = {ch.casefold() for ch in c1}
+    f2 = {ch.casefold() for ch in c2}
+    return bool(f1 & f2)
+
+
+def _is_optional_or_zero_quantifier_at(pattern: str, idx: int) -> tuple[bool, int]:
+    """Return (is_optional, next_idx) if pattern[idx] starts ? or {0,1}."""
+    n = len(pattern)
+    if idx >= n:
+        return False, idx
+    if pattern[idx] == "?":
+        nxt = idx + 1
+        if nxt < n and pattern[nxt] in {"?", "+"}:
+            nxt += 1
+        return True, nxt
+    if pattern[idx] == "{":
+        close = pattern.find("}", idx + 1)
+        if close != -1:
+            body = pattern[idx + 1 : close]
+            if body in {"0,1", ",1"}:
+                nxt = close + 1
+                if nxt < n and pattern[nxt] in {"?", "+"}:
+                    nxt += 1
+                return True, nxt
+    return False, idx
+
+
 def _has_nested_quantifier(pattern: str) -> bool:
-    """Static ReDoS guard rejecting nested repeating quantifiers and overlapping quantified alternations."""
+    """Static ReDoS guard rejecting nested/ambiguous quantifiers and adjacent unbounded repeats."""
     stack: list[dict[str, object]] = []
     i = 0
     n = len(pattern)
-    in_class = False
+    consec_unbounded = 0
     while i < n:
         ch = pattern[i]
         if ch == "\\":
+            tok = pattern[i : min(n, i + 2)]
+            if stack:
+                branches = stack[-1]["branches"]
+                assert isinstance(branches, list)
+                branches[-1].append(tok)
             i += 2
-            continue
-        if in_class:
-            if ch == "]":
-                in_class = False
-            i += 1
+            is_rep, nxt = _is_repeating_quantifier_at(pattern, i)
+            if is_rep:
+                if stack:
+                    stack[-1]["has_quant"] = True
+                if pattern[i] in {"+", "*"} or (pattern[i] == "{" and ",}" in pattern[i:nxt]):
+                    consec_unbounded += 1
+                    if consec_unbounded >= 3:
+                        return True
+                else:
+                    consec_unbounded = 0
+                i = nxt
+            else:
+                is_opt, nxt_opt = _is_optional_or_zero_quantifier_at(pattern, i)
+                if is_opt:
+                    if stack:
+                        stack[-1]["has_opt"] = True
+                    i = nxt_opt
+                consec_unbounded = 0
             continue
         if ch == "[":
-            in_class = True
-            i += 1
-            if i < n and pattern[i] == "^":
-                i += 1
-            if i < n and pattern[i] == "]":
-                i += 1
+            j = i + 1
+            if j < n and pattern[j] == "^":
+                j += 1
+            if j < n and pattern[j] == "]":
+                j += 1
+            while j < n:
+                if pattern[j] == "\\":
+                    j += 2
+                    continue
+                if pattern[j] == "]":
+                    j += 1
+                    break
+                j += 1
+            tok = pattern[i:j]
+            if stack:
+                branches = stack[-1]["branches"]
+                assert isinstance(branches, list)
+                branches[-1].append(tok)
+            i = j
+            is_rep, nxt = _is_repeating_quantifier_at(pattern, i)
+            if is_rep:
+                if stack:
+                    stack[-1]["has_quant"] = True
+                if pattern[i] in {"+", "*"} or (pattern[i] == "{" and ",}" in pattern[i:nxt]):
+                    consec_unbounded += 1
+                    if consec_unbounded >= 3:
+                        return True
+                else:
+                    consec_unbounded = 0
+                i = nxt
+            else:
+                is_opt, nxt_opt = _is_optional_or_zero_quantifier_at(pattern, i)
+                if is_opt:
+                    if stack:
+                        stack[-1]["has_opt"] = True
+                    i = nxt_opt
+                consec_unbounded = 0
             continue
         if ch == "(":
-            # Skip group header like (?:, (?=, (?P<name>
+            consec_unbounded = 0
             start_body = i + 1
             if start_body < n and pattern[start_body] == "?":
                 start_body += 1
@@ -320,55 +457,86 @@ def _has_nested_quantifier(pattern: str) -> bool:
                     start_body += 1
                     if start_body < n and pattern[start_body - 1] == "<" and pattern[start_body] in {"=", "!"}:
                         start_body += 1
-            stack.append({"has_quant": False, "start": start_body, "branches": [""]})
+                else:
+                    # Inline flags like (?i:...) or (?im-s:...)
+                    flag_end = start_body
+                    while flag_end < n and pattern[flag_end] in "aiLmsux-":
+                        flag_end += 1
+                    if flag_end < n and pattern[flag_end] == ":":
+                        start_body = flag_end + 1
+            stack.append({"has_quant": False, "has_opt": False, "branches": [[]]})
             i = start_body
             continue
         if ch == "|" and stack:
+            consec_unbounded = 0
             branches = stack[-1]["branches"]
             assert isinstance(branches, list)
-            branches.append("")
+            branches.append([])
             i += 1
             continue
         if ch == ")" and stack:
             grp = stack.pop()
             has_inner_quant = bool(grp["has_quant"])
+            has_inner_opt = bool(grp["has_opt"])
             branches = grp["branches"]
             assert isinstance(branches, list)
             is_rep, nxt = _is_repeating_quantifier_at(pattern, i + 1)
             if is_rep:
-                if has_inner_quant:
+                if has_inner_quant or has_inner_opt:
                     return True
-                # Detect overlapping quantified alternation like (a|aa)+ or (a|a)+
                 if len(branches) >= 2:
-                    cleaned_b = [b.strip() for b in branches]
-                    for bi in range(len(cleaned_b)):
-                        for bj in range(bi + 1, len(cleaned_b)):
-                            a_b, b_b = cleaned_b[bi], cleaned_b[bj]
-                            if not a_b or not b_b:
+                    for bi in range(len(branches)):
+                        for bj in range(bi + 1, len(branches)):
+                            if _branches_may_overlap(branches[bi], branches[bj]):
                                 return True
-                            if a_b == b_b or a_b.startswith(b_b) or b_b.startswith(a_b):
-                                return True
+            is_opt, nxt_opt = _is_optional_or_zero_quantifier_at(pattern, i + 1)
             if stack:
                 if has_inner_quant or is_rep:
                     stack[-1]["has_quant"] = True
+                if has_inner_opt or is_opt:
+                    stack[-1]["has_opt"] = True
                 parent_branches = stack[-1]["branches"]
                 assert isinstance(parent_branches, list)
-                parent_branches[-1] += "()"
-            i = nxt if is_rep else (i + 1)
-            continue
-
-        is_rep, nxt = _is_repeating_quantifier_at(pattern, i)
-        if is_rep:
-            if stack:
-                stack[-1]["has_quant"] = True
-            i = nxt
+                parent_branches[-1].append("()")
+            if is_rep:
+                if pattern[i + 1] in {"+", "*"} or (pattern[i + 1] == "{" and ",}" in pattern[i + 1 : nxt]):
+                    consec_unbounded += 1
+                    if consec_unbounded >= 3:
+                        return True
+                else:
+                    consec_unbounded = 0
+                i = nxt
+            elif is_opt:
+                consec_unbounded = 0
+                i = nxt_opt
+            else:
+                consec_unbounded = 0
+                i += 1
             continue
 
         if stack:
             cur_branches = stack[-1]["branches"]
             assert isinstance(cur_branches, list)
-            cur_branches[-1] += ch
+            cur_branches[-1].append(ch)
         i += 1
+        is_rep, nxt = _is_repeating_quantifier_at(pattern, i)
+        if is_rep:
+            if stack:
+                stack[-1]["has_quant"] = True
+            if pattern[i] in {"+", "*"} or (pattern[i] == "{" and ",}" in pattern[i:nxt]):
+                consec_unbounded += 1
+                if consec_unbounded >= 3:
+                    return True
+            else:
+                consec_unbounded = 0
+            i = nxt
+        else:
+            is_opt, nxt_opt = _is_optional_or_zero_quantifier_at(pattern, i)
+            if is_opt:
+                if stack:
+                    stack[-1]["has_opt"] = True
+                i = nxt_opt
+            consec_unbounded = 0
     return False
 
 
@@ -412,17 +580,21 @@ def parse_search_query(
     if ext_override:
         ext_pieces.append(ext_override)
 
-    def _collect_ext(match: re.Match[str]) -> str:
-        ext_pieces.append(match.group(1))
-        return ""
+    def _strip_token(pat_re: re.Pattern[str], text: str) -> str:
+        cur = text
+        while True:
+            m = pat_re.search(cur)
+            if m is None:
+                return cur
+            ext_pieces.append(m.group(2))
+            lead_sp, trail_sp = m.group(1), m.group(3)
+            # Collapse only the separator space owned by the removed token (preserves internal multi-spaces)
+            repl = " " if (lead_sp and trail_sp) else ""
+            cur = cur[: m.start()] + repl + cur[m.end() :]
 
-    working = _INLINE_EXT_RE.sub(_collect_ext, raw_str)
+    working = _strip_token(_INLINE_EXT_CLEAN_RE, raw_str)
     if not regex_flag:
-        def _collect_glob(match: re.Match[str]) -> str:
-            ext_pieces.append(match.group(1))
-            return ""
-
-        working = _INLINE_GLOB_EXT_RE.sub(_collect_glob, working)
+        working = _strip_token(_INLINE_GLOB_CLEAN_RE, working)
 
     # Trim outer whitespace introduced by removing leading/trailing ext tokens while preserving internal spaces
     pattern = working.strip()
@@ -715,12 +887,19 @@ def _extract_pdf_text_stdlib(data: bytes) -> tuple[str, str]:
     return "", "scanned"
 
 
-def _extract_pdf_text(path: str, native_p: str) -> tuple[str, str]:
-    """Extract text from a regular PDF via pdftotext (argv-only, --) or bounded stdlib fallback."""
+def _extract_pdf_text(
+    path: str,
+    native_p: str,
+    *,
+    cancel_event: threading.Event | None = None,
+) -> tuple[str, str]:
+    """Extract text from a regular PDF via pdftotext (argv-only, --, watchdog) or stdlib fallback."""
     pdftotext_bin = shutil.which("pdftotext")
     if pdftotext_bin:
         abs_p = os.path.abspath(native_p)
         proc: subprocess.Popen[bytes] | None = None
+        watchdog_done = threading.Event()
+        aborted = threading.Event()
         try:
             proc = subprocess.Popen(
                 [pdftotext_bin, "-q", "-enc", "UTF-8", "--", abs_p, "-"],
@@ -729,26 +908,70 @@ def _extract_pdf_text(path: str, native_p: str) -> tuple[str, str]:
                 stderr=subprocess.DEVNULL,
                 shell=False,
             )
+            deadline = time.monotonic() + 4.0
+
+            def _pdf_watchdog() -> None:
+                while not watchdog_done.is_set():
+                    if (cancel_event is not None and cancel_event.is_set()) or time.monotonic() >= deadline:
+                        aborted.set()
+                        try:
+                            proc.terminate()
+                        except OSError:
+                            pass
+                        watchdog_done.wait(timeout=0.2)
+                        if proc.poll() is None:
+                            try:
+                                proc.kill()
+                            except OSError:
+                                pass
+                        return
+                    watchdog_done.wait(timeout=0.05)
+
+            wd = threading.Thread(target=_pdf_watchdog, daemon=True)
+            wd.start()
+
             chunks: list[bytes] = []
             total = 0
-            deadline = time.monotonic() + 4.0
+            hit_cap = False
             assert proc.stdout is not None
-            while total < MAX_PDF_DECOMPRESSED_BYTES:
-                if time.monotonic() > deadline:
-                    proc.kill()
-                    proc.wait(timeout=1.0)
-                    return "", "unsupported"
-                chunk = proc.stdout.read(min(65536, MAX_PDF_DECOMPRESSED_BYTES - total))
-                if not chunk:
-                    break
-                chunks.append(chunk)
-                total += len(chunk)
             try:
-                rc = proc.wait(timeout=max(0.2, deadline - time.monotonic()))
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait(timeout=1.0)
+                while total < MAX_PDF_DECOMPRESSED_BYTES:
+                    if aborted.is_set() or (cancel_event is not None and cancel_event.is_set()):
+                        break
+                    chunk = proc.stdout.read(min(65536, MAX_PDF_DECOMPRESSED_BYTES - total))
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                    total += len(chunk)
+                else:
+                    hit_cap = True
+            finally:
+                # Close stdout BEFORE waiting so pdftotext never deadlocks writing past 4 MiB cap (F-11)
+                try:
+                    proc.stdout.close()
+                except OSError:
+                    pass
+                if hit_cap and proc.poll() is None:
+                    try:
+                        proc.terminate()
+                    except OSError:
+                        pass
+                watchdog_done.set()
+                try:
+                    rc = proc.wait(timeout=0.5)
+                except subprocess.TimeoutExpired:
+                    try:
+                        proc.kill()
+                        rc = proc.wait(timeout=0.5)
+                    except (OSError, subprocess.TimeoutExpired):
+                        rc = -1
+                wd.join(timeout=0.5)
+
+            if aborted.is_set():
                 return "", "unsupported"
+            if hit_cap:
+                text = b"".join(chunks).decode("utf-8", errors="replace").strip()
+                return (text, "ok") if text else ("", "scanned")
             if rc == 0:
                 text = b"".join(chunks).decode("utf-8", errors="replace").strip()
                 if text:
@@ -757,18 +980,13 @@ def _extract_pdf_text(path: str, native_p: str) -> tuple[str, str]:
         except (OSError, ValueError, subprocess.SubprocessError):
             pass
         finally:
-            if proc is not None:
-                if proc.stdout is not None:
-                    try:
-                        proc.stdout.close()
-                    except OSError:
-                        pass
-                if proc.poll() is None:
-                    try:
-                        proc.kill()
-                        proc.wait(timeout=1.0)
-                    except OSError:
-                        pass
+            watchdog_done.set()
+            if proc is not None and proc.poll() is None:
+                try:
+                    proc.kill()
+                    proc.wait(timeout=0.5)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
 
     try:
         with open(native_p, "rb") as fh:
@@ -823,7 +1041,8 @@ def _search_ooxml(
                     total_hits += 1
                     if len(excerpts) < MAX_EXCERPTS_PER_FILE:
                         snip, cs, ce = _window_excerpt(plain, s, e)
-                        excerpts.append(MatchExcerpt(info.filename, snip, line_no=0, col_start=cs, col_end=ce))
+                        safe_loc = _clean_text(info.filename).strip() or "document.xml"
+                        excerpts.append(MatchExcerpt(safe_loc, snip, line_no=0, col_start=cs, col_end=ce))
                 if status == "partial":
                     break
     except PermissionError:
@@ -943,7 +1162,7 @@ def _search_single_file(
         return _search_ooxml(native_p, needle_cf=needle_cf, compiled=compiled)
 
     if ext in _PDF_EXTS:
-        pdf_text, pdf_status = _extract_pdf_text(path, native_p)
+        pdf_text, pdf_status = _extract_pdf_text(path, native_p, cancel_event=cancel_event)
         if pdf_status == "denied":
             return 0, [], "denied"
         if pdf_status == "scanned":
@@ -982,13 +1201,30 @@ def _search_single_file(
             excerpts = []
             read_total = 0
             partial = False
-            for line_no, raw_line in enumerate(fh, start=1):
+            line_no = 0
+            while read_total < MAX_TEXT_BYTES:
                 if cancel_event is not None and (line_no & 63) == 0 and cancel_event.is_set():
                     break
+                remaining = MAX_TEXT_BYTES - read_total
+                raw_line = fh.readline(min(MAX_LINE_SCAN_CHARS * 4 + 1, remaining + 1))
+                if not raw_line:
+                    break
+                line_no += 1
                 read_total += len(raw_line)
                 if read_total > MAX_TEXT_BYTES:
+                    raw_line = raw_line[: max(0, len(raw_line) - (read_total - MAX_TEXT_BYTES))]
                     partial = True
-                    break
+                # Drain tail of oversized single line in bounded chunks so line numbering stays accurate
+                if not raw_line.endswith(b"\n") and not partial:
+                    partial = True
+                    while read_total < MAX_TEXT_BYTES:
+                        skip_rem = MAX_TEXT_BYTES - read_total
+                        extra = fh.readline(min(65536, skip_rem + 1))
+                        if not extra:
+                            break
+                        read_total += len(extra)
+                        if extra.endswith(b"\n"):
+                            break
                 try:
                     line = raw_line.decode("utf-8")
                 except UnicodeDecodeError:
@@ -1002,6 +1238,9 @@ def _search_single_file(
                     if len(excerpts) < MAX_EXCERPTS_PER_FILE:
                         snip, cs, ce = _window_excerpt(line, s, e)
                         excerpts.append(MatchExcerpt(f"L{line_no:04d}", snip, line_no=line_no, col_start=cs, col_end=ce))
+                if read_total >= MAX_TEXT_BYTES:
+                    partial = True
+                    break
             return hits, excerpts, ("partial" if partial else "ok")
     except PermissionError:
         return 0, [], "denied"
@@ -1406,6 +1645,12 @@ def _run_rg_directory_search(
                     proc.terminate()
                 except OSError:
                     pass
+                watchdog_done.wait(timeout=0.2)
+                if proc.poll() is None:
+                    try:
+                        proc.kill()
+                    except OSError:
+                        pass
                 return
             if max_seconds > 0 and (clock() - t_start) >= max_seconds:
                 timed_out.set()
@@ -1413,11 +1658,14 @@ def _run_rg_directory_search(
                     proc.terminate()
                 except OSError:
                     pass
+                watchdog_done.wait(timeout=0.2)
+                if proc.poll() is None:
+                    try:
+                        proc.kill()
+                    except OSError:
+                        pass
                 return
-            if cancel_event is not None:
-                cancel_event.wait(timeout=0.05)
-            else:
-                watchdog_done.wait(timeout=0.05)
+            watchdog_done.wait(timeout=0.04)
 
     wd = threading.Thread(target=_watchdog, daemon=True)
     wd.start()
@@ -1961,11 +2209,31 @@ def build_match_centered_preview(
             fh.seek(0)
             read_total = 0
             found_target = False
-            for cur_no, raw_line in enumerate(fh, start=1):
-                read_total += len(raw_line)
-                if read_total > MAX_MATCH_PREVIEW_BYTES:
-                    truncated = True
+            cur_no = 0
+            while read_total < MAX_MATCH_PREVIEW_BYTES:
+                remaining = MAX_MATCH_PREVIEW_BYTES - read_total
+                raw_line = fh.readline(min(65536, remaining + 1))
+                if not raw_line:
                     break
+                cur_no += 1
+                read_total += len(raw_line)
+                line_capped = False
+                if read_total > MAX_MATCH_PREVIEW_BYTES:
+                    raw_line = raw_line[: max(0, len(raw_line) - (read_total - MAX_MATCH_PREVIEW_BYTES))]
+                    truncated = True
+                    line_capped = True
+                if not raw_line.endswith(b"\n") and not line_capped:
+                    # Drain rest of huge line in bounded chunks without allocating >64 KiB
+                    while read_total < MAX_MATCH_PREVIEW_BYTES:
+                        skip_rem = MAX_MATCH_PREVIEW_BYTES - read_total
+                        extra = fh.readline(min(65536, skip_rem + 1))
+                        if not extra:
+                            break
+                        read_total += len(extra)
+                        if extra.endswith(b"\n"):
+                            break
+                    if read_total >= MAX_MATCH_PREVIEW_BYTES:
+                        truncated = True
                 if cur_no < lo:
                     continue
                 if cur_no > hi:
@@ -1979,6 +2247,8 @@ def build_match_centered_preview(
                 if cur_no == line_no:
                     found_target = True
                 context.append(f"{marker} L{cur_no:04d} │ {clean_ln}")
+                if truncated:
+                    break
             if not found_target and truncated:
                 context.append(f"(Line L{line_no:04d} beyond 4 MiB preview cap — press e to open)")
     except PermissionError:

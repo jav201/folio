@@ -36,8 +36,8 @@ ANCHORS = [
     (
         "R-SRCH-003",
         "search.py",
-        "    if ext in _PDF_EXTS:\n        pdf_text, pdf_status = _extract_pdf_text(path, native_p)",
-        "    if False and ext in _PDF_EXTS:\n        pdf_text, pdf_status = _extract_pdf_text(path, native_p)",
+        "    if ext in _PDF_EXTS:\n        pdf_text, pdf_status = _extract_pdf_text(path, native_p, cancel_event=cancel_event)",
+        "    if False and ext in _PDF_EXTS:\n        pdf_text, pdf_status = _extract_pdf_text(path, native_p, cancel_event=cancel_event)",
     ),
     (
         "R-SRCH-004",

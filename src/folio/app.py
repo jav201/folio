@@ -565,7 +565,7 @@ class FolioCommands(Provider):
             ("Delete folder group (migrate to General)", f"Delete '{app.active_group}' and keep all folders in General", app.action_delete_group),
             ("Pin / unpin folder (p)", f"Toggle folder in group '{app.active_group}' [1]-[9]", app.action_pin_toggle),
             ("Instant filename filter (/)", "Focus instant filename/path filter (supports ext: and regex)", app.action_focus_filter),
-            ("Content search (Ctrl+F)", "Search text, binary ASCII/UTF-16LE, OOXML, and PDF files in Workbench or Explorer", app.action_content_search),
+            ("Content search (Ctrl+F)", "Search inside files (Workbench: all formats; Explorer: rg text fast-path + ext:pdf/docx/bin)", app.action_content_search),
             ("Toggle Regex search mode (Alt+R)", f"Regular expression search ({'ON' if app.search_regex_mode else 'OFF'}) with live cheat strip", app.action_toggle_search_regex),
             ("Filter search by file extension (Alt+E)", "Insert or focus ext: token in unified search bar", app.action_focus_ext_filter),
             ("Next content match (F3 / n)", "Step Match-Centered Dossier to next match line", app.action_next_content_match),
@@ -3359,7 +3359,7 @@ class FolioApp(App[None]):
             return
         lo = max(0, min(self.explorer_visual_anchor, cur))
         hi = min(len(entries) - 1, max(self.explorer_visual_anchor, cur))
-        if pane == "center" and not self.explorer_finder_active:
+        if pane == "center" and not self.explorer_drawer_active:
             folders = self.explorer_center_listing.folders
             new_entries = [
                 entries[i]
@@ -3378,7 +3378,7 @@ class FolioApp(App[None]):
 
     def explorer_toggle_mark(self, *, pane: str = "", advance: bool = True) -> None:
         if not pane:
-            if self.explorer_finder_active:
+            if self.explorer_drawer_active:
                 pane = "right"
             else:
                 try:
@@ -3389,7 +3389,7 @@ class FolioApp(App[None]):
         if not entries:
             return
         self._explorer_clear_visual()
-        if pane == "center" and not self.explorer_finder_active:
+        if pane == "center" and not self.explorer_drawer_active:
             folders = self.explorer_center_listing.folders
             if self.explorer_folder_cursor < 0:
                 self.log_event("Cannot mark restricted or offline folders", severity="warning")
@@ -3420,6 +3420,8 @@ class FolioApp(App[None]):
         self.explorer_mark_anchor_right = cur
         if advance and cur < len(entries) - 1:
             self.explorer_right_cursor = cur + 1
+            if self.explorer_content_active:
+                self.content_match_cursor = 0
         verb = "Marked" if now_marked else "Unmarked"
         self.log_event(f"{verb} {entry.name} · {self.marked.count} in queue")
         if self.is_running:
@@ -3461,6 +3463,8 @@ class FolioApp(App[None]):
         self.marked.mark_many(batch, root_ref)
         if self.explorer_mark_anchor_right is None:
             self.explorer_mark_anchor_right = cur
+        if self.explorer_content_active and nxt != self.explorer_right_cursor:
+            self.content_match_cursor = 0
         self.explorer_right_cursor = nxt
         self.log_event(f"Range selected · {self.marked.count} in queue")
         if self.is_running:
@@ -3476,7 +3480,7 @@ class FolioApp(App[None]):
             if self.is_running:
                 self.refresh_surfaces()
             return
-        if pane == "center" and not self.explorer_finder_active:
+        if pane == "center" and not self.explorer_drawer_active:
             folders = self.explorer_center_listing.folders
             if self.explorer_folder_cursor < 0:
                 self.log_event("Cannot start visual range: all folders restricted or offline", severity="warning")
@@ -3506,7 +3510,7 @@ class FolioApp(App[None]):
         entries, root_ref = self._explorer_entries_for_pane(pane)
         if not entries:
             return
-        if pane == "center" and not self.explorer_finder_active:
+        if pane == "center" and not self.explorer_drawer_active:
             folders = self.explorer_center_listing.folders
             entries = [e for e, f in zip(entries, folders) if f.access == "ok"]
             if not entries:
@@ -3525,7 +3529,7 @@ class FolioApp(App[None]):
             return
         if idx < 0 or idx >= len(entries):
             return
-        is_center = pane == "center" and not self.explorer_finder_active
+        is_center = pane == "center" and not self.explorer_drawer_active
         if is_center and not self._explorer_center_is_accessible(idx):
             return
         self._explorer_clear_visual()
@@ -3565,6 +3569,8 @@ class FolioApp(App[None]):
                 lo, hi = min(anchor, idx), max(anchor, idx)
                 batch = entries[lo : hi + 1]
                 self.marked.mark_many(batch, root_ref)
+                if self.explorer_content_active and idx != self.explorer_right_cursor:
+                    self.content_match_cursor = 0
                 self.explorer_right_cursor = idx
             self.log_event(f"Range marked {len(batch)} item(s) · {self.marked.count} in queue")
             if self.is_running:
@@ -3575,6 +3581,8 @@ class FolioApp(App[None]):
             self.explorer_mark_anchor_center = idx
             self._explorer_sync_right_listing()
         else:
+            if self.explorer_content_active and idx != self.explorer_right_cursor:
+                self.content_match_cursor = 0
             self.explorer_right_cursor = idx
             self.explorer_mark_anchor_right = idx
         if ctrl:
@@ -3807,7 +3815,7 @@ class FolioApp(App[None]):
             self.explorer_content_engine = ev.engine
             self._refresh_search_chrome(self.size.width or 120)
             self.query_one("#explorer-right", ExplorerFilesFinderPane).refresh()
-            if self.is_big_screen and self.explorer_content_hits:
+            if self.is_big_screen and self.explorer_content_hits and not self._is_pane_b_active():
                 self._refresh_explorer_dossier()
             return
         if isinstance(ev, SearchFinished):
@@ -3998,7 +4006,7 @@ class FolioApp(App[None]):
             self.log_event(f"Explorer mode · Miller crawler at {self.explorer_dir}")
         else:
             self._cancel_explorer_find()
-            self._cancel_explorer_content()
+            self._clear_explorer_content(refresh=False, clear_input=False)
             self._cancel_explorer_nav_workers()
             self._cancel_explorer_preview()
             self._explorer_clear_visual()
@@ -4306,7 +4314,7 @@ class FolioApp(App[None]):
         self.run_worker(_read_file, name=f"explorer-pv-{gen}", group="folio-explorer-preview", thread=True, exclusive=False)
 
     def _refresh_explorer_dossier(self, *, force: bool = False) -> None:
-        if self.view_mode != "explorer" or not self.is_big_screen:
+        if self.view_mode != "explorer" or not self.is_big_screen or self._is_pane_b_active():
             return
         insp = self.query_one("#inspector", DossierInspector)
         name, path, is_dir, size, modified, filetype, is_link, grp, existing_listing, is_finder = (
@@ -4577,7 +4585,10 @@ class FolioApp(App[None]):
             elif self.search_input_mode == "content":
                 badge.append("Enter runs · Alt+R .* · Alt+E ext:" if not narrow else "↵ · Alt+R .*", style=str(pal["source"]))
             else:
-                root_lbl = Path(self.explorer_find_root or self.explorer_dir).name or (self.explorer_find_root or self.explorer_dir or "root")
+                root_lbl = _single_line(
+                    Path(self.explorer_find_root or self.explorer_dir).name
+                    or (self.explorer_find_root or self.explorer_dir or "root")
+                )
                 badge.append(
                     f"ROOT:{clip(root_lbl, 12).rstrip()} · ^F Content · Alt+R .*" if not narrow else "^F Cont · Alt+R .*",
                     style=str(pal["dim"]),
@@ -4764,10 +4775,13 @@ class FolioApp(App[None]):
             self.query_one("#top-bar", Static).update(top)
 
             inp = self.query_one("#filter-input", Input)
-            root_lbl = Path(
-                (self.explorer_content_root if self.search_input_mode == "content" else self.explorer_find_root)
-                or self.explorer_dir
-            ).name or (self.explorer_dir or "root")
+            root_lbl = _single_line(
+                Path(
+                    (self.explorer_content_root if self.search_input_mode == "content" else self.explorer_find_root)
+                    or self.explorer_dir
+                ).name
+                or (self.explorer_dir or "root")
+            )
             if self.search_input_mode == "content":
                 inp.placeholder = (
                     f"Ctrl+F content search under {root_lbl} (ext:a2l,c · Alt+R regex) · Enter runs"
@@ -5494,7 +5508,8 @@ class FolioApp(App[None]):
             self.log_event(f"Pane B <- [{slot}] {bm.label}")
             return
         if self.view_mode == "explorer":
-            self._cancel_explorer_find()
+            self._clear_explorer_finder(refresh=False, clear_input=False)
+            self._clear_explorer_content(refresh=False, clear_input=False)
             self.explorer_places_rail = False
             self.view_mode = "workbench"
         self.load_folder(bm.path)
@@ -5852,7 +5867,7 @@ class FolioApp(App[None]):
                 if (
                     not self._is_pane_b_active()
                     and self.view_mode == "explorer"
-                    and not self.explorer_finder_active
+                    and not self.explorer_drawer_active
                     and self.explorer_dir
                     and norm_key(cur.path) == norm_key(self.explorer_dir)
                 ):
@@ -5974,7 +5989,7 @@ class FolioApp(App[None]):
                 elif self.view_mode == "explorer":
                     self._explorer_folder_cache.clear()
                     self._explorer_dossier_sig = None
-                    if not self.explorer_finder_active:
+                    if not self.explorer_drawer_active:
                         self._explorer_sync_right_listing(preserve_file=str(created))
                         if self.dual_open and self.pane_b_dir:
                             self.pane_b_refresh(refresh=False)
@@ -6023,7 +6038,7 @@ class FolioApp(App[None]):
                 elif self.view_mode == "explorer":
                     self._explorer_folder_cache.clear()
                     self._explorer_dossier_sig = None
-                    if not self.explorer_finder_active and self.explorer_dir and norm_key(parent) == norm_key(self.explorer_dir):
+                    if not self.explorer_drawer_active and self.explorer_dir and norm_key(parent) == norm_key(self.explorer_dir):
                         if self.dual_open and self.pane_b_dir:
                             self.pane_b_refresh(refresh=False)
                         self._explorer_load_dir(self.explorer_dir, select_child=str(created))
@@ -6119,6 +6134,9 @@ class FolioApp(App[None]):
             self.pane_b_cycle_sort()
             return
         if self.view_mode == "explorer":
+            if self.explorer_content_active:
+                self.log_event("Content matches are ordered by discovery · press Esc to return to folder sort")
+                return
             if self.explorer_finder_active:
                 self.explorer_cycle_find_sort()
                 return
@@ -6142,6 +6160,9 @@ class FolioApp(App[None]):
 
     def action_cycle_other_explorer_sort(self) -> None:
         if self.view_mode != "explorer":
+            return
+        if self.explorer_content_active:
+            self.log_event("Content matches are ordered by discovery · press Esc to return to folder sort")
             return
         if self.explorer_finder_active:
             self.explorer_cycle_find_sort()

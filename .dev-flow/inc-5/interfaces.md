@@ -131,7 +131,7 @@ StreamSearchEvent = SearchProgress | SearchFinished
 - `search_directory_content(root, query: SearchQuery, generation: int, *, cancel_event=None, on_event=None, rg_path=None, use_rg=True, max_dirs=..., max_seconds=..., max_depth=..., max_hits=..., show_hidden=False, stay_on_filesystem=True, dev_for_path=None, health_cache=None, clock=time.monotonic) -> SearchFinished` (`F-3`, `F-8`)
   - Returns immediately on invalid regex (`stop_reason="invalid_regex"`) or empty pattern.
   - Treats `health_cache` strictly **read-only** (`PathHealthCache | Mapping[str, AccessState] | None`; never writes off-thread!).
-  - Uses `rg` fast-path for text search ONLY when: `use_rg` is True, `rg_bin` is found, `safe_is_dir(root)` is True, `dev_for_path is None`, and NO requested extension is in `_NON_TEXT_EXTS` (`.pdf`, `.docx`, `.xlsx`, `.pptx`, `.bin`, `.s19`, `.hex`, `.elf`, `.dll`, `.exe`).
+  - Uses `rg` fast-path for text search ONLY when: `use_rg` is True, `rg_bin` is found, `safe_is_dir(root)` is True, `dev_for_path is None`, and NO requested extension is in `_NON_TEXT_EXTS` (`.pdf`, `.docx`, `.xlsx`, `.pptx`, `.bin`, `.s19`, `.hex`, `.elf`, `.dll`, `.exe`). Explicit non-text filters (e.g. `ext:pdf`, `ext:docx`, `ext:bin`) or Workbench `Ctrl+F` route directly to the pure-Python binary/OOXML/PDF scanner; unfiltered Explorer `rg` fast-path is intentionally text-first for speed (`F-22`).
   - Pinned `rg` argv (`shell=False`, `stdin=DEVNULL`, `stderr=DEVNULL`):
     `[rg_bin, "--no-config", "--json", "--no-heading", "--line-number", "--column", "--no-follow", "--no-messages", "--max-filesize", "16M", ("--case-sensitive" if query.case_sensitive else "--ignore-case")]`
     + (`["-F"]` when literal)

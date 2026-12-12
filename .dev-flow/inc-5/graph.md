@@ -70,7 +70,7 @@ search_directory_content
 req: R-SRCH-004
 in: str root; SearchQuery query; int generation; Event? cancel_event; Callable? on_event; str? rg_path; bool use_rg
 out: SearchFinished
-func: executes directory content search via argv-only ripgrep with `--` flag separation when available for text search and falls back to pure-Python anti-hang walker skipping restricted/offline dirs
+func: executes text-first directory content search via argv-only ripgrep with `--` flag separation when available and falls back to pure-Python anti-hang binary/OOXML/PDF walker for absent rg, exit-2 regexes, or explicit non-text extension filters while skipping restricted/offline dirs
 module: src/folio/search.py
 examples: (T-148) pattern `"-e"` with `rg` runs with `["--", "-e"]` without flag injection; missing `rg` falls back to pure Python skipping chmod 000 dir
 

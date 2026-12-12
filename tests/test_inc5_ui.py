@@ -107,7 +107,7 @@ async def _wait_for_find(app: FolioApp, pilot: Any, timeout: float = 4.0) -> Non
 async def _wait_for_wb_search(app: FolioApp, pilot: Any, timeout: float = 4.0) -> None:
     await pilot.pause()
     for _ in range(int(timeout * 40)):
-        if not getattr(app, "search_running", False):
+        if not getattr(app, "content_search_running", False):
             await pilot.pause()
             return
         await asyncio.sleep(0.025)
@@ -1566,6 +1566,7 @@ async def test_contextual_n_and_N_step_active_content_matches_in_workbench_and_e
         assert not isinstance(app.screen, NamePromptModal)
         assert app.content_match_cursor == 0
 
+
         # 2. Explorer with active content matches -> `n`/`N` step matches without opening NamePromptModal
         await pilot.press("f")
         await pilot.pause()
@@ -1594,3 +1595,124 @@ async def test_contextual_n_and_N_step_active_content_matches_in_workbench_and_e
         await pilot.pause()
         assert not isinstance(app.screen, NamePromptModal)
         assert app.content_match_cursor == 0
+
+
+@pytest.mark.asyncio
+async def test_e5_f13_f14_f15_f16_f18_explorer_content_state_machine_and_pane_b(tmp_path: Path) -> None:
+    """E5 regressions covering F-13 (jump_pin), F-14 (mark/sort), F-15 (Pane B), F-16 (toggle f), F-18 (click cursor)."""
+    ws = _build_multiline_match_workspace(tmp_path)
+    ws2 = tmp_path / "other_ws"
+    ws2.mkdir()
+    (ws2 / "clean.txt").write_text("nothing here\n", encoding="utf-8")
+
+    bm_file = tmp_path / "_isolated_folio_home" / "bookmarks.json"
+    from folio.bookmarks import BookmarkStore
+    store = BookmarkStore(storage_path=bm_file)
+    store.pin(str(ws2), label="OtherWS", group="General")
+
+    app = _make_app(tmp_path, ws, explore=True, layout_mode="big")
+    app.bookmarks = store
+
+    async with app.run_test(size=(150, 38), notifications=False) as pilot:
+        await pilot.pause()
+        await pilot.press("ctrl+f")
+        await pilot.pause()
+        inp = app.query_one("#filter-input", Input)
+        inp.value = "TARGET_TOKEN"
+        await pilot.press("enter")
+        await _wait_for_explorer_content(app, pilot)
+        await pilot.pause()
+        assert app.explorer_content_active is True
+        assert len(app.explorer_content_hits) == 2
+
+        # F-18: Advance content_match_cursor then click another hit -> resets content_match_cursor to 0
+        app.explorer_set_right_cursor(0)
+        app.content_match_cursor = 1
+        app.explorer_click_select("right", 1)
+        await pilot.pause()
+        assert app.explorer_right_cursor == 1
+        assert app.content_match_cursor == 0
+
+        # F-14: explorer_toggle_mark() with default pane marks the highlighted ContentHit (index 1), not folder 0
+        app.explorer_toggle_mark()
+        await pilot.pause()
+        assert app.marked.contains(app.explorer_content_hits[1].path)
+
+        # F-15: Streaming SearchProgress must NOT overwrite Pane B Dossier when Pane B is active
+        await pilot.press("S")
+        await pilot.pause()
+        await pilot.press("backslash")
+        await pilot.pause()
+        assert app._is_pane_b_active() is True
+        insp_before = app.query_one("#inspector", DossierInspector).query_one("#inspector-body", Static).render().plain
+        assert "PANE B DOSSIER" in insp_before
+        from folio.app import ExplorerContentEventMessage
+        from folio.search import SearchProgress
+        app.post_message(
+            ExplorerContentEventMessage(
+                SearchProgress(
+                    generation=app.explorer_content_generation,
+                    seq=app.explorer_content_last_seq + 1,
+                    query="TARGET_TOKEN",
+                    hits=app.explorer_content_hits,
+                    searched_files=2,
+                    dirs_scanned=1,
+                    engine="py",
+                )
+            )
+        )
+        await pilot.pause()
+        insp_after = app.query_one("#inspector", DossierInspector).query_one("#inspector-body", Static).render().plain
+        assert "PANE B DOSSIER" in insp_after
+        await pilot.press("S")
+        await pilot.pause()
+
+        # F-16: Toggling Explorer -> Workbench (`f`) clears explorer_content_active cleanly
+        await pilot.press("f")
+        await pilot.pause()
+        assert app.view_mode == "workbench"
+        assert app.explorer_content_active is False
+
+        # F-13: action_jump_pin from Explorer cancels & clears explorer_content_active
+        await pilot.press("f")
+        await pilot.pause()
+        await pilot.press("ctrl+f")
+        await pilot.pause()
+        inp.value = "TARGET_TOKEN"
+        await pilot.press("enter")
+        await _wait_for_explorer_content(app, pilot)
+        await pilot.pause()
+        assert app.explorer_content_active is True
+        app.action_jump_pin(1)
+        await pilot.pause()
+        assert app.view_mode == "workbench"
+        assert app.explorer_content_active is False
+
+
+@pytest.mark.asyncio
+async def test_e5_f20_cjk_wide_chars_preserve_shaded_metadata_column(tmp_path: Path) -> None:
+    """E5 regression for F-20: CJK wide chars keep panel-shaded HITS / SIZE metadata visible inside width."""
+    ws = tmp_path / "cjk_ws"
+    ws.mkdir()
+    cjk_file = ws / "日本語テストファイル名.txt"
+    cjk_file.write_text("データ設定値 TORQUE_CJK 確認文字列テスト長いテキスト\n", encoding="utf-8")
+
+    app = _make_app(tmp_path, ws, explore=True)
+    async with app.run_test(size=(120, 34), notifications=False) as pilot:
+        await pilot.pause()
+        await pilot.press("ctrl+f")
+        await pilot.pause()
+        inp = app.query_one("#filter-input", Input)
+        inp.value = "TORQUE_CJK"
+        await pilot.press("enter")
+        await _wait_for_explorer_content(app, pilot)
+        await pilot.pause()
+
+        pane = app.query_one("#explorer-right", ExplorerFilesFinderPane)
+        rendered = pane.render()
+        w = pane.content_size.width
+        hit_rows = [ln for ln in rendered.plain.splitlines() if "TORQUE_CJK" in ln or "日本語" in ln]
+        assert hit_rows
+        for ln in hit_rows:
+            assert cell_len(ln) <= w
+            assert "1×" in ln, f"F-20: CJK wide chars pushed HITS column off-screen: {ln!r}"

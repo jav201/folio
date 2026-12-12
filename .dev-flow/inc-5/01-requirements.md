@@ -32,7 +32,7 @@
 ### R-SRCH-004 Ripgrep fast-path directory content search with flag-injection separation and Python fallback
 
 - **Story:** US-7
-- **Statement:** When directory content search executes under a root folder, the system shall invoke `ripgrep` via argument list with `--` flag separation on hosts with `ripgrep` available for text search and fall back to the pure-Python streaming scanner otherwise and enforce budgets and restricted-folder skipping.
+- **Statement:** When directory content search executes under a root folder, the system shall invoke `ripgrep` via argument list with `--` flag separation on hosts with `ripgrep` available for text search and fall back to the pure-Python streaming scanner for absent `ripgrep`, unsupported regex syntax, or explicit non-text extension filters (`ext:pdf`, `ext:docx`, `ext:bin`) and enforce budgets and restricted-folder skipping.
 - **Pass threshold:** 4/4 directory search and security invariants
 - **Negative control:** a mutant that omits `--` before hyphen-prefixed patterns or skips pure-Python fallback
 

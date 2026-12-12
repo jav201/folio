@@ -1,31 +1,31 @@
 mutant-run: 10 mutant(s)
 R-SRCH-001: KILLED
-    1 failed in 0.38s
+    1 failed in 0.44s
 
 R-SRCH-002: KILLED
-    1 failed, 7 passed in 0.40s
+    1 failed, 7 passed in 0.43s
 
 R-SRCH-003: KILLED
-    1 failed, 12 passed in 0.49s
+    1 failed, 12 passed in 0.50s
 
 R-SRCH-004: KILLED
     1 failed, 16 passed in 0.55s
 
 R-SRCH-005: KILLED
-    1 failed, 21 passed in 0.54s
+    1 failed, 21 passed in 0.55s
 
 R-SRCH-006: KILLED
-    1 failed, 29 passed in 4.80s
+    1 failed, 31 passed in 4.62s
 
 R-SRCH-007: KILLED
-    1 failed, 33 passed in 7.36s
+    1 failed, 35 passed in 7.31s
 
 R-SRCH-008: KILLED
-    1 failed, 37 passed in 9.64s
+    1 failed, 39 passed in 9.50s
 
 R-SRCH-009: KILLED
-    1 failed, 42 passed in 13.44s
+    1 failed, 44 passed in 13.23s
 
 R-SRCH-010: KILLED
-    1 failed, 27 passed in 3.04s
+    1 failed, 29 passed in 3.05s
 
