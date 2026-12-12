@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import ctypes
+import errno
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -15,8 +17,16 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable, Sequence
 
+from folio.fs_safe import (
+    is_valid_path_input,
+    probe_dir_access,
+    safe_exists,
+    safe_is_dir,
+    safe_resolve,
+    safe_stat,
+    to_native_path,
+)
 from folio.models import norm_key
-from folio.scanner import native_path
 
 POLICIES = ("keep_both", "skip", "overwrite")
 POLICY_LABELS: dict[str, str] = {
@@ -78,31 +88,47 @@ class OperationOutcome:
     cancelled: bool = False
 
 
+def _safe_norm_key(path: str | Path) -> str:
+    """Normalize a path key safely, returning '' on invalid input or deleted-CWD errors."""
+    if not is_valid_path_input(path):
+        return ""
+    try:
+        return norm_key(str(path))
+    except (OSError, RuntimeError, ValueError):
+        return ""
+
+
 def _measure_size(path: Path) -> int:
-    if path.is_symlink() or path.is_file():
-        try:
-            return path.lstat().st_size
-        except OSError:
-            return 0
+    st = safe_stat(path, follow_symlinks=False)
+    if st is None:
+        return 0
+    if stat.S_ISLNK(st.st_mode) or stat.S_ISREG(st.st_mode):
+        return int(st.st_size)
+    if not stat.S_ISDIR(st.st_mode):
+        return int(st.st_size)
     total = 0
     try:
-        for root, _dirs, files in os.walk(path, followlinks=False):
+        native = to_native_path(path)
+        if not native:
+            return 0
+        for root, _dirs, files in os.walk(native, followlinks=False):
             for fname in files:
-                try:
-                    total += os.lstat(os.path.join(root, fname)).st_size
-                except OSError:
-                    pass
-    except OSError:
+                fst = safe_stat(os.path.join(root, fname), follow_symlinks=False)
+                if fst is not None:
+                    total += int(fst.st_size)
+    except (PermissionError, OSError, RuntimeError, ValueError):
         pass
     return total
 
 
 def _is_same_or_descendant(parent: Path, candidate: Path) -> bool:
+    p_norm = _safe_norm_key(str(parent))
+    c_norm = _safe_norm_key(str(candidate))
+    if not p_norm or not c_norm:
+        return False
     try:
-        p_norm = norm_key(str(parent))
-        c_norm = norm_key(str(candidate))
         return os.path.commonpath((p_norm, c_norm)) == p_norm
-    except ValueError:
+    except (OSError, ValueError):
         return False
 
 
@@ -117,8 +143,8 @@ def resolve_keep_both_path(dest_path: Path, reserved: set[str]) -> Path:
     while True:
         tag = " - copy" if counter == 1 else f" - copy {counter}"
         candidate = parent / f"{stem}{tag}{suffix}"
-        key = norm_key(str(candidate))
-        if not candidate.exists() and not candidate.is_symlink() and key not in reserved:
+        key = _safe_norm_key(str(candidate))
+        if safe_stat(candidate, follow_symlinks=False) is None and (not key or key not in reserved):
             return candidate
         counter += 1
 
@@ -136,21 +162,37 @@ def plan_transfer(
     if policy not in POLICIES:
         raise ValueError(f"Unsupported collision policy: {policy}")
 
-    dest_raw = destination_dir.strip()
-    if not dest_raw or "\0" in dest_raw:
+    raw_dest_str = "" if destination_dir is None else str(destination_dir)
+    dest_raw = raw_dest_str.strip()
+    if not is_valid_path_input(dest_raw):
         return OperationPlan(verb_u, dest_raw, policy, (), 0, 0, 0, None, destination_error="Enter a destination folder path.")
 
-    dest_path = Path(dest_raw).expanduser()
-    if not dest_path.exists():
-        return OperationPlan(verb_u, str(dest_path), policy, (), 0, 0, 0, None, destination_error="Destination folder does not exist.")
-    if not dest_path.is_dir() or dest_path.is_symlink():
-        return OperationPlan(verb_u, str(dest_path), policy, (), 0, 0, 0, None, destination_error="Destination must be a real directory.")
+    try:
+        dest_path = Path(dest_raw).expanduser()
+    except (PermissionError, OSError, RuntimeError, ValueError) as exc:
+        return OperationPlan(verb_u, dest_raw, policy, (), 0, 0, 0, None, destination_error=f"Destination path is invalid: {exc}")
 
-    dest_resolved = dest_path.resolve()
+    dest_lstat = safe_stat(dest_path, follow_symlinks=False)
+    if dest_lstat is None:
+        return OperationPlan(verb_u, str(dest_path), policy, (), 0, 0, 0, None, destination_error="Destination folder does not exist or is not accessible.")
+    if stat.S_ISLNK(dest_lstat.st_mode):
+        return OperationPlan(verb_u, str(dest_path), policy, (), 0, 0, 0, None, destination_error="Destination must be a real directory.")
+    if not safe_exists(dest_path):
+        return OperationPlan(verb_u, str(dest_path), policy, (), 0, 0, 0, None, destination_error="Destination folder does not exist.")
+    if not safe_is_dir(dest_path):
+        return OperationPlan(verb_u, str(dest_path), policy, (), 0, 0, 0, None, destination_error="Destination must be a real directory.")
+    if probe_dir_access(dest_path) != "ok":
+        return OperationPlan(verb_u, str(dest_path), policy, (), 0, 0, 0, None, destination_error="Destination folder is not accessible.")
+
+    try:
+        dest_resolved = dest_path.resolve()
+    except (PermissionError, OSError, RuntimeError, ValueError) as exc:
+        return OperationPlan(verb_u, str(dest_path), policy, (), 0, 0, 0, None, destination_error=f"Destination folder cannot be resolved: {exc}")
+
     free_bytes: int | None = None
     try:
         free_bytes = shutil.disk_usage(dest_resolved).free
-    except OSError:
+    except (PermissionError, OSError, RuntimeError, ValueError):
         free_bytes = None
 
     items: list[PlannedItem] = []
@@ -160,19 +202,46 @@ def plan_transfer(
     blocked = 0
 
     for raw_src in source_paths:
-        src = Path(raw_src)
-        name = src.name or str(src)
-        if not src.exists() and not src.is_symlink():
+        if not is_valid_path_input(raw_src):
             blocked += 1
-            items.append(PlannedItem(str(src), name, "file", 0, str(dest_resolved / name), "", False, "Source no longer exists"))
+            raw_label = "" if raw_src is None else str(raw_src)
+            items.append(PlannedItem(raw_label, raw_label, "file", 0, "", "", False, "Invalid source path"))
             continue
 
-        is_dir = src.is_dir() and not src.is_symlink()
+        src = Path(raw_src)
+        name = src.name or str(src)
+        src_lstat = safe_stat(src, follow_symlinks=False)
+        if src_lstat is None:
+            blocked += 1
+            items.append(PlannedItem(str(src), name, "file", 0, str(dest_resolved / name), "", False, "Source no longer exists or is not accessible"))
+            continue
+
+        is_link = stat.S_ISLNK(src_lstat.st_mode)
+        if is_link:
+            try:
+                src.resolve()
+            except RuntimeError as exc:
+                blocked += 1
+                items.append(PlannedItem(str(src), name, "file", 0, str(dest_resolved / name), "", False, f"Symlink loop: {exc}"))
+                continue
+            except OSError as exc:
+                if getattr(exc, "errno", None) == errno.ELOOP:
+                    blocked += 1
+                    items.append(PlannedItem(str(src), name, "file", 0, str(dest_resolved / name), "", False, f"Symlink loop: {exc}"))
+                    continue
+        is_dir = (not is_link) and stat.S_ISDIR(src_lstat.st_mode)
         kind = "folder" if is_dir else "file"
+        if is_dir and probe_dir_access(src) != "ok":
+            blocked += 1
+            items.append(PlannedItem(str(src), name, kind, 0, str(dest_resolved / name), "", False, "Source folder is not accessible"))
+            continue
+
         size = _measure_size(src)
         total_bytes += size
         raw_target = dest_resolved / name
-        same_exact = norm_key(str(src)) == norm_key(str(raw_target))
+        src_key = _safe_norm_key(str(src))
+        raw_target_key = _safe_norm_key(str(raw_target))
+        same_exact = bool(src_key and raw_target_key and src_key == raw_target_key)
 
         if is_dir and _is_same_or_descendant(src, dest_resolved):
             blocked += 1
@@ -188,8 +257,7 @@ def plan_transfer(
             )
             continue
 
-        target_key = norm_key(str(raw_target))
-        exists = raw_target.exists() or raw_target.is_symlink() or (target_key in reserved)
+        exists = (safe_stat(raw_target, follow_symlinks=False) is not None) or (bool(raw_target_key) and raw_target_key in reserved)
         if exists:
             collisions += 1
             if policy == "keep_both":
@@ -207,7 +275,9 @@ def plan_transfer(
         else:
             final_target = raw_target
 
-        reserved.add(norm_key(str(final_target)))
+        final_key = _safe_norm_key(str(final_target))
+        if final_key:
+            reserved.add(final_key)
         items.append(
             PlannedItem(
                 source=str(src),
@@ -327,7 +397,7 @@ _WINDOWS_ILLEGAL_CHARS = frozenset('<>:"|?*')
 
 
 def _validate_single_name(name: str, kind_label: str) -> str:
-    cleaned = name.strip()
+    cleaned = ("" if name is None else str(name)).strip()
     if not cleaned:
         raise FileOpError(f"Enter a {kind_label} name.")
     if "\0" in cleaned or "/" in cleaned or "\\" in cleaned:
@@ -348,55 +418,80 @@ def _validate_single_name(name: str, kind_label: str) -> str:
 
 def safe_rename(source_path: str | Path, new_name: str) -> Path:
     """Rename a file or folder within its parent directory, refusing silent overwrites."""
+    if not is_valid_path_input(source_path):
+        raise FileOpError("Source path is empty or invalid.")
     src = Path(source_path)
-    if not src.exists() and not src.is_symlink():
-        raise FileOpError(f"Item does not exist: {src}")
+    native_src = to_native_path(src)
+    if not native_src:
+        raise FileOpError("Source path is empty or invalid.")
+    if safe_stat(src, follow_symlinks=False) is None:
+        raise FileOpError(f"Item does not exist or is not accessible: {src}")
     cleaned = _validate_single_name(new_name, "new")
     target = src.parent / cleaned
-    if norm_key(str(src)) == norm_key(str(target)) and src.name == cleaned:
+    native_target = to_native_path(target)
+    if not native_target:
+        raise FileOpError("Target path is invalid.")
+    src_key = _safe_norm_key(str(src))
+    target_key = _safe_norm_key(str(target))
+    if src_key and target_key and src_key == target_key and src.name == cleaned:
         raise FileOpError("New name is identical to the current name.")
-    if (target.exists() or target.is_symlink()) and norm_key(str(src)) != norm_key(str(target)):
+    if safe_stat(target, follow_symlinks=False) is not None and (not src_key or src_key != target_key):
         raise FileOpError(f"An item named '{cleaned}' already exists here.")
     try:
-        src.rename(target)
-    except OSError as exc:
+        Path(native_src).rename(Path(native_target))
+    except (PermissionError, OSError, RuntimeError, ValueError) as exc:
         raise FileOpError(f"Rename failed: {exc}") from exc
     return target
 
 
 def safe_create_folder(parent_dir: str | Path, folder_name: str) -> Path:
     """Create a single new subfolder inside `parent_dir`, refusing path traversal or duplicates."""
+    if not is_valid_path_input(parent_dir):
+        raise FileOpError("Parent folder path is empty or invalid.")
     parent = Path(parent_dir)
-    if not parent.exists() or not parent.is_dir():
-        raise FileOpError(f"Parent folder does not exist: {parent}")
+    if not safe_is_dir(parent):
+        raise FileOpError(f"Parent folder does not exist or is not accessible: {parent}")
     cleaned = _validate_single_name(folder_name, "folder")
     target = parent / cleaned
-    if target.exists() or target.is_symlink():
+    native_target = to_native_path(target)
+    if not native_target:
+        raise FileOpError("Target folder path is invalid.")
+    if safe_stat(target, follow_symlinks=False) is not None:
         raise FileOpError(f"'{cleaned}' already exists in {parent.name}.")
     try:
-        target.mkdir(exist_ok=False)
-    except OSError as exc:
+        Path(native_target).mkdir(exist_ok=False)
+    except FileExistsError as exc:
+        raise FileOpError(f"'{cleaned}' already exists in {parent.name}.") from exc
+    except (PermissionError, OSError, RuntimeError, ValueError) as exc:
         raise FileOpError(f"Could not create folder: {exc}") from exc
     return target
 
 
 def safe_create_file(parent_dir: str | Path, file_name: str) -> Path:
     """Atomically create an empty file using the exact literal name & extension (never appends .txt)."""
+    if not is_valid_path_input(parent_dir):
+        raise FileOpError("Parent folder path is empty or invalid.")
     parent = Path(parent_dir)
-    if not parent.exists() or not parent.is_dir():
-        raise FileOpError(f"Parent folder does not exist: {parent}")
+    if not safe_is_dir(parent):
+        raise FileOpError(f"Parent folder does not exist or is not accessible: {parent}")
     cleaned = _validate_single_name(file_name, "file")
     target = parent / cleaned
-    if target.exists() or target.is_symlink():
+    native_target = to_native_path(target)
+    if not native_target:
+        raise FileOpError("Target file path is invalid.")
+    if safe_stat(target, follow_symlinks=False) is not None:
         raise FileOpError(f"'{cleaned}' already exists in {parent.name}.")
     flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
     try:
-        fd = os.open(native_path(str(target)), flags, 0o666)
+        fd = os.open(native_target, flags, 0o666)
     except FileExistsError as exc:
         raise FileOpError(f"'{cleaned}' already exists in {parent.name}.") from exc
-    except OSError as exc:
+    except (PermissionError, OSError, RuntimeError, ValueError) as exc:
         raise FileOpError(f"Could not create file: {exc}") from exc
-    os.close(fd)
+    try:
+        os.close(fd)
+    except OSError:
+        pass
     return target
 
 
@@ -493,7 +588,7 @@ class TrashOutcome:
 
 
 def _normalize_zip_name(raw_name: str) -> tuple[str, str]:
-    cleaned = raw_name.strip()
+    cleaned = ("" if raw_name is None else str(raw_name)).strip()
     if not cleaned:
         return ("", "Enter a .zip archive filename.")
     if "\0" in cleaned or "/" in cleaned or "\\" in cleaned:
@@ -516,31 +611,65 @@ def plan_zip(
         raise ValueError(f"Unsupported collision policy: {policy}")
 
     norm_name, name_err = _normalize_zip_name(archive_name)
-    dest_raw = destination_dir.strip()
-    if not dest_raw or "\0" in dest_raw:
+    raw_dest_str = "" if destination_dir is None else str(destination_dir)
+    dest_raw = raw_dest_str.strip()
+    if not is_valid_path_input(dest_raw):
         return ZipPlan(norm_name, dest_raw, "", "", policy, (), 0, False, None, destination_error="Enter a destination folder path.", name_error=name_err)
 
-    dest_path = Path(dest_raw).expanduser()
-    if not dest_path.exists():
-        return ZipPlan(norm_name, str(dest_path), "", "", policy, (), 0, False, None, destination_error="Destination folder does not exist.", name_error=name_err)
-    if not dest_path.is_dir() or dest_path.is_symlink():
-        return ZipPlan(norm_name, str(dest_path), "", "", policy, (), 0, False, None, destination_error="Destination must be a real directory.", name_error=name_err)
+    try:
+        dest_path = Path(dest_raw).expanduser()
+    except (PermissionError, OSError, RuntimeError, ValueError) as exc:
+        return ZipPlan(norm_name, dest_raw, "", "", policy, (), 0, False, None, destination_error=f"Destination path is invalid: {exc}", name_error=name_err)
 
-    dest_resolved = dest_path.resolve()
+    dest_lstat = safe_stat(dest_path, follow_symlinks=False)
+    if dest_lstat is None:
+        return ZipPlan(norm_name, str(dest_path), "", "", policy, (), 0, False, None, destination_error="Destination folder does not exist or is not accessible.", name_error=name_err)
+    if stat.S_ISLNK(dest_lstat.st_mode):
+        return ZipPlan(norm_name, str(dest_path), "", "", policy, (), 0, False, None, destination_error="Destination must be a real directory.", name_error=name_err)
+    if not safe_exists(dest_path):
+        return ZipPlan(norm_name, str(dest_path), "", "", policy, (), 0, False, None, destination_error="Destination folder does not exist.", name_error=name_err)
+    if not safe_is_dir(dest_path):
+        return ZipPlan(norm_name, str(dest_path), "", "", policy, (), 0, False, None, destination_error="Destination must be a real directory.", name_error=name_err)
+    if probe_dir_access(dest_path) != "ok":
+        return ZipPlan(norm_name, str(dest_path), "", "", policy, (), 0, False, None, destination_error="Destination folder is not accessible.", name_error=name_err)
+
+    try:
+        dest_resolved = dest_path.resolve()
+    except (PermissionError, OSError, RuntimeError, ValueError) as exc:
+        return ZipPlan(norm_name, str(dest_path), "", "", policy, (), 0, False, None, destination_error=f"Destination folder cannot be resolved: {exc}", name_error=name_err)
+
     try:
         free_bytes: int | None = shutil.disk_usage(dest_resolved).free
-    except OSError:
+    except (PermissionError, OSError, RuntimeError, ValueError):
         free_bytes = None
 
     sources: list[ZipSource] = []
     total_bytes = 0
     blocked = ""
     for raw_src in source_paths:
-        src = Path(raw_src)
-        if not src.exists() and not src.is_symlink():
-            blocked = f"Source no longer exists: {src.name}"
+        if not is_valid_path_input(raw_src):
+            blocked = "Invalid source path."
             break
-        is_dir = src.is_dir() and not src.is_symlink()
+        src = Path(raw_src)
+        src_lstat = safe_stat(src, follow_symlinks=False)
+        if src_lstat is None:
+            blocked = f"Source no longer exists or is not accessible: {src.name or src}"
+            break
+        is_link = stat.S_ISLNK(src_lstat.st_mode)
+        if is_link:
+            try:
+                src.resolve()
+            except RuntimeError as exc:
+                blocked = f"Symlink loop: {exc}"
+                break
+            except OSError as exc:
+                if getattr(exc, "errno", None) == errno.ELOOP:
+                    blocked = f"Symlink loop: {exc}"
+                    break
+        is_dir = (not is_link) and stat.S_ISDIR(src_lstat.st_mode)
+        if is_dir and probe_dir_access(src) != "ok":
+            blocked = f"Source folder is not accessible: {src.name or src}"
+            break
         size = _measure_size(src)
         total_bytes += size
         sources.append(ZipSource(str(src), src.name or str(src), "folder" if is_dir else "file", size))
@@ -549,18 +678,19 @@ def plan_zip(
         return ZipPlan(norm_name, str(dest_resolved), "", "", policy, tuple(sources), total_bytes, False, free_bytes, name_error=name_err, blocked_reason=blocked)
 
     raw_archive = dest_resolved / norm_name
-    collision = raw_archive.exists() or raw_archive.is_symlink()
+    collision = safe_stat(raw_archive, follow_symlinks=False) is not None
     if collision and policy == "keep_both":
         resolved_archive = resolve_keep_both_path(raw_archive, set())
     else:
         resolved_archive = raw_archive
 
     # Guard against overwriting one of the source files directly with the archive
-    res_key = norm_key(str(resolved_archive))
-    for src_item in sources:
-        if norm_key(src_item.path) == res_key:
-            blocked = "Archive output path cannot overwrite a source file."
-            break
+    res_key = _safe_norm_key(str(resolved_archive))
+    if res_key and not blocked:
+        for src_item in sources:
+            if _safe_norm_key(src_item.path) == res_key:
+                blocked = "Archive output path cannot overwrite a source file."
+                break
 
     space_warning = ""
     if free_bytes is not None and total_bytes > free_bytes:
@@ -675,7 +805,7 @@ def execute_zip(
 
 
 def _is_safe_zip_member(dest_resolved: Path, member_name: str) -> tuple[bool, Path]:
-    """Reject Zip Slip path traversal, absolute paths, drive letters, and NUL bytes."""
+    """Reject Zip Slip path traversal, absolute paths, drive letters, symlink loops, and NUL bytes."""
     if not member_name or "\0" in member_name:
         return (False, dest_resolved)
     normalized = member_name.replace("\\", "/")
@@ -686,12 +816,17 @@ def _is_safe_zip_member(dest_resolved: Path, member_name: str) -> tuple[bool, Pa
         return (False, dest_resolved)
     if not parts:
         return (True, dest_resolved)
-    candidate = (dest_resolved.joinpath(*parts)).resolve()
     try:
-        common = os.path.commonpath((norm_key(str(dest_resolved)), norm_key(str(candidate))))
-    except ValueError:
+        dest_real = dest_resolved.resolve()
+        candidate = (dest_real.joinpath(*parts)).resolve()
+        dest_key = norm_key(str(dest_real))
+        cand_key = norm_key(str(candidate))
+        common = os.path.commonpath((dest_key, cand_key))
+    except (PermissionError, OSError, RuntimeError, ValueError):
         return (False, dest_resolved)
-    return (common == norm_key(str(dest_resolved)), candidate)
+    if common != dest_key:
+        return (False, dest_resolved)
+    return (True, candidate)
 
 
 def plan_extract(
@@ -703,32 +838,79 @@ def plan_extract(
     if policy not in POLICIES:
         raise ValueError(f"Unsupported collision policy: {policy}")
 
-    arch = Path(archive_path)
-    if not arch.exists() or not arch.is_file():
-        return ExtractPlan(str(arch), destination_dir, policy, 0, 0, 0, (), None, archive_error="Archive file does not exist.")
+    raw_arch_str = "" if archive_path is None else str(archive_path)
+    raw_dest_str = "" if destination_dir is None else str(destination_dir)
+    if not is_valid_path_input(raw_arch_str):
+        return ExtractPlan(raw_arch_str, raw_dest_str, policy, 0, 0, 0, (), None, archive_error="Enter an archive file path.")
 
-    dest_raw = destination_dir.strip()
-    if not dest_raw or "\0" in dest_raw:
+    try:
+        arch = Path(raw_arch_str).expanduser()
+    except (PermissionError, OSError, RuntimeError, ValueError) as exc:
+        return ExtractPlan(raw_arch_str, raw_dest_str, policy, 0, 0, 0, (), None, archive_error=f"Archive path is invalid: {exc}")
+
+    native_arch = to_native_path(arch)
+    if not native_arch or not safe_exists(arch):
+        return ExtractPlan(str(arch), raw_dest_str, policy, 0, 0, 0, (), None, archive_error="Archive file does not exist or is not accessible.")
+    arch_stat = safe_stat(arch, follow_symlinks=True)
+    if arch_stat is None or not stat.S_ISREG(arch_stat.st_mode):
+        return ExtractPlan(str(arch), raw_dest_str, policy, 0, 0, 0, (), None, archive_error="Archive file does not exist or is not accessible.")
+    try:
+        is_file = Path(native_arch).is_file()
+    except (PermissionError, OSError, RuntimeError, ValueError) as exc:
+        return ExtractPlan(str(arch), raw_dest_str, policy, 0, 0, 0, (), None, archive_error=f"Archive file is not accessible: {exc}")
+    if not is_file:
+        return ExtractPlan(str(arch), raw_dest_str, policy, 0, 0, 0, (), None, archive_error="Archive file does not exist.")
+
+    dest_raw = raw_dest_str.strip()
+    if not is_valid_path_input(dest_raw):
         return ExtractPlan(str(arch), dest_raw, policy, 0, 0, 0, (), None, destination_error="Enter a destination folder path.")
 
-    dest_path = Path(dest_raw).expanduser()
+    try:
+        dest_path = Path(dest_raw).expanduser()
+    except (PermissionError, OSError, RuntimeError, ValueError) as exc:
+        return ExtractPlan(str(arch), dest_raw, policy, 0, 0, 0, (), None, destination_error=f"Destination path is invalid: {exc}")
+
     will_create = False
-    if dest_path.exists():
-        if not dest_path.is_dir() or dest_path.is_symlink():
+    native_dest = to_native_path(dest_path)
+    if not native_dest:
+        return ExtractPlan(str(arch), str(dest_path), policy, 0, 0, 0, (), None, destination_error="Destination path is invalid.")
+    dest_lstat: os.stat_result | None = None
+    try:
+        dest_lstat = os.lstat(native_dest)
+    except FileNotFoundError:
+        dest_lstat = None
+    except (PermissionError, OSError, RuntimeError, ValueError) as exc:
+        return ExtractPlan(str(arch), str(dest_path), policy, 0, 0, 0, (), None, destination_error=f"Destination folder is not accessible: {exc}")
+    if dest_lstat is not None and stat.S_ISLNK(dest_lstat.st_mode):
+        return ExtractPlan(str(arch), str(dest_path), policy, 0, 0, 0, (), None, destination_error="Destination must be a directory.")
+    dest_ex = safe_exists(dest_path) if dest_lstat is not None else False
+    if dest_lstat is not None or dest_ex:
+        if dest_lstat is None or not dest_ex or not safe_is_dir(dest_path):
             return ExtractPlan(str(arch), str(dest_path), policy, 0, 0, 0, (), None, destination_error="Destination must be a directory.")
-        dest_resolved = dest_path.resolve()
+        if probe_dir_access(dest_path) != "ok":
+            return ExtractPlan(str(arch), str(dest_path), policy, 0, 0, 0, (), None, destination_error="Destination folder is not accessible.")
+        try:
+            dest_resolved = dest_path.resolve()
+        except (PermissionError, OSError, RuntimeError, ValueError) as exc:
+            return ExtractPlan(str(arch), str(dest_path), policy, 0, 0, 0, (), None, destination_error=f"Destination folder cannot be resolved: {exc}")
         space_probe = dest_resolved
     else:
         parent = dest_path.parent
-        if not parent.exists() or not parent.is_dir():
+        if not safe_exists(parent) or not safe_is_dir(parent):
             return ExtractPlan(str(arch), str(dest_path), policy, 0, 0, 0, (), None, destination_error="Destination parent folder does not exist.")
-        dest_resolved = parent.resolve() / dest_path.name
-        space_probe = parent.resolve()
+        if probe_dir_access(parent) != "ok":
+            return ExtractPlan(str(arch), str(dest_path), policy, 0, 0, 0, (), None, destination_error="Destination parent folder is not accessible.")
+        try:
+            parent_resolved = parent.resolve()
+        except (PermissionError, OSError, RuntimeError, ValueError) as exc:
+            return ExtractPlan(str(arch), str(dest_path), policy, 0, 0, 0, (), None, destination_error=f"Destination parent cannot be resolved: {exc}")
+        dest_resolved = parent_resolved / dest_path.name
+        space_probe = parent_resolved
         will_create = True
 
     try:
         free_bytes: int | None = shutil.disk_usage(space_probe).free
-    except OSError:
+    except (PermissionError, OSError, RuntimeError, ValueError):
         free_bytes = None
 
     entry_count = 0
@@ -736,7 +918,7 @@ def plan_extract(
     encrypted = 0
     unsafe: list[str] = []
     try:
-        with zipfile.ZipFile(arch, "r") as zf:
+        with zipfile.ZipFile(native_arch, "r") as zf:
             for info in zf.infolist():
                 if info.is_dir():
                     ok, _ = _is_safe_zip_member(dest_resolved, info.filename)
@@ -750,7 +932,7 @@ def plan_extract(
                 ok, _ = _is_safe_zip_member(dest_resolved, info.filename)
                 if not ok:
                     unsafe.append(info.filename)
-    except (OSError, zipfile.BadZipFile) as exc:
+    except (PermissionError, OSError, RuntimeError, ValueError, zipfile.BadZipFile) as exc:
         return ExtractPlan(str(arch), str(dest_resolved), policy, 0, 0, 0, (), free_bytes, will_create, archive_error=f"Unreadable ZIP: {exc}")
 
     space_warning = ""
@@ -906,10 +1088,12 @@ def _xdg_trash_fallback(path: Path) -> None:
     files_dir.mkdir(parents=True, exist_ok=True)
     info_dir.mkdir(parents=True, exist_ok=True)
 
-    abs_src = path.resolve() if not path.is_symlink() else path
+    st = safe_stat(path, follow_symlinks=False)
+    is_link = st is not None and stat.S_ISLNK(st.st_mode)
+    abs_src = str(path) if is_link else (safe_resolve(path) or str(path))
     base = path.name
     candidate = files_dir / base
-    if candidate.exists() or candidate.is_symlink():
+    if safe_stat(candidate, follow_symlinks=False) is not None:
         candidate = resolve_keep_both_path(candidate, set())
     info_file = info_dir / f"{candidate.name}.trashinfo"
     encoded_path = urllib.parse.quote(str(abs_src), safe="/")
@@ -935,26 +1119,40 @@ def send_to_trash(
     if plat == "win32":
         backend = "win32-recycle-bin"
         for raw in paths:
+            raw_label = "" if raw is None else str(raw)
+            if not is_valid_path_input(raw):
+                failed.append((raw_label, "Invalid path"))
+                continue
             p = Path(raw)
-            if not p.exists() and not p.is_symlink():
-                failed.append((raw, "Item no longer exists"))
+            if safe_stat(p, follow_symlinks=False) is None:
+                failed.append((raw_label, "Item no longer exists or is not accessible"))
                 continue
             try:
                 win32_trash_fn(str(p))
-            except OSError as exc:
-                failed.append((raw, str(exc)))
+            except (PermissionError, OSError, RuntimeError, ValueError) as exc:
+                failed.append((raw_label, str(exc)))
             else:
-                trashed.append(raw)
+                trashed.append(raw_label)
         return TrashOutcome(tuple(trashed), tuple(failed), backend)
 
-    gio = which_fn("gio")
-    trash_put = which_fn("trash-put")
+    try:
+        gio = which_fn("gio")
+    except (OSError, RuntimeError, ValueError):
+        gio = None
+    try:
+        trash_put = which_fn("trash-put")
+    except (OSError, RuntimeError, ValueError):
+        trash_put = None
     backend = "gio-trash" if gio else ("trash-put" if trash_put else "xdg-trash")
 
     for raw in paths:
+        raw_label = "" if raw is None else str(raw)
+        if not is_valid_path_input(raw):
+            failed.append((raw_label, "Invalid path"))
+            continue
         p = Path(raw)
-        if not p.exists() and not p.is_symlink():
-            failed.append((raw, "Item no longer exists"))
+        if safe_stat(p, follow_symlinks=False) is None:
+            failed.append((raw_label, "Item no longer exists or is not accessible"))
             continue
         try:
             if gio:
@@ -971,9 +1169,9 @@ def send_to_trash(
                     raise OSError(stderr or f"trash-put exited {rc}")
             else:
                 _xdg_trash_fallback(p)
-        except (OSError, subprocess.SubprocessError) as exc:
-            failed.append((raw, str(exc)))
+        except (PermissionError, OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+            failed.append((raw_label, str(exc)))
         else:
-            trashed.append(raw)
+            trashed.append(raw_label)
 
     return TrashOutcome(tuple(trashed), tuple(failed), backend)

@@ -60,6 +60,7 @@ from folio.fs_safe import (
     AccessState,
     PathHealthCache,
     is_valid_path_input,
+    probe_dir_access,
     safe_is_dir,
     safe_resolve,
     safe_stat,
@@ -202,11 +203,45 @@ class ExplorerAccessProbeMessage(Message):
         self.access_map = access_map
 
 
+class PinHealthMessage(Message):
+    def __init__(self, generation: int, access_map: dict[str, AccessState]) -> None:
+        super().__init__()
+        self.generation = generation
+        self.access_map = access_map
+
+
+class PaneBAccessProbeMessage(Message):
+    def __init__(
+        self,
+        generation: int,
+        dir_path: str,
+        access_map: dict[str, AccessState],
+    ) -> None:
+        super().__init__()
+        self.generation = generation
+        self.dir_path = dir_path
+        self.access_map = access_map
+
+
+# Textual's camel_to_snake turns "PaneBAccess..." into "on_pane_baccess_..."; pin exact handler name.
+PaneBAccessProbeMessage.handler_name = "on_pane_b_access_probe_message"
+
+
 def _safe_cwd() -> str:
     """Return current working directory without raising if cwd was removed or is inaccessible."""
     try:
         return os.getcwd()
     except OSError:
+        return ""
+
+
+def _safe_norm_key(path: str) -> str:
+    """Return norm_key(path) safely without crashing on invalid paths or deleted cwd."""
+    if not is_valid_path_input(path):
+        return ""
+    try:
+        return norm_key(path)
+    except (OSError, ValueError):
         return ""
 
 
@@ -428,7 +463,7 @@ class FolioApp(App[None]):
     #tree.dual-top { height: 52%; border-bottom: tall $accent; }
     #explorer-row { width: 100%; height: 1fr; }
     #explorer-row.dual-top { height: 52%; border-bottom: tall $accent; }
-    #pane-b { width: 100%; height: 1fr; background: $panel; padding: 0 1; }
+    #pane-b { width: 100%; height: 1fr; background: $ground; padding: 0 1; }
     #pane-b:focus { border-left: heavy $accent; }
     #inspector { width: 42%; height: 100%; background: $panel; border-left: tall $track; padding: 0 1; }
     #inspector.explorer-dossier { background: $panel; }
@@ -620,6 +655,8 @@ class FolioApp(App[None]):
 
         # Option 3 Miller Explorer & Root Finder state
         self.health_cache = PathHealthCache()
+        self.pin_health_generation: int = 0
+        self._pin_health_cancel: threading.Event | None = None
         self.view_mode: str = "explorer" if explore else "workbench"
         self.explorer_anchors: tuple[AnchorRoot, ...] = list_system_anchors()
         self.explorer_dir: str = ""
@@ -678,6 +715,8 @@ class FolioApp(App[None]):
         self._pane_b_visual_span_paths: set[str] = set()
         self._pane_b_visual_preexisting: set[str] = set()
         self._pane_b_folder_cache: dict[str, DirListing] = {}
+        self.pane_b_probe_generation: int = 0
+        self._pane_b_probe_cancel: threading.Event | None = None
 
         for p in PALETTES.values():
             t = p.tokens
@@ -763,6 +802,7 @@ class FolioApp(App[None]):
                 self.load_folder(target)
             else:
                 self.log_event("No folder open · press a to add a folder")
+        self._dispatch_pin_health_refresh()
         self.call_after_refresh(self._after_mount_ready)
 
     def _after_mount_ready(self) -> None:
@@ -799,12 +839,125 @@ class FolioApp(App[None]):
     def on_unmount(self) -> None:
         self._cancel_explorer_preview()
         self._cancel_explorer_nav_workers()
+        self._cancel_pin_health_worker()
+        self._cancel_pane_b_probe_worker()
         if self.active_scanner is not None:
             self.active_scanner.cancel()
         if self._search_cancel is not None:
             self._search_cancel.set()
         if self._explorer_find_cancel is not None:
             self._explorer_find_cancel.set()
+
+    def _cancel_pin_health_worker(self) -> None:
+        if self._pin_health_cancel is not None:
+            self._pin_health_cancel.set()
+            self._pin_health_cancel = None
+        self.pin_health_generation += 1
+
+    def _dispatch_pin_health_refresh(self) -> int:
+        if self._pin_health_cancel is not None:
+            self._pin_health_cancel.set()
+        self.pin_health_generation += 1
+        gen = self.pin_health_generation
+        cancel_ev = threading.Event()
+        self._pin_health_cancel = cancel_ev
+
+        paths: list[str] = []
+        seen: set[str] = set()
+        for bm in self.bookmarks.pins:
+            key = _safe_norm_key(bm.path)
+            if key and key not in seen:
+                seen.add(key)
+                paths.append(bm.path)
+        for anc in self.explorer_anchors:
+            key = _safe_norm_key(anc.path)
+            if key and key not in seen:
+                seen.add(key)
+                paths.append(anc.path)
+
+        probe_paths = tuple(paths)
+        if not probe_paths or not self.is_running:
+            return gen
+
+        def _worker() -> None:
+            if cancel_ev.is_set():
+                return
+            access_map = probe_folder_access_map(
+                probe_paths,
+                health_cache=None,
+                cancel_event=cancel_ev,
+            )
+            if cancel_ev.is_set():
+                return
+            self.post_message(PinHealthMessage(gen, access_map))
+
+        self.run_worker(
+            _worker,
+            name=f"pin-health-{gen}",
+            group="folio-pin-health",
+            thread=True,
+            exclusive=False,
+        )
+        return gen
+
+    def on_pin_health_message(self, message: PinHealthMessage) -> None:
+        if message.generation != self.pin_health_generation:
+            return
+        if not message.access_map:
+            return
+        for path, state in message.access_map.items():
+            self.health_cache.set(path, state)
+        if self.is_running:
+            try:
+                self.query_one("#dock", QuickDock).refresh()
+            except Exception:
+                pass
+
+    def open_drive_anchor(self, path: str) -> None:
+        if not is_valid_path_input(path):
+            self.log_event("Drive path is invalid", severity="warning")
+            return
+        cached = self.health_cache.get(path)
+        if cached in {"denied", "offline"}:
+            self.log_event(f"Drive {cached}: {path}", severity="warning")
+            return
+        if not safe_is_dir(path):
+            self.health_cache.set(path, "offline")
+            self.log_event(f"Drive offline: {path}", severity="warning")
+            if self.is_running:
+                try:
+                    self.query_one("#dock", QuickDock).refresh()
+                except Exception:
+                    pass
+            return
+        resolved = safe_resolve(path)
+        if not resolved:
+            self.health_cache.set(path, "offline")
+            self.log_event(f"Drive offline: {path}", severity="warning")
+            return
+        access = probe_dir_access(resolved)
+        if access != "ok":
+            self.health_cache.set(path, access)
+            self.health_cache.set(resolved, access)
+            self.log_event(f"Drive {access}: {path}", severity="warning")
+            if self.is_running:
+                try:
+                    self.query_one("#dock", QuickDock).refresh()
+                except Exception:
+                    pass
+            return
+        if self._is_pane_b_active():
+            self.pane_b_load_dir(resolved)
+            if self.is_running:
+                self.query_one("#pane-b", SecondaryFolderPane).focus()
+            self.log_event(f"Pane B drive: {resolved}")
+            return
+        if self.view_mode == "explorer":
+            self.explorer_jump_to_dir(resolved)
+            return
+        self.load_folder(resolved)
+        if self.is_running:
+            self.query_one("#tree", FolioTree).focus()
 
     def on_key(self, event: Key) -> None:
         if (
@@ -982,19 +1135,20 @@ class FolioApp(App[None]):
     def _pane_b_entries(self) -> list[Entry]:
         entries: list[Entry] = [
             Entry(
-                uid=norm_key(f.path),
+                uid=_safe_norm_key(f.path),
                 name=f.name,
                 kind="folder",
                 path=f.path,
                 modified=f.modified,
                 filetype="Folder",
+                state="fresh" if f.access == "ok" else f.access,
                 is_link=f.is_link,
             )
             for f in self.pane_b_listing.folders
         ]
         entries.extend(
             Entry(
-                uid=norm_key(fl.path),
+                uid=_safe_norm_key(fl.path),
                 name=fl.name,
                 kind="file",
                 path=fl.path,
@@ -1006,6 +1160,104 @@ class FolioApp(App[None]):
             for fl in self.pane_b_listing.files
         )
         return entries
+
+    def _pane_b_entry_is_accessible(self, entry: Entry) -> bool:
+        return not (entry.kind == "folder" and entry.state in {"denied", "offline"})
+
+    def _cancel_pane_b_probe_worker(self) -> None:
+        if self._pane_b_probe_cancel is not None:
+            self._pane_b_probe_cancel.set()
+            self._pane_b_probe_cancel = None
+        self.pane_b_probe_generation += 1
+
+    def _dispatch_pane_b_access_probe(self, dir_path: str) -> int:
+        if self._pane_b_probe_cancel is not None:
+            self._pane_b_probe_cancel.set()
+        self.pane_b_probe_generation += 1
+        gen = self.pane_b_probe_generation
+        cancel_ev = threading.Event()
+        self._pane_b_probe_cancel = cancel_ev
+
+        if not is_valid_path_input(dir_path):
+            return gen
+        probe_paths = tuple(f.path for f in self.pane_b_listing.folders if is_valid_path_input(f.path))
+        if not probe_paths or not self.is_running:
+            return gen
+
+        def _worker() -> None:
+            if cancel_ev.is_set():
+                return
+            access_map = probe_folder_access_map(
+                probe_paths,
+                health_cache=None,
+                cancel_event=cancel_ev,
+            )
+            if cancel_ev.is_set():
+                return
+            self.post_message(PaneBAccessProbeMessage(gen, dir_path, access_map))
+
+        self.run_worker(
+            _worker,
+            name=f"pane-b-probe-{gen}",
+            group="folio-pane-b-probe",
+            thread=True,
+            exclusive=False,
+        )
+        return gen
+
+    def on_pane_b_access_probe_message(self, message: PaneBAccessProbeMessage) -> None:
+        if message.generation != self.pane_b_probe_generation:
+            return
+        if not self.pane_b_dir or not message.dir_path:
+            return
+        if _safe_norm_key(message.dir_path) != _safe_norm_key(self.pane_b_dir):
+            return
+        if not message.access_map:
+            return
+
+        norm_map: dict[str, AccessState] = {}
+        for path, state in message.access_map.items():
+            self.health_cache.set(path, state)
+            key = _safe_norm_key(path)
+            if key:
+                norm_map[key] = state
+
+        changed = False
+        new_folders: list[FolderItem] = []
+        for item in self.pane_b_listing.folders:
+            st = norm_map.get(_safe_norm_key(item.path))
+            if st is not None and st != item.access:
+                changed = True
+                new_folders.append(
+                    FolderItem(
+                        name=item.name,
+                        path=item.path,
+                        modified=item.modified,
+                        is_link=item.is_link,
+                        is_hidden=item.is_hidden,
+                        access=st,
+                    )
+                )
+            else:
+                new_folders.append(item)
+
+        if changed:
+            self.pane_b_listing = DirListing(
+                path=self.pane_b_listing.path,
+                folders=tuple(new_folders),
+                files=self.pane_b_listing.files,
+                error=self.pane_b_listing.error,
+            )
+            if self.is_running:
+                try:
+                    self.query_one("#pane-b", SecondaryFolderPane).refresh()
+                except Exception:
+                    pass
+                if self._is_pane_b_active():
+                    try:
+                        self._refresh_pane_b_dossier(self.query_one("#inspector", DossierInspector))
+                    except Exception:
+                        pass
 
     def _pane_b_selected_entry(self) -> Entry | None:
         entries = self._pane_b_entries()
@@ -1028,11 +1280,11 @@ class FolioApp(App[None]):
         root_ref = self.pane_b_dir or _safe_cwd()
         lo = max(0, min(self.pane_b_visual_anchor, self.pane_b_cursor))
         hi = min(len(entries) - 1, max(self.pane_b_visual_anchor, self.pane_b_cursor))
-        new_entries = entries[lo : hi + 1]
+        new_entries = [e for e in entries[lo : hi + 1] if self._pane_b_entry_is_accessible(e)]
         new_paths = {e.path for e in new_entries}
         drop_paths = [
             p for p in self._pane_b_visual_span_paths
-            if p not in new_paths and norm_key(p) not in self._pane_b_visual_preexisting
+            if p not in new_paths and _safe_norm_key(p) not in self._pane_b_visual_preexisting
         ]
         if drop_paths:
             self.marked.unmark_many(drop_paths)
@@ -1075,14 +1327,23 @@ class FolioApp(App[None]):
         return _safe_cwd()
 
     def pane_b_load_dir(self, path: str, *, select_child: str = "", refresh: bool = True) -> None:
-        if not path:
+        if not is_valid_path_input(path):
+            self.log_event("Pane B folder unavailable: invalid path", severity="error")
             return
         if not safe_is_dir(path):
+            self.health_cache.set(path, "offline")
             self.log_event(f"Pane B folder unavailable: {path}", severity="error")
             return
         resolved = safe_resolve(path)
         if not resolved:
+            self.health_cache.set(path, "offline")
             self.log_event(f"Pane B folder unavailable: {path}", severity="error")
+            return
+        access = probe_dir_access(resolved)
+        if access != "ok":
+            self.health_cache.set(path, access)
+            self.health_cache.set(resolved, access)
+            self.log_event(f"Pane B access {access}: {resolved}", severity="warning")
             return
         self._pane_b_clear_visual()
         self.pane_b_mark_anchor = None
@@ -1103,9 +1364,9 @@ class FolioApp(App[None]):
         entries = self._pane_b_entries()
         self.pane_b_cursor = 0
         if select_child and entries:
-            want = norm_key(select_child)
+            want = _safe_norm_key(select_child)
             for idx, entry in enumerate(entries):
-                if norm_key(entry.path) == want:
+                if want and _safe_norm_key(entry.path) == want:
                     self.pane_b_cursor = idx
                     break
         try:
@@ -1113,6 +1374,7 @@ class FolioApp(App[None]):
                 self.query_one("#pane-b", SecondaryFolderPane)._offset = 0
         except Exception:
             pass
+        self._dispatch_pane_b_access_probe(resolved)
         if refresh and self.is_running:
             self.refresh_surfaces()
 
@@ -1141,12 +1403,13 @@ class FolioApp(App[None]):
         if not entries:
             self.pane_b_cursor = 0
         elif keep:
-            want = norm_key(keep)
-            found = next((i for i, e in enumerate(entries) if norm_key(e.path) == want), None)
+            want = _safe_norm_key(keep)
+            found = next((i for i, e in enumerate(entries) if want and _safe_norm_key(e.path) == want), None)
             self.pane_b_cursor = found if found is not None else min(self.pane_b_cursor, len(entries) - 1)
         else:
             self.pane_b_cursor = min(self.pane_b_cursor, len(entries) - 1)
-        if refresh:
+        self._dispatch_pane_b_access_probe(self.pane_b_dir)
+        if refresh and self.is_running:
             self.refresh_surfaces()
 
     def pane_b_move(self, delta: int) -> None:
@@ -1159,7 +1422,8 @@ class FolioApp(App[None]):
         self.pane_b_cursor = new_idx
         if self.pane_b_visual_anchor is not None:
             self._pane_b_apply_visual_span()
-        self.refresh_surfaces()
+        if self.is_running:
+            self.refresh_surfaces()
 
     def pane_b_set_cursor(self, idx: int) -> None:
         total = len(self.pane_b_listing.folders) + len(self.pane_b_listing.files)
@@ -1168,13 +1432,21 @@ class FolioApp(App[None]):
         self.pane_b_cursor = max(0, min(idx, total - 1))
         if self.pane_b_visual_anchor is not None:
             self._pane_b_apply_visual_span()
-        self.refresh_surfaces()
+        if self.is_running:
+            self.refresh_surfaces()
 
     def pane_b_drill_in(self, *, inspect_files: bool = True) -> None:
         cur = self._pane_b_selected_entry()
         if cur is None:
             return
         if cur.kind == "folder":
+            if cur.state in {"denied", "offline"}:
+                self.log_event(f"Access {cur.state}: {cur.name}", severity="warning")
+                return
+            cached = self.health_cache.get(cur.path)
+            if cached in {"denied", "offline"}:
+                self.log_event(f"Access {cached}: {cur.name}", severity="warning")
+                return
             self.pane_b_load_dir(cur.path)
             return
         if inspect_files or self.size.width >= 100:
@@ -1204,6 +1476,9 @@ class FolioApp(App[None]):
         self._pane_b_clear_visual()
         cur = max(0, min(self.pane_b_cursor, len(entries) - 1))
         entry = entries[cur]
+        if not self._pane_b_entry_is_accessible(entry):
+            self.log_event(f"Access {entry.state}: cannot mark {entry.name}", severity="warning")
+            return
         root_ref = self.pane_b_dir or _safe_cwd()
         now_marked = self.marked.toggle(entry, root_ref)
         self.pane_b_mark_anchor = cur
@@ -1211,7 +1486,8 @@ class FolioApp(App[None]):
             self.pane_b_cursor = cur + 1
         verb = "Marked" if now_marked else "Unmarked"
         self.log_event(f"{verb} {entry.name} · {self.marked.count} in queue")
-        self.refresh_surfaces()
+        if self.is_running:
+            self.refresh_surfaces()
 
     def pane_b_range_step(self, delta: int) -> None:
         entries = self._pane_b_entries()
@@ -1221,13 +1497,16 @@ class FolioApp(App[None]):
         cur = max(0, min(self.pane_b_cursor, len(entries) - 1))
         nxt = max(0, min(cur + delta, len(entries) - 1))
         root_ref = self.pane_b_dir or _safe_cwd()
-        batch = [entries[cur]] if cur == nxt else [entries[cur], entries[nxt]]
-        self.marked.mark_many(batch, root_ref)
+        candidates = [entries[cur]] if cur == nxt else [entries[cur], entries[nxt]]
+        batch = [e for e in candidates if self._pane_b_entry_is_accessible(e)]
+        if batch:
+            self.marked.mark_many(batch, root_ref)
+            self.log_event(f"Range selected · {self.marked.count} in queue")
         if self.pane_b_mark_anchor is None:
             self.pane_b_mark_anchor = cur
         self.pane_b_cursor = nxt
-        self.log_event(f"Range selected · {self.marked.count} in queue")
-        self.refresh_surfaces()
+        if self.is_running:
+            self.refresh_surfaces()
 
     def pane_b_toggle_visual(self) -> None:
         entries = self._pane_b_entries()
@@ -1236,27 +1515,37 @@ class FolioApp(App[None]):
         if self.pane_b_visual_anchor is not None:
             self._pane_b_clear_visual()
             self.log_event(f"Visual range locked · {self.marked.count} in queue")
-            self.refresh_surfaces()
+            if self.is_running:
+                self.refresh_surfaces()
             return
         cur = max(0, min(self.pane_b_cursor, len(entries) - 1))
+        if not self._pane_b_entry_is_accessible(entries[cur]):
+            self.log_event(f"Access {entries[cur].state}: cannot mark {entries[cur].name}", severity="warning")
+            return
         self.pane_b_visual_anchor = cur
         self.pane_b_mark_anchor = cur
-        self._pane_b_visual_preexisting = {norm_key(it.path) for it in self.marked.items()}
+        self._pane_b_visual_preexisting = {_safe_norm_key(it.path) for it in self.marked.items()} - {""}
         self._pane_b_visual_span_paths = set()
         self._pane_b_apply_visual_span()
         self.log_event("Visual range mode · ↑↓ sweep · v keep · Esc exit")
-        self.refresh_surfaces()
+        if self.is_running:
+            self.refresh_surfaces()
 
     def pane_b_select_all(self) -> None:
         entries = self._pane_b_entries()
         if not entries:
             return
+        selectable = [e for e in entries if self._pane_b_entry_is_accessible(e)]
+        if not selectable:
+            self.log_event("No accessible items to select in Pane B", severity="warning")
+            return
         self._pane_b_clear_visual()
         root_ref = self.pane_b_dir or _safe_cwd()
-        marked_now, count = self.marked.toggle_all(entries, root_ref)
+        marked_now, count = self.marked.toggle_all(selectable, root_ref)
         verb = "Marked" if marked_now else "Unmarked"
         self.log_event(f"{verb} all {count} item(s) in Pane B · {self.marked.count} in queue")
-        self.refresh_surfaces()
+        if self.is_running:
+            self.refresh_surfaces()
 
     def pane_b_click_select(
         self,
@@ -1271,29 +1560,36 @@ class FolioApp(App[None]):
             return
         if idx < 0 or idx >= len(entries):
             return
+        target_entry = entries[idx]
+        if not self._pane_b_entry_is_accessible(target_entry):
+            return
         self._pane_b_clear_visual()
         root_ref = self.pane_b_dir or _safe_cwd()
         if shift:
             anchor = self.pane_b_mark_anchor if self.pane_b_mark_anchor is not None else self.pane_b_cursor
             lo, hi = min(anchor, idx), max(anchor, idx)
-            batch = entries[lo : hi + 1]
-            self.marked.mark_many(batch, root_ref)
+            batch = [e for e in entries[lo : hi + 1] if self._pane_b_entry_is_accessible(e)]
+            if batch:
+                self.marked.mark_many(batch, root_ref)
             self.pane_b_cursor = idx
             self.log_event(f"Range marked {len(batch)} item(s) · {self.marked.count} in queue")
-            self.refresh_surfaces()
+            if self.is_running:
+                self.refresh_surfaces()
             return
         self.pane_b_cursor = idx
         self.pane_b_mark_anchor = idx
         if ctrl:
-            now_marked = self.marked.toggle(entries[idx], root_ref)
+            now_marked = self.marked.toggle(target_entry, root_ref)
             verb = "Marked" if now_marked else "Unmarked"
-            self.log_event(f"{verb} {entries[idx].name} · {self.marked.count} in queue")
+            self.log_event(f"{verb} {target_entry.name} · {self.marked.count} in queue")
+            if self.is_running:
+                self.refresh_surfaces()
+            return
+        if double and target_entry.kind == "folder":
+            self.pane_b_load_dir(target_entry.path)
+            return
+        if self.is_running:
             self.refresh_surfaces()
-            return
-        if double and entries[idx].kind == "folder":
-            self.pane_b_load_dir(entries[idx].path)
-            return
-        self.refresh_surfaces()
 
     def _refresh_pane_b_dossier(self, insp: DossierInspector) -> None:
         cur = self._pane_b_selected_entry()
@@ -1324,8 +1620,28 @@ class FolioApp(App[None]):
             return
         grp = self._pinned_group_for_path(cur.path if cur.kind == "folder" else self.pane_b_dir)
         if cur.kind == "folder":
-            ckey = norm_key(cur.path)
-            listing = self._pane_b_folder_cache.get(ckey)
+            blocked_state = (
+                cur.state
+                if cur.state in {"denied", "offline"}
+                else (self.health_cache.get(cur.path) or "")
+            )
+            if blocked_state in {"denied", "offline"}:
+                err_msg = "Access denied" if blocked_state == "denied" else "Folder offline"
+                blocked_listing = DirListing(path=cur.path, folders=(), files=(), error=err_msg)
+                insp.update_explorer_view(
+                    name=cur.name,
+                    path=cur.path,
+                    is_dir=True,
+                    size=None,
+                    modified=cur.modified,
+                    filetype="Folder",
+                    pinned_group=grp,
+                    listing=blocked_listing,
+                    pane_badge="PANE B DOSSIER",
+                )
+                return
+            ckey = _safe_norm_key(cur.path)
+            listing = self._pane_b_folder_cache.get(ckey) if ckey else None
             if listing is None:
                 listing = list_directory_split(
                     cur.path,
@@ -1336,7 +1652,8 @@ class FolioApp(App[None]):
                 )
                 if len(self._pane_b_folder_cache) >= 32:
                     self._pane_b_folder_cache.clear()
-                self._pane_b_folder_cache[ckey] = listing
+                if ckey:
+                    self._pane_b_folder_cache[ckey] = listing
             insp.update_explorer_view(
                 name=cur.name,
                 path=cur.path,
@@ -1386,6 +1703,7 @@ class FolioApp(App[None]):
             return
         if self.dual_open:
             self._pane_b_clear_visual()
+            self._cancel_pane_b_probe_worker()
             self.dual_open = False
             self.dual_active_pane = "A"
             self.refresh_surfaces()
@@ -2547,6 +2865,7 @@ class FolioApp(App[None]):
                 self.load_folder(self.explorer_dir)
             else:
                 self.refresh_surfaces()
+            self._dispatch_pin_health_refresh()
             self.query_one("#tree", FolioTree).focus()
 
     def action_explorer_cycle_anchor(self) -> None:
@@ -3483,7 +3802,9 @@ class FolioApp(App[None]):
             except (ValueError, Exception) as exc:
                 self.log_event(str(exc), severity="error")
             else:
+                self.health_cache.invalidate(old_path)
                 self.log_event(f"Relinked {Path(old_path).name} -> {summary.path}")
+                self._dispatch_pin_health_refresh()
                 self.load_folder(summary.path)
 
         self.push_screen(
@@ -3609,6 +3930,7 @@ class FolioApp(App[None]):
                 self.active_group = bm.group
                 self._save_pref("active_group", self.active_group)
                 self.log_event(f"Assigned {bm.label} -> group '{bm.group}'")
+                self._dispatch_pin_health_refresh()
                 if self.view_mode == "explorer" and self.explorer_folder_sort == "pinned_first" and self.explorer_dir:
                     self._explorer_load_dir(self.explorer_dir, select_child=target)
                 else:
@@ -3660,6 +3982,7 @@ class FolioApp(App[None]):
                 self.log_event(f"Pinned [{slot}] {bm.label} in '{bm.group}'")
         except (ValueError, Exception) as exc:
             self.log_event(str(exc), severity="error")
+        self._dispatch_pin_health_refresh()
         if self.view_mode == "explorer" and self.explorer_folder_sort == "pinned_first" and self.explorer_dir:
             self._explorer_load_dir(self.explorer_dir, select_child=target)
         else:
@@ -4189,6 +4512,8 @@ class FolioApp(App[None]):
         self.refresh_surfaces()
 
     def action_rescan(self) -> None:
+        self.health_cache.invalidate()
+        self._dispatch_pin_health_refresh()
         if self.dual_open and self.pane_b_dir:
             self.pane_b_refresh(refresh=False)
         if self.view_mode == "explorer":
@@ -4196,7 +4521,6 @@ class FolioApp(App[None]):
                 if self.dual_open:
                     self.refresh_surfaces()
                 return
-            self.health_cache.invalidate()
             self._explorer_folder_cache.clear()
             self._preview_cache.clear()
             self._explorer_dossier_sig = None

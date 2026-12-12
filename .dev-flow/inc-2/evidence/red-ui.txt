@@ -1,0 +1,406 @@
+folio.__file__ = /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-inc-2-E4-Independent-UI-Tester-self-67c32478/src/folio/__init__.py
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/javiergranados/miniforge3/envs/deskenv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-inc-2-E4-Independent-UI-Tester-self-67c32478
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.9, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 37 items
+
+tests/test_inc2_ui.py::test_r_qd_001_render_uses_health_cache_zero_sync_isdir FAILED [  2%]
+tests/test_inc2_ui.py::test_r_qd_001_activate_item_permission_error_no_crash FAILED [  5%]
+tests/test_inc2_ui.py::test_r_qd_001_bookmark_label_sanitized_in_render FAILED [  8%]
+tests/test_inc2_ui.py::test_r_qd_001_widgets_fresh_import_no_circular_dependency FAILED [ 10%]
+tests/test_inc2_ui.py::test_r_qd_002_drives_strip_visible_at_compact_and_standard_heights[term_size0] FAILED [ 13%]
+tests/test_inc2_ui.py::test_r_qd_002_drives_strip_visible_at_compact_and_standard_heights[term_size1] FAILED [ 16%]
+tests/test_inc2_ui.py::test_r_qd_002_drive_badges_and_two_row_wrapping FAILED [ 18%]
+tests/test_inc2_ui.py::test_r_qd_002_drive_chip_click_unfocused_focused_and_offline_block FAILED [ 21%]
+tests/test_inc2_ui.py::test_r_qd_002_open_drive_anchor_mode_routing_and_guards FAILED [ 24%]
+tests/test_inc2_ui.py::test_r_qd_003_dispatch_increments_cancels_and_never_mutates_cache_off_thread FAILED [ 27%]
+tests/test_inc2_ui.py::test_r_qd_003_message_discards_stale_and_applies_matching_generation FAILED [ 29%]
+tests/test_inc2_ui.py::test_r_qd_003_lifecycle_rescan_invalidation_and_unmount_cancel FAILED [ 32%]
+tests/test_inc2_ui.py::test_r_wb_001_painted_header_and_metadata_shading_all_palettes[corgi] FAILED [ 35%]
+tests/test_inc2_ui.py::test_r_wb_001_painted_header_and_metadata_shading_all_palettes[darkside] FAILED [ 37%]
+tests/test_inc2_ui.py::test_r_wb_001_painted_header_and_metadata_shading_all_palettes[ledger] FAILED [ 40%]
+tests/test_inc2_ui.py::test_r_wb_001_hits_mode_metadata_shading_and_selected_row FAILED [ 43%]
+tests/test_inc2_ui.py::test_r_wb_002_denied_and_offline_folders_dimmed_gray_and_tags[corgi] FAILED [ 45%]
+tests/test_inc2_ui.py::test_r_wb_002_denied_and_offline_folders_dimmed_gray_and_tags[darkside] FAILED [ 48%]
+tests/test_inc2_ui.py::test_r_wb_002_denied_and_offline_folders_dimmed_gray_and_tags[ledger] FAILED [ 51%]
+tests/test_inc2_ui.py::test_r_wb_002_render_sanitizes_escapes_and_newlines FAILED [ 54%]
+tests/test_inc2_ui.py::test_r_wb_002_block_direct_mark_expand_and_ctrl_click FAILED [ 56%]
+tests/test_inc2_ui.py::test_r_wb_002_bulk_selection_paths_exclude_inaccessible_folders FAILED [ 59%]
+tests/test_inc2_ui.py::test_r_pb_001_ground_bg_and_painted_header_metadata_shading_all_palettes[corgi] FAILED [ 62%]
+tests/test_inc2_ui.py::test_r_pb_001_ground_bg_and_painted_header_metadata_shading_all_palettes[darkside] FAILED [ 64%]
+tests/test_inc2_ui.py::test_r_pb_001_ground_bg_and_painted_header_metadata_shading_all_palettes[ledger] FAILED [ 67%]
+tests/test_inc2_ui.py::test_r_pb_001_selected_row_and_medium_width_metadata_shading FAILED [ 70%]
+tests/test_inc2_ui.py::test_r_pb_002_denied_and_offline_folders_dimmed_gray_and_tags[corgi] FAILED [ 72%]
+tests/test_inc2_ui.py::test_r_pb_002_denied_and_offline_folders_dimmed_gray_and_tags[darkside] FAILED [ 75%]
+tests/test_inc2_ui.py::test_r_pb_002_denied_and_offline_folders_dimmed_gray_and_tags[ledger] FAILED [ 78%]
+tests/test_inc2_ui.py::test_r_pb_002_narrow_width_shows_locked_and_offline_tags FAILED [ 81%]
+tests/test_inc2_ui.py::test_r_pb_002_render_sanitizes_names_dir_path_and_error FAILED [ 83%]
+tests/test_inc2_ui.py::test_r_pb_002_click_ignores_denied_and_offline_rows FAILED [ 86%]
+tests/test_inc2_ui.py::test_r_pb_003_dispatch_increments_cancels_and_never_mutates_cache_off_thread FAILED [ 89%]
+tests/test_inc2_ui.py::test_r_pb_003_message_discards_stale_or_mismatched_and_applies_matching FAILED [ 91%]
+tests/test_inc2_ui.py::test_r_pb_003_selection_and_mark_actions_exclude_inaccessible_folders FAILED [ 94%]
+tests/test_inc2_ui.py::test_r_pb_003_drill_load_dir_and_dossier_guards FAILED [ 97%]
+tests/test_inc2_ui.py::test_r_pb_003_rescan_invalidation_order_and_worker_cancellation FAILED [100%]
+
+=================================== FAILURES ===================================
+____________ test_r_qd_001_render_uses_health_cache_zero_sync_isdir ____________
+tests/test_inc2_ui.py:231: in test_r_qd_001_render_uses_health_cache_zero_sync_isdir
+    rendered = dock.render()
+               ^^^^^^^^^^^^^
+src/folio/widgets.py:226: in render
+    offline = not os.path.isdir(bm.path)
+                  ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_inc2_ui.py:222: in _forbid_os_isdir
+    raise AssertionError(f"Synchronous os.path.isdir called during QuickDock.render: {path}")
+E   AssertionError: Synchronous os.path.isdir called during QuickDock.render: /tmp/pytest-of-javiergranados/pytest-515/test_r_qd_001_render_uses_heal0/pin_ok
+____________ test_r_qd_001_activate_item_permission_error_no_crash _____________
+tests/test_inc2_ui.py:284: in test_r_qd_001_activate_item_permission_error_no_crash
+    dock.action_activate_item()
+src/folio/widgets.py:130: in action_activate_item
+    if not os.path.isdir(value):
+           ^^^^^^^^^^^^^^^^^^^^
+tests/test_inc2_ui.py:170: in _wrapped_isdir
+    raise PermissionError(errno.EACCES, "Access denied", str(path))
+E   PermissionError: [Errno 13] Access denied: '/tmp/pytest-of-javiergranados/pytest-515/test_r_qd_001_activate_item_pe0/perm_denied_pin'
+_______________ test_r_qd_001_bookmark_label_sanitized_in_render _______________
+tests/test_inc2_ui.py:315: in test_r_qd_001_bookmark_label_sanitized_in_render
+    assert "\x1b" not in plain
+E   AssertionError: assert '\x1b' not in '◀ GENERAL (...ross folders'
+E     
+E     '\x1b' is contained here:
+E       ◀ GENERAL (3) ▶
+E       [/] grp ^G set a open
+E       
+E        [1] a]52;c;dGVzdA=…
+E     ?       +...
+E     
+E     ...Full output truncated, use '-vv' to show
+__________ test_r_qd_001_widgets_fresh_import_no_circular_dependency ___________
+tests/test_inc2_ui.py:350: in test_r_qd_001_widgets_fresh_import_no_circular_dependency
+    assert proc.returncode == 0, f"Fresh import failed:\nSTDOUT: {proc.stdout}\nSTDERR: {proc.stderr}"
+E   AssertionError: Fresh import failed:
+E     STDOUT: 
+E     STDERR: Traceback (most recent call last):
+E       File "<string>", line 1, in <module>
+E     AssertionError: missing local _single_line
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['/home/javiergranados/miniforge3/envs/deskenv/bin/python', '-c', "import sys; import folio.widgets as w; assert 'folio.explorer_widgets' not in sys.modules, 'folio.widgets must not import folio.explorer_widgets at top level'; assert callable(getattr(w, '_single_line', None)), 'missing local _single_line'; assert callable(getattr(w, '_locked_ink', None)), 'missing local _locked_ink'; assert callable(getattr(w, '_safe_norm_key', None)), 'missing local _safe_norm_key'; import folio.explorer_widgets as ew; assert ew is not None"], returncode=1, stdout='', stderr='Traceback (most recent call last):\n  File "<string>", line 1, in <module>\nAssertionError: missing local _single_line\n').returncode
+_ test_r_qd_002_drives_strip_visible_at_compact_and_standard_heights[term_size0] _
+tests/test_inc2_ui.py:416: in test_r_qd_002_drives_strip_visible_at_compact_and_standard_heights
+    assert drives_y is not None, f"DRIVES strip missing at {term_size}:\n{rendered.plain}"
+E   AssertionError: DRIVES strip missing at (110, 24):
+E     ◀ WORK (1/5) ▶
+E     [/] grp ^G set a open
+E     
+E      [1] ActPin0
+E      [2] ActPin1
+E      [3] ActPin2
+E      [4] ActPin3
+E      [5] ActPin4
+E     
+E     OTHER GROUPS [/]
+E     · Group0         (1)
+E     · Group1         (1)
+E     · Group2         (1)
+E     · Group3         (1)
+E     
+E     RECENT ROOTS ^O
+E       wb_root
+E       recent_2
+E       recent_1
+E     
+E     MARKED QUEUE (5)
+E       * marked_0.txt
+E       * marked_1.txt
+E       * marked_2.txt
+E       * marked_3.txt
+E       +1 more
+E       80 B · c/m/z/s
+E       y Paths · X Clear
+E   assert None is not None
+_ test_r_qd_002_drives_strip_visible_at_compact_and_standard_heights[term_size1] _
+tests/test_inc2_ui.py:416: in test_r_qd_002_drives_strip_visible_at_compact_and_standard_heights
+    assert drives_y is not None, f"DRIVES strip missing at {term_size}:\n{rendered.plain}"
+E   AssertionError: DRIVES strip missing at (120, 34):
+E     ◀ WORK (1/5) ▶
+E     [/] grp ^G set a open
+E     
+E      [1] ActPin0
+E      [2] ActPin1
+E      [3] ActPin2
+E      [4] ActPin3
+E      [5] ActPin4
+E     
+E     OTHER GROUPS [/]
+E     · Group0         (1)
+E     · Group1         (1)
+E     · Group2         (1)
+E     · Group3         (1)
+E     
+E     RECENT ROOTS ^O
+E       wb_root
+E       recent_2
+E       recent_1
+E     
+E     MARKED QUEUE (5)
+E       * marked_0.txt
+E       * marked_1.txt
+E       * marked_2.txt
+E       * marked_3.txt
+E       +1 more
+E       80 B · c/m/z/s
+E       y Paths · X Clear
+E   assert None is not None
+_______________ test_r_qd_002_drive_badges_and_two_row_wrapping ________________
+tests/test_inc2_ui.py:475: in test_r_qd_002_drive_badges_and_two_row_wrapping
+    assert drives_y is not None, f"DRIVES strip missing:\n{rendered.plain}"
+E   AssertionError: DRIVES strip missing:
+E     ◀ GENERAL (0) ▶
+E     [/] grp ^G set a open
+E     
+E       p pins active folder
+E     
+E     RECENT ROOTS ^O
+E       wb_root
+E     
+E     MARKED QUEUE (0)
+E       Space marks items
+E       across folders
+E   assert None is not None
+______ test_r_qd_002_drive_chip_click_unfocused_focused_and_offline_block ______
+tests/test_inc2_ui.py:532: in test_r_qd_002_drive_chip_click_unfocused_focused_and_offline_block
+    orig_open_drive = getattr(app, "open_drive_anchor")
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'FolioApp' object has no attribute 'open_drive_anchor'
+___________ test_r_qd_002_open_drive_anchor_mode_routing_and_guards ____________
+tests/test_inc2_ui.py:595: in test_r_qd_002_open_drive_anchor_mode_routing_and_guards
+    app.open_drive_anchor(str(drv_wb))
+    ^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'FolioApp' object has no attribute 'open_drive_anchor'
+_ test_r_qd_003_dispatch_increments_cancels_and_never_mutates_cache_off_thread _
+tests/test_inc2_ui.py:657: in test_r_qd_003_dispatch_increments_cancels_and_never_mutates_cache_off_thread
+    assert hasattr(app, "pin_health_generation")
+E   AssertionError: assert False
+E    +  where False = hasattr(FolioApp(title='FolioApp', classes={'-theme-corgi', '-dark-mode'}, pseudo_classes={'focus', 'dark'}), 'pin_health_generation')
+_____ test_r_qd_003_message_discards_stale_and_applies_matching_generation _____
+tests/test_inc2_ui.py:717: in test_r_qd_003_message_discards_stale_and_applies_matching_generation
+    PinHealthMsg = getattr(app_mod, "PinHealthMessage")
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'folio.app' has no attribute 'PinHealthMessage'
+________ test_r_qd_003_lifecycle_rescan_invalidation_and_unmount_cancel ________
+tests/test_inc2_ui.py:780: in test_r_qd_003_lifecycle_rescan_invalidation_and_unmount_cancel
+    assert app.pin_health_generation >= 1
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'FolioApp' object has no attribute 'pin_health_generation'
+____ test_r_wb_001_painted_header_and_metadata_shading_all_palettes[corgi] _____
+tests/test_inc2_ui.py:869: in test_r_wb_001_painted_header_and_metadata_shading_all_palettes
+    assert _bg_hex(rendered, pos) == pal["elevated"].upper(), (
+E   AssertionError: Workbench header offset 0 in corgi expected #242424 got None
+E   assert None == '#242424'
+E    +  where None = _bg_hex(<text '  NAME · o NAME A-Z             SCALE             FILES  TYPE         SIZE  MODIFIED   \n▸   ▾ wb_root                   ██████████████        2  Folder     4.1 KB  Today 12:54\n      ▸ alpha_dir               ▌░░░░░░░░░░░░░        1  Folder      128 B  Today 12:54\n        zeta.s19                ██████████████        —  S19        4.0 KB  Today 12:54' [Span(0, 19, 'bold #A0A0A0'), Span(32, 88, 'bold #A0A0A0'), Span(88, 90, '#FF8A3D'), Span(90, 92, '#A0A0A0'), Span(92, 94, '#FF8A3D'), Span(120, 134, '#FF8A3D'), Span(88, 175, 'bold #FF8A3D on #2D2118'), Span(176, 178, '#A0A0A0'), Span(178, 180, '#A0A0A0'), Span(180, 184, '#A0A0A0'), Span(208, 209, '#5CB8E4'), Span(209, 222, '#3A3A3A'), Span(264, 266, '#A0A0A0'), Span(266, 268, '#A0A0A0'), Span(268, 272, '#A0A0A0'), Span(296, 310, '#5CB8E4')] ''>, 0)
+E    +  and   '#242424' = <built-in method upper of str object at 0x7463f3bb7e40>()
+E    +    where <built-in method upper of str object at 0x7463f3bb7e40> = '#242424'.upper
+___ test_r_wb_001_painted_header_and_metadata_shading_all_palettes[darkside] ___
+tests/test_inc2_ui.py:869: in test_r_wb_001_painted_header_and_metadata_shading_all_palettes
+    assert _bg_hex(rendered, pos) == pal["elevated"].upper(), (
+E   AssertionError: Workbench header offset 0 in darkside expected #18202B got None
+E   assert None == '#18202B'
+E    +  where None = _bg_hex(<text '  NAME · o NAME A-Z             SCALE             FILES  TYPE         SIZE  MODIFIED   \n▸   ▾ wb_root                   ██████████████        2  Folder     4.1 KB  Today 12:54\n      ▸ alpha_dir               ▌░░░░░░░░░░░░░        1  Folder      128 B  Today 12:54\n        zeta.s19                ██████████████        —  S19        4.0 KB  Today 12:54' [Span(0, 19, 'bold #909BA8'), Span(32, 88, 'bold #909BA8'), Span(88, 90, '#4D9FFF'), Span(90, 92, '#909BA8'), Span(92, 94, '#4D9FFF'), Span(120, 134, '#4D9FFF'), Span(88, 175, 'bold #4D9FFF on #14273E'), Span(176, 178, '#909BA8'), Span(178, 180, '#909BA8'), Span(180, 184, '#909BA8'), Span(208, 209, '#6BD4B1'), Span(209, 222, '#2C3645'), Span(264, 266, '#909BA8'), Span(266, 268, '#909BA8'), Span(268, 272, '#909BA8'), Span(296, 310, '#6BD4B1')] ''>, 0)
+E    +  and   '#18202B' = <built-in method upper of str object at 0x7463f3bd80f0>()
+E    +    where <built-in method upper of str object at 0x7463f3bd80f0> = '#18202B'.upper
+____ test_r_wb_001_painted_header_and_metadata_shading_all_palettes[ledger] ____
+tests/test_inc2_ui.py:869: in test_r_wb_001_painted_header_and_metadata_shading_all_palettes
+    assert _bg_hex(rendered, pos) == pal["elevated"].upper(), (
+E   AssertionError: Workbench header offset 0 in ledger expected #DFD5BF got None
+E   assert None == '#DFD5BF'
+E    +  where None = _bg_hex(<text '  NAME · o NAME A-Z             SCALE             FILES  TYPE         SIZE  MODIFIED   \n▸   ▾ wb_root                   ██████████████        2  Folder     4.1 KB  Today 12:54\n      ▸ alpha_dir               ▌░░░░░░░░░░░░░        1  Folder      128 B  Today 12:54\n        zeta.s19                ██████████████        —  S19        4.0 KB  Today 12:54' [Span(0, 19, 'bold #5E584B'), Span(32, 88, 'bold #5E584B'), Span(88, 90, '#23438C'), Span(90, 92, '#5E584B'), Span(92, 94, '#23438C'), Span(120, 134, '#23438C'), Span(88, 175, 'bold #23438C on #D3C8B0'), Span(176, 178, '#5E584B'), Span(178, 180, '#5E584B'), Span(180, 184, '#5E584B'), Span(208, 209, '#1B6B6B'), Span(209, 222, '#BDB29B'), Span(264, 266, '#5E584B'), Span(266, 268, '#5E584B'), Span(268, 272, '#5E584B'), Span(296, 310, '#1B6B6B')] ''>, 0)
+E    +  and   '#DFD5BF' = <built-in method upper of str object at 0x7463f3bd8360>()
+E    +    where <built-in method upper of str object at 0x7463f3bd8360> = '#DFD5BF'.upper
+__________ test_r_wb_001_hits_mode_metadata_shading_and_selected_row ___________
+tests/test_inc2_ui.py:944: in test_r_wb_001_hits_mode_metadata_shading_and_selected_row
+    assert _bg_hex(rendered, pos) == pal["elevated"].upper()
+E   AssertionError: assert None == '#242424'
+E    +  where None = _bg_hex(<text '  NAME · o HITS ↓                      SCALE          SIZE   HITS\n▸   ▾ wb_hits                          ████████       52 B      3\n        beta.txt                       ████████       26 B      2\n        alpha.txt                      ████████       26 B      1' [Span(0, 17, 'bold #A0A0A0'), Span(39, 66, 'bold #A0A0A0'), Span(66, 68, '#FF8A3D'), Span(68, 70, '#A0A0A0'), Span(70, 72, '#FF8A3D'), Span(105, 113, '#FF8A3D'), Span(124, 131, 'bold #FF8A3D'), Span(66, 131, 'bold #FF8A3D on #2D2118'), Span(132, 134, '#A0A0A0'), Span(134, 136, '#A0A0A0'), Span(136, 140, '#A0A0A0'), Span(171, 179, '#5CB8E4'), Span(190, 197, 'bold #FF8A3D'), Span(198, 200, '#A0A0A0'), Span(200, 202, '#A0A0A0'), Span(202, 206, '#A0A0A0'), Span(237, 245, '#5CB8E4'), Span(256, 263, 'bold #FF8A3D')] ''>, 0)
+E    +  and   '#242424' = <built-in method upper of str object at 0x7463f3bb7e40>()
+E    +    where <built-in method upper of str object at 0x7463f3bb7e40> = '#242424'.upper
+_____ test_r_wb_002_denied_and_offline_folders_dimmed_gray_and_tags[corgi] _____
+tests/test_inc2_ui.py:1002: in test_r_wb_002_denied_and_offline_folders_dimmed_gray_and_tags
+    assert "LOCKED" in denied_line
+E   AssertionError: assert 'LOCKED' in '      ▸ beta_denied          !  ░░░░░░░░  Folder          —  Today 12:54'
+___ test_r_wb_002_denied_and_offline_folders_dimmed_gray_and_tags[darkside] ____
+tests/test_inc2_ui.py:1002: in test_r_wb_002_denied_and_offline_folders_dimmed_gray_and_tags
+    assert "LOCKED" in denied_line
+E   AssertionError: assert 'LOCKED' in '      ▸ beta_denied          !  ░░░░░░░░  Folder          —  Today 12:54'
+____ test_r_wb_002_denied_and_offline_folders_dimmed_gray_and_tags[ledger] _____
+tests/test_inc2_ui.py:1002: in test_r_wb_002_denied_and_offline_folders_dimmed_gray_and_tags
+    assert "LOCKED" in denied_line
+E   AssertionError: assert 'LOCKED' in '      ▸ beta_denied          !  ░░░░░░░░  Folder          —  Today 12:54'
+_____________ test_r_wb_002_render_sanitizes_escapes_and_newlines ______________
+tests/test_inc2_ui.py:1051: in test_r_wb_002_render_sanitizes_escapes_and_newlines
+    assert "\x1b" not in plain
+E   AssertionError: assert '\x1b' not in ' PANE A · A... —          '
+E     
+E     '\x1b' is contained here:
+E        PANE A · ACTIVE  …wb_root]52;c;dGVzdA==\
+E     ?                           +
+E       BAD_BANNER  Alt+↓ / \ Pane B
+E         NAME · o NAME A-Z             SCALE     TYPE         SIZE  MODIFIED   
+E       ▸   ▾ wb_root                   ░░░░░░░░  Folder        0 B  Today 12:54
+E             ▸ evil]52;c;dGVzdA==… !  ░░░░░░░░  DIR[…        0 B  —          
+E             ▸ clean_after             ░░░░░░░░  Folder        0 B  —
+____________ test_r_wb_002_block_direct_mark_expand_and_ctrl_click _____________
+tests/test_inc2_ui.py:1099: in test_r_wb_002_block_direct_mark_expand_and_ctrl_click
+    assert app.marked.count == 0
+E   AssertionError: assert 1 == 0
+E    +  where 1 = <folio.models.MarkedQueue object at 0x7463f3f88710>.count
+E    +    where <folio.models.MarkedQueue object at 0x7463f3f88710> = FolioApp(title='FolioApp', classes={'-theme-corgi', '-dark-mode'}, pseudo_classes={'focus', 'dark'}).marked
+_______ test_r_wb_002_bulk_selection_paths_exclude_inaccessible_folders ________
+tests/test_inc2_ui.py:1181: in test_r_wb_002_bulk_selection_paths_exclude_inaccessible_folders
+    assert {norm_key(it.path) for it in app.marked.items()} == expected_ok_keys
+E   AssertionError: assert {'/tmp/pytest...wb_root/d_ok'} == {'/tmp/pytest...wb_root/d_ok'}
+E     
+E     Extra items in the left set:
+E     '/tmp/pytest-of-javiergranados/pytest-515/test_r_wb_002_bulk_selection_p0/wb_root/b_denied'
+E     '/tmp/pytest-of-javiergranados/pytest-515/test_r_wb_002_bulk_selection_p0/wb_root/c_offline'
+E     
+E     Full diff: (-: missing in left side, +: extra in left side)
+E       {...
+E     
+E     ...Full output truncated, use '-vv' to show
+_ test_r_pb_001_ground_bg_and_painted_header_metadata_shading_all_palettes[corgi] _
+tests/test_inc2_ui.py:1247: in test_r_pb_001_ground_bg_and_painted_header_metadata_shading_all_palettes
+    assert pane_bg == pal["ground"].upper(), (
+E   AssertionError: #pane-b computed bg in corgi expected #0D0D0D got #1A1A1A
+E   assert '#1A1A1A' == '#0D0D0D'
+E     
+E     - #0D0D0D
+E     + #1A1A1A
+_ test_r_pb_001_ground_bg_and_painted_header_metadata_shading_all_palettes[darkside] _
+tests/test_inc2_ui.py:1247: in test_r_pb_001_ground_bg_and_painted_header_metadata_shading_all_palettes
+    assert pane_bg == pal["ground"].upper(), (
+E   AssertionError: #pane-b computed bg in darkside expected #05070A got #10141B
+E   assert '#10141B' == '#05070A'
+E     
+E     - #05070A
+E     + #10141B
+_ test_r_pb_001_ground_bg_and_painted_header_metadata_shading_all_palettes[ledger] _
+tests/test_inc2_ui.py:1247: in test_r_pb_001_ground_bg_and_painted_header_metadata_shading_all_palettes
+    assert pane_bg == pal["ground"].upper(), (
+E   AssertionError: #pane-b computed bg in ledger expected #EAE2D0 got #F4EFE2
+E   assert '#F4EFE2' == '#EAE2D0'
+E     
+E     - #EAE2D0
+E     + #F4EFE2
+_________ test_r_pb_001_selected_row_and_medium_width_metadata_shading _________
+tests/test_inc2_ui.py:1331: in test_r_pb_001_selected_row_and_medium_width_metadata_shading
+    assert _bg_hex(rendered, beta_type_pos) == pal["panel"].upper()
+E   AssertionError: assert None == '#1A1A1A'
+E    +  where None = _bg_hex(<text ' PANE B · → TARGET  …_row_and0/pane_b  \\ Focus B\n  NAME · o A-Z                 TYPE         SIZE\n▸   ▸ alpha_sub                Folder          —\n    ▸ beta_sub                 Folder          —\n      report.py                PY         1.0 KB' [Span(0, 19, 'bold #0D0D0D on #7BC96F'), Span(19, 37, '#A0A0A0'), Span(39, 48, '#A0A0A0'), Span(49, 58, 'bold #A0A0A0'), Span(58, 63, 'bold #A0A0A0'), Span(80, 98, 'bold #A0A0A0'), Span(98, 100, '#A0A0A0'), Span(100, 102, '#A0A0A0'), Span(102, 104, '#5CB8E4'), Span(98, 146, 'bold #F2F2F2 on #2D2118'), Span(147, 149, '#A0A0A0'), Span(149, 151, '#A0A0A0'), Span(151, 153, '#5CB8E4'), Span(153, 176, '#5CB8E4'), Span(196, 198, '#A0A0A0'), Span(198, 200, '#A0A0A0'), Span(200, 202, '#A0A0A0')] ''>, 178)
+E    +  and   '#1A1A1A' = <built-in method upper of str object at 0x7463f3bb7cc0>()
+E    +    where <built-in method upper of str object at 0x7463f3bb7cc0> = '#1A1A1A'.upper
+_____ test_r_pb_002_denied_and_offline_folders_dimmed_gray_and_tags[corgi] _____
+tests/test_inc2_ui.py:1386: in test_r_pb_002_denied_and_offline_folders_dimmed_gray_and_tags
+    assert "LOCKED" in denied_line
+E   AssertionError: assert 'LOCKED' in '    ▸ beta_denied                   Folder          —  Today 12:54'
+___ test_r_pb_002_denied_and_offline_folders_dimmed_gray_and_tags[darkside] ____
+tests/test_inc2_ui.py:1386: in test_r_pb_002_denied_and_offline_folders_dimmed_gray_and_tags
+    assert "LOCKED" in denied_line
+E   AssertionError: assert 'LOCKED' in '    ▸ beta_denied                   Folder          —  Today 12:54'
+____ test_r_pb_002_denied_and_offline_folders_dimmed_gray_and_tags[ledger] _____
+tests/test_inc2_ui.py:1386: in test_r_pb_002_denied_and_offline_folders_dimmed_gray_and_tags
+    assert "LOCKED" in denied_line
+E   AssertionError: assert 'LOCKED' in '    ▸ beta_denied                   Folder          —  Today 12:54'
+___________ test_r_pb_002_narrow_width_shows_locked_and_offline_tags ___________
+tests/test_inc2_ui.py:1433: in test_r_pb_002_narrow_width_shows_locked_and_offline_tags
+    assert "LOCKED" in deny_line
+E   AssertionError: assert 'LOCKED' in '    ▸ b_deny                     —'
+___________ test_r_pb_002_render_sanitizes_names_dir_path_and_error ____________
+tests/test_inc2_ui.py:1481: in test_r_pb_002_render_sanitizes_names_dir_path_and_error
+    assert "\x1b" not in plain
+E   AssertionError: assert '\x1b' not in ' PANE B · →... —          '
+E     
+E     '\x1b' is contained here:
+E        PANE B · → TARGET  …pane_b]52;c;dGVzdA==\
+E     ?                            +
+E       BANNER_INJ  \ Focus B
+E         NAME · o A-Z                      TYPE         SIZE  MODIFIED   
+E           ▸ evil]52;c;dGVzdA==\[31mR…  Folder          —  —          ...
+E     
+E     ...Full output truncated, use '-vv' to show
+_____________ test_r_pb_002_click_ignores_denied_and_offline_rows ______________
+tests/test_inc2_ui.py:1543: in test_r_pb_002_click_ignores_denied_and_offline_rows
+    assert app.pane_b_cursor == 0
+E   AssertionError: assert 1 == 0
+E    +  where 1 = FolioApp(title='FolioApp', classes={'-theme-corgi', '-dark-mode'}, pseudo_classes={'focus', 'dark'}).pane_b_cursor
+_ test_r_pb_003_dispatch_increments_cancels_and_never_mutates_cache_off_thread _
+tests/test_inc2_ui.py:1594: in test_r_pb_003_dispatch_increments_cancels_and_never_mutates_cache_off_thread
+    assert hasattr(app, "pane_b_probe_generation")
+E   AssertionError: assert False
+E    +  where False = hasattr(FolioApp(title='FolioApp', classes={'-theme-corgi', '-dark-mode'}, pseudo_classes={'focus', 'dark'}), 'pane_b_probe_generation')
+___ test_r_pb_003_message_discards_stale_or_mismatched_and_applies_matching ____
+tests/test_inc2_ui.py:1667: in test_r_pb_003_message_discards_stale_or_mismatched_and_applies_matching
+    ProbeMsg = getattr(app_mod, "PaneBAccessProbeMessage")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'folio.app' has no attribute 'PaneBAccessProbeMessage'. Did you mean: 'ExplorerAccessProbeMessage'?
+____ test_r_pb_003_selection_and_mark_actions_exclude_inaccessible_folders _____
+tests/test_inc2_ui.py:1769: in test_r_pb_003_selection_and_mark_actions_exclude_inaccessible_folders
+    assert app.marked.count == 2
+E   AssertionError: assert 3 == 2
+E    +  where 3 = <folio.models.MarkedQueue object at 0x7463f1051f40>.count
+E    +    where <folio.models.MarkedQueue object at 0x7463f1051f40> = FolioApp(title='FolioApp', classes={'-theme-corgi', '-dark-mode'}, pseudo_classes={'focus', 'dark'}).marked
+_______________ test_r_pb_003_drill_load_dir_and_dossier_guards ________________
+tests/test_inc2_ui.py:1884: in test_r_pb_003_drill_load_dir_and_dossier_guards
+    assert norm_key(app.pane_b_dir) == orig_dir_key
+E   AssertionError: assert '/tmp/pytest-...ne_b/b_denied' == '/tmp/pytest-...dir_a0/pane_b'
+E     
+E     - /tmp/pytest-of-javiergranados/pytest-515/test_r_pb_003_drill_load_dir_a0/pane_b
+E     + /tmp/pytest-of-javiergranados/pytest-515/test_r_pb_003_drill_load_dir_a0/pane_b/b_denied
+E     ?                                                                                +++++++++
+_______ test_r_pb_003_rescan_invalidation_order_and_worker_cancellation ________
+tests/test_inc2_ui.py:1973: in test_r_pb_003_rescan_invalidation_order_and_worker_cancellation
+    assert "invalidate" in call_order and "pane_b_refresh" in call_order
+E   AssertionError: assert ('invalidate' in ['pane_b_refresh'])
+=========================== short test summary info ============================
+FAILED tests/test_inc2_ui.py::test_r_qd_001_render_uses_health_cache_zero_sync_isdir
+FAILED tests/test_inc2_ui.py::test_r_qd_001_activate_item_permission_error_no_crash
+FAILED tests/test_inc2_ui.py::test_r_qd_001_bookmark_label_sanitized_in_render
+FAILED tests/test_inc2_ui.py::test_r_qd_001_widgets_fresh_import_no_circular_dependency
+FAILED tests/test_inc2_ui.py::test_r_qd_002_drives_strip_visible_at_compact_and_standard_heights[term_size0]
+FAILED tests/test_inc2_ui.py::test_r_qd_002_drives_strip_visible_at_compact_and_standard_heights[term_size1]
+FAILED tests/test_inc2_ui.py::test_r_qd_002_drive_badges_and_two_row_wrapping
+FAILED tests/test_inc2_ui.py::test_r_qd_002_drive_chip_click_unfocused_focused_and_offline_block
+FAILED tests/test_inc2_ui.py::test_r_qd_002_open_drive_anchor_mode_routing_and_guards
+FAILED tests/test_inc2_ui.py::test_r_qd_003_dispatch_increments_cancels_and_never_mutates_cache_off_thread
+FAILED tests/test_inc2_ui.py::test_r_qd_003_message_discards_stale_and_applies_matching_generation
+FAILED tests/test_inc2_ui.py::test_r_qd_003_lifecycle_rescan_invalidation_and_unmount_cancel
+FAILED tests/test_inc2_ui.py::test_r_wb_001_painted_header_and_metadata_shading_all_palettes[corgi]
+FAILED tests/test_inc2_ui.py::test_r_wb_001_painted_header_and_metadata_shading_all_palettes[darkside]
+FAILED tests/test_inc2_ui.py::test_r_wb_001_painted_header_and_metadata_shading_all_palettes[ledger]
+FAILED tests/test_inc2_ui.py::test_r_wb_001_hits_mode_metadata_shading_and_selected_row
+FAILED tests/test_inc2_ui.py::test_r_wb_002_denied_and_offline_folders_dimmed_gray_and_tags[corgi]
+FAILED tests/test_inc2_ui.py::test_r_wb_002_denied_and_offline_folders_dimmed_gray_and_tags[darkside]
+FAILED tests/test_inc2_ui.py::test_r_wb_002_denied_and_offline_folders_dimmed_gray_and_tags[ledger]
+FAILED tests/test_inc2_ui.py::test_r_wb_002_render_sanitizes_escapes_and_newlines
+FAILED tests/test_inc2_ui.py::test_r_wb_002_block_direct_mark_expand_and_ctrl_click
+FAILED tests/test_inc2_ui.py::test_r_wb_002_bulk_selection_paths_exclude_inaccessible_folders
+FAILED tests/test_inc2_ui.py::test_r_pb_001_ground_bg_and_painted_header_metadata_shading_all_palettes[corgi]
+FAILED tests/test_inc2_ui.py::test_r_pb_001_ground_bg_and_painted_header_metadata_shading_all_palettes[darkside]
+FAILED tests/test_inc2_ui.py::test_r_pb_001_ground_bg_and_painted_header_metadata_shading_all_palettes[ledger]
+FAILED tests/test_inc2_ui.py::test_r_pb_001_selected_row_and_medium_width_metadata_shading
+FAILED tests/test_inc2_ui.py::test_r_pb_002_denied_and_offline_folders_dimmed_gray_and_tags[corgi]
+FAILED tests/test_inc2_ui.py::test_r_pb_002_denied_and_offline_folders_dimmed_gray_and_tags[darkside]
+FAILED tests/test_inc2_ui.py::test_r_pb_002_denied_and_offline_folders_dimmed_gray_and_tags[ledger]
+FAILED tests/test_inc2_ui.py::test_r_pb_002_narrow_width_shows_locked_and_offline_tags
+FAILED tests/test_inc2_ui.py::test_r_pb_002_render_sanitizes_names_dir_path_and_error
+FAILED tests/test_inc2_ui.py::test_r_pb_002_click_ignores_denied_and_offline_rows
+FAILED tests/test_inc2_ui.py::test_r_pb_003_dispatch_increments_cancels_and_never_mutates_cache_off_thread
+FAILED tests/test_inc2_ui.py::test_r_pb_003_message_discards_stale_or_mismatched_and_applies_matching
+FAILED tests/test_inc2_ui.py::test_r_pb_003_selection_and_mark_actions_exclude_inaccessible_folders
+FAILED tests/test_inc2_ui.py::test_r_pb_003_drill_load_dir_and_dossier_guards
+FAILED tests/test_inc2_ui.py::test_r_pb_003_rescan_invalidation_order_and_worker_cancellation
+============================= 37 failed in 11.80s ==============================

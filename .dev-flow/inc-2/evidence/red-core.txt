@@ -1,0 +1,297 @@
+folio.__file__ = /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-inc-2-E4-Independent-Core-Tester-self-a0139ed6/src/folio/__init__.py
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/javiergranados/miniforge3/envs/deskenv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-inc-2-E4-Independent-Core-Tester-self-a0139ed6
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.9, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 23 items
+
+tests/test_inc2_core.py::test_r_bk_001_rejects_empty_quoted_nul_and_missing_targets FAILED [  4%]
+tests/test_inc2_core.py::test_r_bk_001_rejects_real_chmod_000_directory FAILED [  8%]
+tests/test_inc2_core.py::test_r_bk_001_rejects_real_symlink_loop_target PASSED [ 13%]
+tests/test_inc2_core.py::test_r_bk_001_rejects_injected_resolve_permission_os_and_runtime_errors FAILED [ 17%]
+tests/test_inc2_core.py::test_r_bk_001_relink_with_deleted_cwd_and_relative_old_path_does_not_crash FAILED [ 21%]
+tests/test_inc2_core.py::test_r_bk_002_is_pinned_guards_empty_whitespace_nul_and_deleted_cwd FAILED [ 26%]
+tests/test_inc2_core.py::test_r_bk_002_group_for_path_guards_empty_whitespace_nul_and_deleted_cwd FAILED [ 30%]
+tests/test_inc2_core.py::test_r_bk_002_all_roots_by_frecency_default_handles_hostile_and_locked_roots FAILED [ 34%]
+tests/test_inc2_core.py::test_r_bk_002_all_roots_by_frecency_catches_custom_exists_fn_errors FAILED [ 39%]
+tests/test_inc2_core.py::test_r_fo_001_plan_transfer_copy_and_move_reject_hostile_and_restricted_paths FAILED [ 43%]
+tests/test_inc2_core.py::test_r_fo_001_plan_transfer_handles_injected_permission_os_and_keep_both_errors FAILED [ 47%]
+tests/test_inc2_core.py::test_r_fo_001_plan_zip_rejects_hostile_symlink_and_restricted_paths FAILED [ 52%]
+tests/test_inc2_core.py::test_r_fo_001_plan_zip_handles_injected_destination_os_and_permission_errors FAILED [ 56%]
+tests/test_inc2_core.py::test_r_fo_001_plan_extract_rejects_hostile_locked_zip_slip_and_symlink_loop FAILED [ 60%]
+tests/test_inc2_core.py::test_r_fo_001_plan_extract_handles_injected_permission_and_resolve_errors_fail_closed FAILED [ 65%]
+tests/test_inc2_core.py::test_r_fo_002_safe_rename_rejects_hostile_restricted_and_handles_broken_symlink FAILED [ 69%]
+tests/test_inc2_core.py::test_r_fo_002_safe_rename_wraps_injected_permission_os_and_runtime_errors FAILED [ 73%]
+tests/test_inc2_core.py::test_r_fo_002_safe_create_folder_rejects_hostile_and_restricted_parents FAILED [ 78%]
+tests/test_inc2_core.py::test_r_fo_002_safe_create_folder_wraps_injected_permission_and_os_errors FAILED [ 82%]
+tests/test_inc2_core.py::test_r_fo_002_safe_create_file_rejects_hostile_and_restricted_parents FAILED [ 86%]
+tests/test_inc2_core.py::test_r_fo_002_safe_create_file_wraps_injected_permission_and_os_errors FAILED [ 91%]
+tests/test_inc2_core.py::test_r_fo_002_send_to_trash_guards_empty_nul_locked_and_handles_broken_symlink FAILED [ 95%]
+tests/test_inc2_core.py::test_r_fo_002_send_to_trash_records_injected_stat_errors_without_raising FAILED [100%]
+
+=================================== FAILURES ===================================
+__________ test_r_bk_001_rejects_empty_quoted_nul_and_missing_targets __________
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-inc-2-E4-Independent-Core-Tester-self-a0139ed6/tests/test_inc2_core.py:138: in test_r_bk_001_rejects_empty_quoted_nul_and_missing_targets
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ValueError
+________________ test_r_bk_001_rejects_real_chmod_000_directory ________________
+tests/test_inc2_core.py:166: in test_r_bk_001_rejects_real_chmod_000_directory
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ValueError
+___ test_r_bk_001_rejects_injected_resolve_permission_os_and_runtime_errors ____
+tests/test_inc2_core.py:209: in test_r_bk_001_rejects_injected_resolve_permission_os_and_runtime_errors
+    store.relink_path(str(old_offline), str(target_dir))
+src/folio/bookmarks.py:527: in relink_path
+    abs_new = str(cand.resolve())
+                  ^^^^^^^^^^^^^^
+tests/test_inc2_core.py:77: in _resolve
+    raise exc
+E   PermissionError: [Errno 13] Access denied on resolve
+__ test_r_bk_001_relink_with_deleted_cwd_and_relative_old_path_does_not_crash __
+tests/test_inc2_core.py:242: in test_r_bk_001_relink_with_deleted_cwd_and_relative_old_path_does_not_crash
+    summary = store.relink_path("rel_old_path", str(valid_resolved))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/folio/bookmarks.py:523: in relink_path
+    self.load()
+src/folio/bookmarks.py:202: in load
+    key = norm_key(item["path"])
+          ^^^^^^^^^^^^^^^^^^^^^^
+src/folio/models.py:30: in norm_key
+    return os.path.normcase(os.path.abspath(path))
+                            ^^^^^^^^^^^^^^^^^^^^^
+<frozen posixpath>:412: in abspath
+    ???
+E   FileNotFoundError: [Errno 2] No such file or directory
+_____ test_r_bk_002_is_pinned_guards_empty_whitespace_nul_and_deleted_cwd ______
+tests/test_inc2_core.py:270: in test_r_bk_002_is_pinned_guards_empty_whitespace_nul_and_deleted_cwd
+    assert store.is_pinned("") is False
+E   AssertionError: assert True is False
+E    +  where True = is_pinned('')
+E    +    where is_pinned = <folio.bookmarks.BookmarkStore object at 0x75a2e5c28440>.is_pinned
+___ test_r_bk_002_group_for_path_guards_empty_whitespace_nul_and_deleted_cwd ___
+tests/test_inc2_core.py:306: in test_r_bk_002_group_for_path_guards_empty_whitespace_nul_and_deleted_cwd
+    assert store.group_for_path("") == DEFAULT_GROUP
+E   AssertionError: assert 'Work' == 'General'
+E     
+E     - General
+E     + Work
+_ test_r_bk_002_all_roots_by_frecency_default_handles_hostile_and_locked_roots _
+tests/test_inc2_core.py:388: in test_r_bk_002_all_roots_by_frecency_default_handles_hostile_and_locked_roots
+    roots_deleted_cwd = store.all_roots_by_frecency()
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/folio/bookmarks.py:664: in all_roots_by_frecency
+    key = norm_key(b.path)
+          ^^^^^^^^^^^^^^^^
+src/folio/models.py:30: in norm_key
+    return os.path.normcase(os.path.abspath(path))
+                            ^^^^^^^^^^^^^^^^^^^^^
+<frozen posixpath>:412: in abspath
+    ???
+E   FileNotFoundError: [Errno 2] No such file or directory
+_____ test_r_bk_002_all_roots_by_frecency_catches_custom_exists_fn_errors ______
+tests/test_inc2_core.py:419: in test_r_bk_002_all_roots_by_frecency_catches_custom_exists_fn_errors
+    roots = store.all_roots_by_frecency(exists_fn=_exists)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/folio/bookmarks.py:671: in all_roots_by_frecency
+    offline=not exists_fn(b.path),
+                ^^^^^^^^^^^^^^^^^
+tests/test_inc2_core.py:416: in _exists
+    raise _exc
+E   PermissionError: [Errno 13] SMB denied
+_ test_r_fo_001_plan_transfer_copy_and_move_reject_hostile_and_restricted_paths _
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-inc-2-E4-Independent-Core-Tester-self-a0139ed6/tests/test_inc2_core.py:462: in test_r_fo_001_plan_transfer_copy_and_move_reject_hostile_and_restricted_paths
+    assert plan.can_commit is False
+E   AssertionError: assert True is False
+E    +  where True = OperationPlan(verb='COPY', destination_dir='/tmp/pytest-of-javiergranados/pytest-506/test_r_fo_001_plan_transfer_co0/dst', policy='keep_both', items=(PlannedItem(source='.', name='.', kind='folder', size=7, raw_destination='/tmp/pytest-of-javiergranados/pytest-506/test_r_fo_001_plan_transfer_co0/dst', resolved_destination='/tmp/pytest-of-javiergranados/pytest-506/test_r_fo_001_plan_transfer_co0/dst - copy', collision=True, blocked_reason=''),), total_bytes=7, collision_count=1, blocked_count=0, free_bytes=26839764992, destination_error='', space_warning='').can_commit
+_ test_r_fo_001_plan_transfer_handles_injected_permission_os_and_keep_both_errors _
+tests/test_inc2_core.py:535: in test_r_fo_001_plan_transfer_handles_injected_permission_os_and_keep_both_errors
+    plan = plan_transfer(verb, [str(src_file)], str(dst_dir))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/folio/fileops.py:144: in plan_transfer
+    if not dest_path.exists():
+           ^^^^^^^^^^^^^^^^^^
+../../../../../miniforge3/envs/deskenv/lib/python3.12/pathlib.py:860: in exists
+    self.stat(follow_symlinks=follow_symlinks)
+../../../../../miniforge3/envs/deskenv/lib/python3.12/pathlib.py:840: in stat
+    return os.stat(self, follow_symlinks=follow_symlinks)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_inc2_core.py:54: in _stat
+    raise exc
+E   PermissionError: [Errno 13] SMB dst denied
+_____ test_r_fo_001_plan_zip_rejects_hostile_symlink_and_restricted_paths ______
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-inc-2-E4-Independent-Core-Tester-self-a0139ed6/tests/test_inc2_core.py:600: in test_r_fo_001_plan_zip_rejects_hostile_symlink_and_restricted_paths
+    assert plan.can_commit is False
+E   AssertionError: assert True is False
+E    +  where True = ZipPlan(archive_name='release.zip', destination_dir='/tmp/pytest-of-javiergranados/pytest-506/test_r_fo_001_plan_zip_rejects0/zip_dst', raw_archive='/tmp/pytest-of-javiergranados/pytest-506/test_r_fo_001_plan_zip_rejects0/zip_dst/release.zip', resolved_archive='/tmp/pytest-of-javiergranados/pytest-506/test_r_fo_001_plan_zip_rejects0/zip_dst/release.zip', policy='keep_both', sources=(ZipSource(path='.', name='.', kind='folder', size=6),), total_bytes=6, collision=False, free_bytes=26839752704, destination_error='', name_error='', blocked_reason='', space_warning='').can_commit
+_ test_r_fo_001_plan_zip_handles_injected_destination_os_and_permission_errors _
+tests/test_inc2_core.py:648: in test_r_fo_001_plan_zip_handles_injected_destination_os_and_permission_errors
+    plan = plan_zip([str(good_file)], str(dst_dir), "pack")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/folio/fileops.py:524: in plan_zip
+    if not dest_path.exists():
+           ^^^^^^^^^^^^^^^^^^
+../../../../../miniforge3/envs/deskenv/lib/python3.12/pathlib.py:860: in exists
+    self.stat(follow_symlinks=follow_symlinks)
+../../../../../miniforge3/envs/deskenv/lib/python3.12/pathlib.py:840: in stat
+    return os.stat(self, follow_symlinks=follow_symlinks)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_inc2_core.py:54: in _stat
+    raise exc
+E   OSError: [Errno 5] network destination offline
+_ test_r_fo_001_plan_extract_rejects_hostile_locked_zip_slip_and_symlink_loop __
+../../../../../miniforge3/envs/deskenv/lib/python3.12/pathlib.py:1250: in resolve
+    p.stat()
+../../../../../miniforge3/envs/deskenv/lib/python3.12/pathlib.py:840: in stat
+    return os.stat(self, follow_symlinks=follow_symlinks)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   OSError: [Errno 40] Too many levels of symbolic links: '/tmp/pytest-of-javiergranados/pytest-506/test_r_fo_001_plan_extract_rej0/loop_extract_dest/loop_a/payload.txt'
+
+During handling of the above exception, another exception occurred:
+tests/test_inc2_core.py:740: in test_r_fo_001_plan_extract_rejects_hostile_locked_zip_slip_and_symlink_loop
+    p_loop = plan_extract(str(loop_zip), str(loop_dest))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/folio/fileops.py:750: in plan_extract
+    ok, _ = _is_safe_zip_member(dest_resolved, info.filename)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/folio/fileops.py:689: in _is_safe_zip_member
+    candidate = (dest_resolved.joinpath(*parts)).resolve()
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../../../miniforge3/envs/deskenv/lib/python3.12/pathlib.py:1252: in resolve
+    check_eloop(e)
+../../../../../miniforge3/envs/deskenv/lib/python3.12/pathlib.py:1237: in check_eloop
+    raise RuntimeError("Symlink loop from %r" % e.filename)
+E   RuntimeError: Symlink loop from '/tmp/pytest-of-javiergranados/pytest-506/test_r_fo_001_plan_extract_rej0/loop_extract_dest/loop_a/payload.txt'
+_ test_r_fo_001_plan_extract_handles_injected_permission_and_resolve_errors_fail_closed _
+tests/test_inc2_core.py:763: in test_r_fo_001_plan_extract_handles_injected_permission_and_resolve_errors_fail_closed
+    plan = plan_extract(str(good_zip), str(dest_dir))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/folio/fileops.py:707: in plan_extract
+    if not arch.exists() or not arch.is_file():
+           ^^^^^^^^^^^^^
+../../../../../miniforge3/envs/deskenv/lib/python3.12/pathlib.py:860: in exists
+    self.stat(follow_symlinks=follow_symlinks)
+../../../../../miniforge3/envs/deskenv/lib/python3.12/pathlib.py:840: in stat
+    return os.stat(self, follow_symlinks=follow_symlinks)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_inc2_core.py:54: in _stat
+    raise exc
+E   PermissionError: [Errno 13] archive denied
+_ test_r_fo_002_safe_rename_rejects_hostile_restricted_and_handles_broken_symlink _
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-inc-2-E4-Independent-Core-Tester-self-a0139ed6/tests/test_inc2_core.py:849: in test_r_fo_002_safe_rename_rejects_hostile_restricted_and_handles_broken_symlink
+    safe_rename(str(noaccess_file), "moved.txt")
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-inc-2-E4-Independent-Core-Tester-self-a0139ed6/src/folio/fileops.py:352: in safe_rename
+    if not src.exists() and not src.is_symlink():
+           ^^^^^^^^^^^^
+/home/javiergranados/miniforge3/envs/deskenv/lib/python3.12/pathlib.py:860: in exists
+    self.stat(follow_symlinks=follow_symlinks)
+/home/javiergranados/miniforge3/envs/deskenv/lib/python3.12/pathlib.py:840: in stat
+    return os.stat(self, follow_symlinks=follow_symlinks)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   PermissionError: [Errno 13] Permission denied: '/tmp/pytest-of-javiergranados/pytest-506/test_r_fo_002_safe_rename_reje0/noaccess_rename_dir/hidden.txt'
+__ test_r_fo_002_safe_rename_wraps_injected_permission_os_and_runtime_errors ___
+tests/test_inc2_core.py:869: in test_r_fo_002_safe_rename_wraps_injected_permission_os_and_runtime_errors
+    safe_rename(str(target), "dest.txt")
+src/folio/fileops.py:352: in safe_rename
+    if not src.exists() and not src.is_symlink():
+           ^^^^^^^^^^^^
+../../../../../miniforge3/envs/deskenv/lib/python3.12/pathlib.py:860: in exists
+    self.stat(follow_symlinks=follow_symlinks)
+../../../../../miniforge3/envs/deskenv/lib/python3.12/pathlib.py:840: in stat
+    return os.stat(self, follow_symlinks=follow_symlinks)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_inc2_core.py:54: in _stat
+    raise exc
+E   PermissionError: [Errno 13] stat denied
+___ test_r_fo_002_safe_create_folder_rejects_hostile_and_restricted_parents ____
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-inc-2-E4-Independent-Core-Tester-self-a0139ed6/tests/test_inc2_core.py:904: in test_r_fo_002_safe_create_folder_rejects_hostile_and_restricted_parents
+    with pytest.raises(FileOpError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE FileOpError
+___ test_r_fo_002_safe_create_folder_wraps_injected_permission_and_os_errors ___
+tests/test_inc2_core.py:949: in test_r_fo_002_safe_create_folder_wraps_injected_permission_and_os_errors
+    safe_create_folder(str(parent), "sub_a")
+src/folio/fileops.py:370: in safe_create_folder
+    if not parent.exists() or not parent.is_dir():
+           ^^^^^^^^^^^^^^^
+../../../../../miniforge3/envs/deskenv/lib/python3.12/pathlib.py:860: in exists
+    self.stat(follow_symlinks=follow_symlinks)
+../../../../../miniforge3/envs/deskenv/lib/python3.12/pathlib.py:840: in stat
+    return os.stat(self, follow_symlinks=follow_symlinks)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_inc2_core.py:54: in _stat
+    raise exc
+E   PermissionError: [Errno 13] parent stat denied
+____ test_r_fo_002_safe_create_file_rejects_hostile_and_restricted_parents _____
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-inc-2-E4-Independent-Core-Tester-self-a0139ed6/tests/test_inc2_core.py:984: in test_r_fo_002_safe_create_file_rejects_hostile_and_restricted_parents
+    with pytest.raises(FileOpError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE FileOpError
+____ test_r_fo_002_safe_create_file_wraps_injected_permission_and_os_errors ____
+tests/test_inc2_core.py:1028: in test_r_fo_002_safe_create_file_wraps_injected_permission_and_os_errors
+    safe_create_file(str(parent), "a.txt")
+src/folio/fileops.py:386: in safe_create_file
+    if not parent.exists() or not parent.is_dir():
+           ^^^^^^^^^^^^^^^
+../../../../../miniforge3/envs/deskenv/lib/python3.12/pathlib.py:860: in exists
+    self.stat(follow_symlinks=follow_symlinks)
+../../../../../miniforge3/envs/deskenv/lib/python3.12/pathlib.py:840: in stat
+    return os.stat(self, follow_symlinks=follow_symlinks)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_inc2_core.py:54: in _stat
+    raise exc
+E   PermissionError: [Errno 13] parent stat denied
+_ test_r_fo_002_send_to_trash_guards_empty_nul_locked_and_handles_broken_symlink _
+/home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-inc-2-E4-Independent-Core-Tester-self-a0139ed6/tests/test_inc2_core.py:1071: in test_r_fo_002_send_to_trash_guards_empty_nul_locked_and_handles_broken_symlink
+    assert out_empty.trashed == ()
+E   AssertionError: assert ('',) == ()
+E     
+E     Left contains one more item: ''
+E     
+E     Full diff: (-: missing in left side, +: extra in left side)
+E     - ()
+E     + (
+E     +     '',
+E     + )
+___ test_r_fo_002_send_to_trash_records_injected_stat_errors_without_raising ___
+tests/test_inc2_core.py:1152: in test_r_fo_002_send_to_trash_records_injected_stat_errors_without_raising
+    outcome = send_to_trash(
+src/folio/fileops.py:939: in send_to_trash
+    if not p.exists() and not p.is_symlink():
+           ^^^^^^^^^^
+../../../../../miniforge3/envs/deskenv/lib/python3.12/pathlib.py:860: in exists
+    self.stat(follow_symlinks=follow_symlinks)
+../../../../../miniforge3/envs/deskenv/lib/python3.12/pathlib.py:840: in stat
+    return os.stat(self, follow_symlinks=follow_symlinks)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_inc2_core.py:54: in _stat
+    raise exc
+E   PermissionError: [Errno 13] stat denied
+=========================== short test summary info ============================
+FAILED tests/test_inc2_core.py::test_r_bk_001_rejects_empty_quoted_nul_and_missing_targets
+FAILED tests/test_inc2_core.py::test_r_bk_001_rejects_real_chmod_000_directory
+FAILED tests/test_inc2_core.py::test_r_bk_001_rejects_injected_resolve_permission_os_and_runtime_errors
+FAILED tests/test_inc2_core.py::test_r_bk_001_relink_with_deleted_cwd_and_relative_old_path_does_not_crash
+FAILED tests/test_inc2_core.py::test_r_bk_002_is_pinned_guards_empty_whitespace_nul_and_deleted_cwd
+FAILED tests/test_inc2_core.py::test_r_bk_002_group_for_path_guards_empty_whitespace_nul_and_deleted_cwd
+FAILED tests/test_inc2_core.py::test_r_bk_002_all_roots_by_frecency_default_handles_hostile_and_locked_roots
+FAILED tests/test_inc2_core.py::test_r_bk_002_all_roots_by_frecency_catches_custom_exists_fn_errors
+FAILED tests/test_inc2_core.py::test_r_fo_001_plan_transfer_copy_and_move_reject_hostile_and_restricted_paths
+FAILED tests/test_inc2_core.py::test_r_fo_001_plan_transfer_handles_injected_permission_os_and_keep_both_errors
+FAILED tests/test_inc2_core.py::test_r_fo_001_plan_zip_rejects_hostile_symlink_and_restricted_paths
+FAILED tests/test_inc2_core.py::test_r_fo_001_plan_zip_handles_injected_destination_os_and_permission_errors
+FAILED tests/test_inc2_core.py::test_r_fo_001_plan_extract_rejects_hostile_locked_zip_slip_and_symlink_loop
+FAILED tests/test_inc2_core.py::test_r_fo_001_plan_extract_handles_injected_permission_and_resolve_errors_fail_closed
+FAILED tests/test_inc2_core.py::test_r_fo_002_safe_rename_rejects_hostile_restricted_and_handles_broken_symlink
+FAILED tests/test_inc2_core.py::test_r_fo_002_safe_rename_wraps_injected_permission_os_and_runtime_errors
+FAILED tests/test_inc2_core.py::test_r_fo_002_safe_create_folder_rejects_hostile_and_restricted_parents
+FAILED tests/test_inc2_core.py::test_r_fo_002_safe_create_folder_wraps_injected_permission_and_os_errors
+FAILED tests/test_inc2_core.py::test_r_fo_002_safe_create_file_rejects_hostile_and_restricted_parents
+FAILED tests/test_inc2_core.py::test_r_fo_002_safe_create_file_wraps_injected_permission_and_os_errors
+FAILED tests/test_inc2_core.py::test_r_fo_002_send_to_trash_guards_empty_nul_locked_and_handles_broken_symlink
+FAILED tests/test_inc2_core.py::test_r_fo_002_send_to_trash_records_injected_stat_errors_without_raising
+========================= 22 failed, 1 passed in 0.41s =========================

@@ -9,6 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
+from folio.fs_safe import is_valid_path_input, probe_dir_access, safe_is_dir
 from folio.models import norm_key
 
 MAX_PINS_PER_GROUP = 9
@@ -93,6 +94,16 @@ def _label_for_path(path: str) -> str:
 def _clean_group(group: str | None) -> str:
     cleaned = (group or "").strip()
     return cleaned or DEFAULT_GROUP
+
+
+def _safe_norm_key(path: str) -> str:
+    """Normalize a path key safely, returning '' on empty/NUL input or deleted-CWD errors."""
+    if not is_valid_path_input(path):
+        return ""
+    try:
+        return norm_key(str(path))
+    except (OSError, RuntimeError, ValueError):
+        return ""
 
 
 class BookmarkStore:
@@ -198,8 +209,8 @@ class BookmarkStore:
         pins: list[Bookmark] = []
         seen_pins: set[str] = set()
         for item in raw.get("pins", []):
-            if isinstance(item, dict) and isinstance(item.get("path"), str) and item["path"].strip():
-                key = norm_key(item["path"])
+            if isinstance(item, dict) and isinstance(item.get("path"), str) and is_valid_path_input(item["path"]):
+                key = _safe_norm_key(item["path"]) or f"\x00raw:{item['path']}"
                 if key not in seen_pins:
                     seen_pins.add(key)
                     label = item.get("label") if isinstance(item.get("label"), str) and item["label"].strip() else _label_for_path(item["path"])
@@ -212,8 +223,8 @@ class BookmarkStore:
         recents: list[RecentRoot] = []
         seen_recents: set[str] = set()
         for item in raw.get("recents", []):
-            if isinstance(item, dict) and isinstance(item.get("path"), str) and item["path"].strip():
-                key = norm_key(item["path"])
+            if isinstance(item, dict) and isinstance(item.get("path"), str) and is_valid_path_input(item["path"]):
+                key = _safe_norm_key(item["path"]) or f"\x00raw:{item['path']}"
                 if key not in seen_recents and len(recents) < MAX_RECENTS:
                     seen_recents.add(key)
                     label = item.get("label") if isinstance(item.get("label"), str) and item["label"].strip() else _label_for_path(item["path"])
@@ -360,17 +371,21 @@ class BookmarkStore:
 
     def is_pinned(self, path: str) -> bool:
         self.load()
-        key = norm_key(path)
-        return any(norm_key(b.path) == key and not b.archived for b in self._pins)
+        key = _safe_norm_key(path)
+        if not key:
+            return False
+        return any(_safe_norm_key(b.path) == key and not b.archived for b in self._pins)
 
     def group_for_path(self, path: str) -> str:
         self.load()
-        key = norm_key(path)
+        key = _safe_norm_key(path)
+        if not key:
+            return DEFAULT_GROUP
         for b in self._pins:
-            if norm_key(b.path) == key:
+            if _safe_norm_key(b.path) == key:
                 return ARCHIVE_GROUP if b.archived else b.group
         for r in self._recents:
-            if norm_key(r.path) == key:
+            if _safe_norm_key(r.path) == key:
                 return ARCHIVE_GROUP if r.archived else r.group
         return DEFAULT_GROUP
 
@@ -521,16 +536,33 @@ class BookmarkStore:
     def relink_path(self, old_path: str, new_path: str, *, label: str | None = None) -> RootSummary:
         """Relink an offline or moved pinned/recent root to a new existing directory, preserving metadata."""
         self.load()
-        cand = Path(new_path.strip().strip('"').strip("'")).expanduser()
-        if not str(cand) or not cand.exists() or not cand.is_dir():
+        raw_new = "" if new_path is None else str(new_path)
+        cleaned = raw_new.strip().strip('"').strip("'")
+        if not is_valid_path_input(cleaned):
             raise ValueError(f"Relink target is not an existing folder: {new_path}")
-        abs_new = str(cand.resolve())
-        old_key = norm_key(old_path)
-        new_key = norm_key(abs_new)
+        try:
+            cand = Path(cleaned).expanduser()
+        except (PermissionError, OSError, RuntimeError, ValueError) as exc:
+            raise ValueError(f"Relink target cannot be resolved: {new_path} ({exc})") from exc
+        if not safe_is_dir(cand):
+            raise ValueError(f"Relink target is not an existing folder: {new_path}")
+        access = probe_dir_access(cand)
+        if access != "ok":
+            raise ValueError(f"Relink target is not accessible ({access}): {new_path}")
+        try:
+            abs_new = str(cand.resolve())
+        except (PermissionError, OSError, RuntimeError, ValueError) as exc:
+            raise ValueError(f"Relink target cannot be resolved: {new_path} ({exc})") from exc
+        old_key = _safe_norm_key(old_path)
+        new_key = _safe_norm_key(abs_new)
+        if not new_key:
+            raise ValueError(f"Relink target cannot be normalized: {new_path}")
+        if not old_key:
+            raise ValueError("Selected folder was not found in pins or recents")
         old_default_lbl = _label_for_path(old_path)
         new_default_lbl = _label_for_path(abs_new)
 
-        if new_key != old_key and any(norm_key(b.path) == new_key for b in self._pins):
+        if new_key != old_key and any(_safe_norm_key(b.path) == new_key for b in self._pins):
             raise ValueError(f"'{new_default_lbl}' is already pinned separately")
 
         found = False
@@ -542,7 +574,7 @@ class BookmarkStore:
         result_opened = ""
 
         for idx, b in enumerate(self._pins):
-            if norm_key(b.path) == old_key:
+            if _safe_norm_key(b.path) == old_key:
                 found = True
                 chosen_lbl = (label or "").strip() or (new_default_lbl if b.label == old_default_lbl else b.label)
                 self._pins[idx] = Bookmark(chosen_lbl, abs_new, b.group, b.archived, b.visits, b.last_opened)
@@ -554,7 +586,7 @@ class BookmarkStore:
         updated_recents: list[RecentRoot] = []
         seen_r: set[str] = set()
         for r in self._recents:
-            rk = norm_key(r.path)
+            rk = _safe_norm_key(r.path)
             if rk == old_key:
                 found = True
                 chosen_lbl = (label or "").strip() or (new_default_lbl if r.label == old_default_lbl else r.label)
@@ -568,15 +600,16 @@ class BookmarkStore:
                 result_visits = max(result_visits, r.visits)
                 result_opened = max(result_opened, r.last_opened)
             else:
-                if rk not in seen_r:
-                    seen_r.add(rk)
+                dedup_rk = rk or f"\x00raw:{r.path}"
+                if dedup_rk not in seen_r:
+                    seen_r.add(dedup_rk)
                     updated_recents.append(r)
         self._recents = updated_recents
 
         if not found:
             raise ValueError("Selected folder was not found in pins or recents")
 
-        if self._last_root and norm_key(self._last_root) == old_key:
+        if self._last_root and _safe_norm_key(self._last_root) == old_key:
             self._last_root = abs_new
 
         self._save()
@@ -656,24 +689,33 @@ class BookmarkStore:
         self._save()
         return entry
 
-    def all_roots_by_frecency(self, *, exists_fn: Callable[[str], bool] = os.path.isdir) -> list[RootSummary]:
+    def all_roots_by_frecency(self, *, exists_fn: Callable[[str], bool] = safe_is_dir) -> list[RootSummary]:
         """Return unified pinned + recent + archived roots ranked by active status & visit frecency."""
         self.load()
+
+        def _is_online(raw_path: str) -> bool:
+            if not is_valid_path_input(raw_path):
+                return False
+            try:
+                return bool(exists_fn(raw_path))
+            except (PermissionError, OSError, RuntimeError, ValueError):
+                return False
+
         merged: dict[str, RootSummary] = {}
         for b in self._pins:
-            key = norm_key(b.path)
+            key = _safe_norm_key(b.path) or f"\x00raw:{b.path}"
             merged[key] = RootSummary(
                 label=b.label,
                 path=b.path,
                 group=ARCHIVE_GROUP if b.archived else b.group,
                 pinned=not b.archived,
                 archived=b.archived,
-                offline=not exists_fn(b.path),
+                offline=not _is_online(b.path),
                 visits=b.visits,
                 last_opened=b.last_opened,
             )
         for r in self._recents:
-            key = norm_key(r.path)
+            key = _safe_norm_key(r.path) or f"\x00raw:{r.path}"
             if key in merged:
                 cur = merged[key]
                 merged[key] = RootSummary(
@@ -693,7 +735,7 @@ class BookmarkStore:
                     group=ARCHIVE_GROUP if r.archived else r.group,
                     pinned=False,
                     archived=r.archived,
-                    offline=not exists_fn(r.path),
+                    offline=not _is_online(r.path),
                     visits=r.visits,
                     last_opened=r.last_opened,
                 )

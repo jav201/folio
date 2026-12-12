@@ -1,0 +1,37 @@
+mutant-run: 12 mutant(s)
+R-BK-001: KILLED
+    1 failed, 3 passed in 0.37s
+
+R-BK-002: KILLED
+    1 failed, 5 passed in 0.37s
+
+R-FO-001: KILLED
+    1 failed, 10 passed in 0.40s
+
+R-FO-002: KILLED
+    1 failed, 18 passed in 0.40s
+
+R-QD-001: KILLED
+    1 failed, 23 passed in 0.64s
+
+R-QD-002: KILLED
+    1 failed, 27 passed in 1.60s
+
+R-QD-003: KILLED
+    1 failed, 33 passed in 4.97s
+
+R-WB-001: KILLED
+    1 failed, 35 passed in 6.13s
+
+R-WB-002: KILLED
+    1 failed, 43 passed in 8.67s
+
+R-PB-001: KILLED
+    1 failed, 45 passed in 10.87s
+
+R-PB-002: SURVIVED
+    60 passed in 19.87s
+
+R-PB-003: KILLED
+    1 failed, 57 passed in 17.36s
+

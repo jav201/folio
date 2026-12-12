@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -13,6 +14,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import RichLog, Static
 
 from folio.explorer import EXPLORER_SORT_LABELS
+from folio.fs_safe import is_valid_path_input, safe_is_dir
 from folio.models import (
     SORT_LABELS,
     Entry,
@@ -25,11 +27,47 @@ from folio.models import (
     norm_key,
 )
 from folio.preview import FilePreview
-from folio.themes import render_bar
+from folio.themes import PALETTES, render_bar
 
 if TYPE_CHECKING:
     from folio.app import FolioApp
-    from folio.explorer import DirListing
+    from folio.explorer import AnchorRoot, DirListing
+
+_ANSI_OSC_RE = re.compile(r"(?:\x1b\]|\x9d)[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c|$)")
+_ANSI_CSI_RE = re.compile(r"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]")
+_ANSI_ESC_RE = re.compile(r"\x1b[@-Z\\-_]")
+_LINE_BREAK_RE = re.compile(r"[\r\n\x0b\x0c\x85\u2028\u2029]+")
+_CTRL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
+
+def _single_line(text: str) -> str:
+    """Strip ANSI/OSC/CSI terminal escapes and C0/C1 controls and collapse line breaks."""
+    if not text:
+        return text
+    cleaned = _ANSI_OSC_RE.sub("", text)
+    cleaned = _ANSI_CSI_RE.sub("", cleaned)
+    cleaned = _ANSI_ESC_RE.sub("", cleaned)
+    cleaned = _LINE_BREAK_RE.sub(" ", cleaned)
+    cleaned = _CTRL_CHARS_RE.sub("", cleaned)
+    return cleaned
+
+
+def _locked_ink(theme_name: str) -> str:
+    """Return WCAG contrast-safe dimmed neutral gray for locked/offline rows."""
+    pal_obj = PALETTES.get(theme_name)
+    if pal_obj is not None and not pal_obj.dark:
+        return "#756F63"
+    return "#6E6E6E"
+
+
+def _safe_norm_key(path: str) -> str:
+    """Return norm_key(path) safely without crashing when path is empty or cwd is deleted."""
+    if not is_valid_path_input(path):
+        return ""
+    try:
+        return norm_key(path)
+    except (OSError, ValueError):
+        return ""
 
 
 def tail_clip(text: str, width: int) -> str:
@@ -64,7 +102,14 @@ class QuickDock(Static):
         super().__init__(**kwargs)
         self.cursor: int = 0
         self._row_items: list[tuple[str, str, int]] = []  # (kind, value, visual_line_y)
+        self._row_item_indices: list[int] = []  # parallel _collect_items() index per _row_items entry
         self._pill_line: int = 0
+        self._drive_spans: list[tuple[int, int, int, str]] = []  # (line_y, x0, x1, path)
+        self._last_content_offset_x: int = 1
+        self._pre_focus_offset_x: int | None = None
+        self._pre_focus_drive_spans: list[tuple[int, int, int, str]] = []
+        self._click_origin_offset_x: int | None = None
+        self._click_origin_drive_spans: list[tuple[int, int, int, str]] = []
 
     def _collect_items(self) -> list[tuple[str, str]]:
         """Return ordered navigable items `(kind, value)` currently displayed in the Dock."""
@@ -76,8 +121,8 @@ class QuickDock(Static):
         other_groups = [g for g in groups if g != grp]
         for og in other_groups[:5]:
             items.append(("group", og))
-        pin_keys = {norm_key(b.path) for b in grp_pins}
-        recents = [r for r in app.bookmarks.recents if not r.archived and norm_key(r.path) not in pin_keys][:3]
+        pin_keys = {_safe_norm_key(b.path) for b in grp_pins} - {""}
+        recents = [r for r in app.bookmarks.recents if not r.archived and _safe_norm_key(r.path) not in pin_keys][:3]
         for rec in recents:
             items.append(("recent", rec.path))
         return items
@@ -127,31 +172,80 @@ class QuickDock(Static):
             self.cursor = 0
             self.refresh()
             return
-        if not os.path.isdir(value):
-            app.log_event(f"Folder offline: {value} · Ctrl+O to archive or remove", severity="error")
+        if not safe_is_dir(value):
+            app.health_cache.set(value, "offline")
+            app.log_event(
+                f"Folder offline: {_single_line(value)} · Ctrl+O to archive or remove",
+                severity="error",
+            )
+            self.refresh()
             return
         app.open_folder_in_active_pane(value)
 
+    def _clear_pre_focus_click_state(self) -> None:
+        self._pre_focus_offset_x = None
+        self._pre_focus_drive_spans = []
+
+    def on_mouse_down(self, _event: events.MouseDown) -> None:
+        self._click_origin_offset_x = self._pre_focus_offset_x
+        self._click_origin_drive_spans = list(self._pre_focus_drive_spans)
+        self._pre_focus_offset_x = None
+        self._pre_focus_drive_spans = []
+
     def on_click(self, event: events.Click) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
-        y = event.y
+        origin_off = self._click_origin_offset_x
+        origin_spans = self._click_origin_drive_spans
+        self._click_origin_offset_x = None
+        self._click_origin_drive_spans = []
+
+        content_off = event.get_content_offset(self) if hasattr(event, "get_content_offset") else None
+        if origin_off is not None:
+            cx = event.x - origin_off
+            y = event.y
+            spans = origin_spans or self._drive_spans
+        elif content_off is not None:
+            cx = content_off.x
+            y = content_off.y
+            spans = self._drive_spans
+        else:
+            cx = event.x - self._last_content_offset_x
+            y = event.y
+            spans = self._drive_spans
+
         if y == self._pill_line:
-            if event.x < max(1, self.content_size.width // 2):
+            if cx < max(1, (self.content_size.width or self.size.width) // 2):
                 self.action_prev_group()
             else:
                 self.action_next_group()
             return
-        for idx, (_kind, _val, line_y) in enumerate(self._row_items):
+        for line_y, x0, x1, path in spans:
+            if line_y == y and x0 <= cx < x1:
+                app.open_drive_anchor(path)
+                return
+        if origin_off is not None and content_off is not None:
+            for line_y, x0, x1, path in self._drive_spans:
+                if line_y == content_off.y and x0 <= content_off.x < x1:
+                    app.open_drive_anchor(path)
+                    return
+        for row_idx, (_kind, _val, line_y) in enumerate(self._row_items):
             if line_y == y:
-                self.cursor = idx
+                self.cursor = self._row_item_indices[row_idx] if row_idx < len(self._row_item_indices) else row_idx
                 self.action_activate_item()
                 return
 
     def on_focus(self) -> None:
+        self._pre_focus_offset_x = self._last_content_offset_x
+        self._pre_focus_drive_spans = list(self._drive_spans)
+        self.call_after_refresh(self._clear_pre_focus_click_state)
         self.refresh()
         self.app.refresh_key_legend()  # type: ignore[attr-defined]
 
     def on_blur(self) -> None:
+        self._pre_focus_offset_x = None
+        self._pre_focus_drive_spans = []
+        self._click_origin_offset_x = None
+        self._click_origin_drive_spans = []
         self.refresh()
         self.app.refresh_key_legend()  # type: ignore[attr-defined]
 
@@ -159,13 +253,20 @@ class QuickDock(Static):
         app: FolioApp = self.app  # type: ignore[assignment]
         pal = app.pal
         w = max(16, self.content_size.width or (self.size.width - 2))
+        h = self.content_size.height or self.size.height or 24
+        focused = self.has_focus
+        if self.region.width > 0:
+            self._last_content_offset_x = max(0, self.content_region.x - self.region.x)
+        else:
+            gutter_left = int(getattr(self.styles.gutter, "left", 0) or 0)
+            self._last_content_offset_x = gutter_left if gutter_left > 0 else (2 if focused else 1)
+
         out = Text(no_wrap=True, overflow="crop")
-        active_key = norm_key(app.root.path) if app.root is not None else ""
+        active_key = _safe_norm_key(app.root.path) if app.root is not None else ""
         dual_open = bool(getattr(app, "dual_open", False))
         dual_active = str(getattr(app, "dual_active_pane", "A"))
         pane_b_path = str(getattr(app, "pane_b_dir", "") or "")
-        pane_b_key = norm_key(pane_b_path) if (dual_open and pane_b_path) else ""
-        focused = self.has_focus
+        pane_b_key = _safe_norm_key(pane_b_path) if (dual_open and pane_b_path) else ""
 
         groups = app.bookmarks.groups()
         grp = app.active_group if app.active_group in groups else groups[0]
@@ -178,12 +279,54 @@ class QuickDock(Static):
         else:
             self.cursor = 0
         self._row_items = []
+        self._row_item_indices = []
+        self._drive_spans = []
         line_y = 0
+
+        # Pre-layout compact bottom DRIVES strip (up to 2 rows) so height budgeting always reserves room
+        anchors: tuple[AnchorRoot, ...] = tuple(getattr(app, "explorer_anchors", ()) or ())
+        drive_rows: list[list[tuple[str, str, AnchorRoot]]] = []
+        if anchors:
+            cur_row: list[tuple[str, str, AnchorRoot]] = []
+            cur_x = 0
+            for anc in anchors:
+                anc_state = app.health_cache.get(anc.path)
+                anc_offline = anc_state in {"denied", "offline"}
+                suffix = f"{'NET' if anc.is_remote else ''}{'!' if anc_offline else ''}"
+                max_lbl = max(1, w - 2 - len(suffix))
+                clean_anc = clip(_single_line(anc.label), max_lbl).rstrip()
+                chip_txt = f" {clean_anc}{suffix} "
+                anc_key = _safe_norm_key(anc.path)
+                is_act_anc = bool(active_key) and anc_key == active_key
+                if anc_offline:
+                    chip_style = f"bold {pal['alert']} on {pal['elevated']}"
+                elif anc.is_remote:
+                    chip_style = f"bold {pal['warn']} on {pal['elevated']}"
+                elif is_act_anc:
+                    chip_style = f"bold {pal['ground']} on {pal['accent']}"
+                else:
+                    chip_style = f"{pal['ink']} on {pal['elevated']}"
+                need = len(chip_txt) if not cur_row else (1 + len(chip_txt))
+                if cur_row and cur_x + need > w:
+                    if len(drive_rows) >= 1:
+                        break
+                    drive_rows.append(cur_row)
+                    cur_row = [(chip_txt, chip_style, anc)]
+                    cur_x = len(chip_txt)
+                else:
+                    cur_row.append((chip_txt, chip_style, anc))
+                    cur_x += need
+            if cur_row:
+                drive_rows.append(cur_row)
+
+        drives_reserve = (2 + len(drive_rows)) if drive_rows else 0
+        upper_budget = max(4, h - drives_reserve)
 
         # Line 0: Group switcher pill
         self._pill_line = line_y
         count_tag = f"{grp_idx}/{len(groups)}" if len(groups) > 1 else f"{len(grp_pins)}"
-        pill = clip(f"◀ {grp.upper()} ({count_tag}) ▶", w).rstrip()
+        clean_grp = _single_line(grp)
+        pill = clip(f"◀ {clean_grp.upper()} ({count_tag}) ▶", w).rstrip()
         out.append(pill + "\n", style=f"bold {pal['ground']} on {pal['accent']}")
         line_y += 1
 
@@ -202,19 +345,21 @@ class QuickDock(Static):
             out.append(" open\n", style=str(pal["dim"]))
         line_y += 1
 
-        # Blank line
+        # Line 2: Blank line
         out.append("\n")
         line_y += 1
 
-        # Active group pins [1]-[9]
+        # Active group pins [1]-[9] (read cached health only — zero sync filesystem isdir I/O)
         item_cursor = 0
         if grp_pins:
-            for idx, bm in enumerate(grp_pins, start=1):
+            max_pins = max(1, upper_budget - line_y)
+            shown_pins = grp_pins[:max_pins]
+            for idx, bm in enumerate(shown_pins, start=1):
                 is_sel = focused and item_cursor == self.cursor
-                bm_key = norm_key(bm.path)
+                bm_key = _safe_norm_key(bm.path)
                 in_a = bool(active_key) and bm_key == active_key
                 in_b = bool(pane_b_key) and bm_key == pane_b_key
-                is_active = (in_b if (dual_open and dual_active == "B") else in_a)
+                is_active = in_b if (dual_open and dual_active == "B") else in_a
                 pane_tag = ""
                 if dual_open:
                     if in_a and in_b:
@@ -223,102 +368,196 @@ class QuickDock(Static):
                         pane_tag = " [A]"
                     elif in_b:
                         pane_tag = " [B]"
-                offline = not os.path.isdir(bm.path)
+                cached_state = app.health_cache.get(bm.path)
+                offline = cached_state in {"denied", "offline"}
                 self._row_items.append(("pin", bm.path, line_y))
+                self._row_item_indices.append(item_cursor)
                 prefix = "▸" if is_sel else " "
+                clean_lbl = _single_line(bm.label)
                 lbl_w = max(5, w - 6 - len(pane_tag))
                 if offline:
                     style = f"bold {pal['alert']} on {pal['selected']}" if is_sel else str(pal["alert"])
-                    out.append(f"{prefix}[{idx}] {clip(bm.label, w - 8).rstrip()} !\n", style=style)
+                    out.append(f"{prefix}[{idx}] {clip(clean_lbl, max(5, w - 8)).rstrip()} !\n", style=style)
                 elif is_sel or is_active:
                     style = f"bold {pal['accent']} on {pal['selected']}"
-                    out.append(f"{prefix}[{idx}] {clip(bm.label, lbl_w).rstrip()}{pane_tag}\n", style=style)
+                    out.append(f"{prefix}[{idx}] {clip(clean_lbl, lbl_w).rstrip()}{pane_tag}\n", style=style)
                 else:
                     out.append(f"{prefix}[{idx}]", style=f"bold {pal['accent']}")
-                    out.append(f" {clip(bm.label, lbl_w).rstrip()}", style=str(pal["ink"]))
+                    out.append(f" {clip(clean_lbl, lbl_w).rstrip()}", style=str(pal["ink"]))
                     if pane_tag:
                         tag_col = pal["accent"] if ((in_a and dual_active == "A") or (in_b and dual_active == "B")) else pal["ready"]
                         out.append(pane_tag, style=f"bold {tag_col}")
                     out.append("\n")
                 item_cursor += 1
                 line_y += 1
+            if len(shown_pins) < len(grp_pins):
+                item_cursor += len(grp_pins) - len(shown_pins)
         else:
             out.append("  p", style=f"bold {pal['accent']}")
             out.append(" pins active folder\n", style=str(pal["dim"]))
             line_y += 1
 
+        # Optional sections share remaining upper_budget while reserving minimum lines for MARKED QUEUE
+        other_groups = [g for g in groups if g != grp][:5]
+        pin_keys = {_safe_norm_key(b.path) for b in grp_pins} - {""}
+        recents = [r for r in app.bookmarks.recents if not r.archived and _safe_norm_key(r.path) not in pin_keys][:3]
+        min_mq = 3 if (upper_budget - line_y) >= 3 else max(0, upper_budget - line_y)
+
         # Other groups (clickable & keyboard-selectable when Dock focused)
-        other_groups = [g for g in groups if g != grp]
         if other_groups:
-            out.append("\n")
-            line_y += 1
-            out.append("OTHER GROUPS ", style=f"bold {pal['dim']}")
-            out.append("[/]\n", style=f"bold {pal['accent']}")
-            line_y += 1
-            for og in other_groups[:5]:
-                is_sel = focused and item_cursor == self.cursor
-                cnt = len(app.bookmarks.pins_in_group(og))
-                self._row_items.append(("group", og, line_y))
-                prefix = "▸ " if is_sel else "· "
-                name_w = max(6, w - 8)
-                label_txt = f"{prefix}{clip(og, name_w).rstrip():<{name_w}} ({cnt})\n"
-                if is_sel:
-                    out.append(clip(label_txt, w).rstrip() + "\n", style=f"bold {pal['accent']} on {pal['selected']}")
-                else:
-                    out.append(prefix, style=str(pal["dim"]))
-                    out.append(f"{clip(og, name_w).rstrip():<{name_w}}", style=str(pal["source"]))
-                    out.append(f" ({cnt})\n", style=str(pal["dim"]))
-                item_cursor += 1
+            opt_budget = max(0, upper_budget - line_y - min_mq)
+            need_rec_min = 3 if recents else 0
+            og_avail = (opt_budget - need_rec_min) if (opt_budget >= 3 + need_rec_min) else opt_budget
+            max_og = min(len(other_groups), max(0, og_avail - 2))
+            if max_og >= 1:
+                # Keep focused selection visible inside the budgeted slice if cursor is in other_groups
+                og_start = 0
+                if focused and item_cursor <= self.cursor < item_cursor + len(other_groups):
+                    rel = self.cursor - item_cursor
+                    if rel >= max_og:
+                        og_start = rel - max_og + 1
+                out.append("\n")
                 line_y += 1
+                out.append("OTHER GROUPS ", style=f"bold {pal['dim']}")
+                out.append("[/]\n", style=f"bold {pal['accent']}")
+                line_y += 1
+                for offset_idx, og in enumerate(other_groups[og_start : og_start + max_og]):
+                    real_idx = item_cursor + og_start + offset_idx
+                    is_sel = focused and real_idx == self.cursor
+                    cnt = len(app.bookmarks.pins_in_group(og))
+                    self._row_items.append(("group", og, line_y))
+                    self._row_item_indices.append(real_idx)
+                    prefix = "▸ " if is_sel else "· "
+                    name_w = max(6, w - 8)
+                    clean_og = _single_line(og)
+                    label_txt = f"{prefix}{clip(clean_og, name_w).rstrip():<{name_w}} ({cnt})\n"
+                    if is_sel:
+                        out.append(clip(label_txt, w).rstrip() + "\n", style=f"bold {pal['accent']} on {pal['selected']}")
+                    else:
+                        out.append(prefix, style=str(pal["dim"]))
+                        out.append(f"{clip(clean_og, name_w).rstrip():<{name_w}}", style=str(pal["source"]))
+                        out.append(f" ({cnt})\n", style=str(pal["dim"]))
+                    line_y += 1
+            item_cursor += len(other_groups)
 
         # Recent roots (unpinned)
-        pin_keys = {norm_key(b.path) for b in grp_pins}
-        recents = [r for r in app.bookmarks.recents if not r.archived and norm_key(r.path) not in pin_keys][:3]
         if recents or not other_groups:
-            out.append("\n")
-            line_y += 1
-            out.append("RECENT ROOTS ", style=f"bold {pal['dim']}")
-            out.append("^O\n", style=f"bold {pal['accent']}")
-            line_y += 1
+            opt_budget = max(0, upper_budget - line_y - min_mq)
             if recents:
-                for rec in recents:
-                    is_sel = focused and item_cursor == self.cursor
-                    is_active = bool(active_key) and norm_key(rec.path) == active_key
-                    self._row_items.append(("recent", rec.path, line_y))
-                    prefix = "▸ " if is_sel else "  "
-                    style = (
-                        f"bold {pal['accent']} on {pal['selected']}"
-                        if is_sel
-                        else (f"bold {pal['accent']}" if is_active else str(pal["ink"]))
-                    )
-                    out.append(f"{prefix}{clip(rec.label, w - 3).rstrip()}\n", style=style)
-                    item_cursor += 1
+                max_rec = min(len(recents), max(0, opt_budget - 2))
+                if max_rec >= 1:
+                    rec_start = 0
+                    if focused and item_cursor <= self.cursor < item_cursor + len(recents):
+                        rel = self.cursor - item_cursor
+                        if rel >= max_rec:
+                            rec_start = rel - max_rec + 1
+                    out.append("\n")
                     line_y += 1
-            else:
+                    out.append("RECENT ROOTS ", style=f"bold {pal['dim']}")
+                    out.append("^O\n", style=f"bold {pal['accent']}")
+                    line_y += 1
+                    for offset_idx, rec in enumerate(recents[rec_start : rec_start + max_rec]):
+                        real_idx = item_cursor + rec_start + offset_idx
+                        is_sel = focused and real_idx == self.cursor
+                        is_active = bool(active_key) and _safe_norm_key(rec.path) == active_key
+                        self._row_items.append(("recent", rec.path, line_y))
+                        self._row_item_indices.append(real_idx)
+                        prefix = "▸ " if is_sel else "  "
+                        style = (
+                            f"bold {pal['accent']} on {pal['selected']}"
+                            if is_sel
+                            else (f"bold {pal['accent']}" if is_active else str(pal["ink"]))
+                        )
+                        out.append(f"{prefix}{clip(_single_line(rec.label), w - 3).rstrip()}\n", style=style)
+                        line_y += 1
+                item_cursor += len(recents)
+            elif opt_budget >= 3:
+                out.append("\n")
+                line_y += 1
+                out.append("RECENT ROOTS ", style=f"bold {pal['dim']}")
+                out.append("^O\n", style=f"bold {pal['accent']}")
+                line_y += 1
                 out.append("  ^O", style=f"bold {pal['accent']}")
                 out.append(" all groups & hub\n", style=str(pal["dim"]))
                 line_y += 1
 
-        # Marked queue
+        # Marked queue (budgeted inside upper_budget with exact line_y accounting)
         mq = app.marked
-        out.append(f"\nMARKED QUEUE ({mq.count})\n", style=f"bold {pal['accent']}")
-        if mq.count:
-            for item in mq.items()[:4]:
-                out.append(clip(f"  * {item.name}", w).rstrip() + "\n", style=str(pal["ink"]))
-            if mq.count > 4:
-                out.append(f"  +{mq.count - 4} more\n", style=str(pal["dim"]))
-            out.append(clip(f"  {fmt_bytes(mq.total_bytes())} · c/m/z/s", w).rstrip() + "\n", style=str(pal["source"]))
-            if dual_open:
-                other = "B" if dual_active == "A" else "A"
-                out.append(clip(f"  → Target: Pane {other}", w).rstrip() + "\n", style=f"bold {pal['ready']}")
-            out.append(clip("  y Paths · X Clear", w).rstrip(), style=str(pal["dim"]))
-        else:
-            if dual_open:
-                other = "B" if dual_active == "A" else "A"
-                out.append(clip(f"  → Target: Pane {other}", w).rstrip() + "\n", style=f"bold {pal['ready']}")
-                out.append("  Space marks items", style=str(pal["dim"]))
+        mq_budget = max(0, upper_budget - line_y)
+        if mq_budget >= 2:
+            out.append("\n")
+            line_y += 1
+            out.append(f"MARKED QUEUE ({mq.count})\n", style=f"bold {pal['accent']}")
+            line_y += 1
+            body_budget = max(0, upper_budget - line_y)
+            if mq.count:
+                fixed_tail: list[tuple[str, str]] = [
+                    (clip(f"  {fmt_bytes(mq.total_bytes())} · c/m/z/s", w).rstrip(), str(pal["source"]))
+                ]
+                if dual_open:
+                    other = "B" if dual_active == "A" else "A"
+                    fixed_tail.append((clip(f"  → Target: Pane {other}", w).rstrip(), f"bold {pal['ready']}"))
+                fixed_tail.append((clip("  y Paths · X Clear", w).rstrip(), str(pal["dim"])))
+                preview_budget = max(0, body_budget - len(fixed_tail))
+                mq_items = mq.items()
+                if preview_budget > 0:
+                    if mq.count <= min(4, preview_budget):
+                        show_n = mq.count
+                        show_more = False
+                    elif preview_budget == 1:
+                        show_n = 1
+                        show_more = False
+                    else:
+                        show_n = min(4, preview_budget - 1)
+                        show_more = mq.count > show_n
+                    for item in mq_items[:show_n]:
+                        out.append(clip(f"  * {_single_line(item.name)}", w).rstrip() + "\n", style=str(pal["ink"]))
+                        line_y += 1
+                    if show_more:
+                        out.append(f"  +{mq.count - show_n} more\n", style=str(pal["dim"]))
+                        line_y += 1
+                for txt_line, st_line in fixed_tail[: max(0, upper_budget - line_y)]:
+                    out.append(txt_line + "\n", style=st_line)
+                    line_y += 1
             else:
-                out.append("  Space marks items\n  across folders", style=str(pal["dim"]))
+                if dual_open:
+                    other = "B" if dual_active == "A" else "A"
+                    if body_budget >= 1:
+                        out.append(clip(f"  → Target: Pane {other}", w).rstrip() + "\n", style=f"bold {pal['ready']}")
+                        line_y += 1
+                    if body_budget >= 2:
+                        out.append("  Space marks items\n", style=str(pal["dim"]))
+                        line_y += 1
+                else:
+                    if body_budget >= 1:
+                        out.append("  Space marks items\n", style=str(pal["dim"]))
+                        line_y += 1
+                    if body_budget >= 2:
+                        out.append("  across folders\n", style=str(pal["dim"]))
+                        line_y += 1
+        elif mq_budget == 1:
+            out.append(f"MARKED QUEUE ({mq.count})\n", style=f"bold {pal['accent']}")
+            line_y += 1
+
+        # Bottom compact DRIVES strip (always fits within content_size.height)
+        if drive_rows:
+            if line_y + 2 + len(drive_rows) <= h:
+                out.append("\n")
+                line_y += 1
+            out.append("DRIVES\n", style=f"bold {pal['dim']}")
+            line_y += 1
+            for row_idx, row_chips in enumerate(drive_rows):
+                x_pos = 0
+                for c_idx, (chip_txt, chip_style, anc) in enumerate(row_chips):
+                    if c_idx > 0:
+                        out.append(" ")
+                        x_pos += 1
+                    out.append(chip_txt, style=chip_style)
+                    self._drive_spans.append((line_y, x_pos, x_pos + len(chip_txt), anc.path))
+                    x_pos += len(chip_txt)
+                if row_idx < len(drive_rows) - 1:
+                    out.append("\n")
+                    line_y += 1
         return out
 
 
@@ -747,7 +986,11 @@ class FolioTree(Static):
 
     def _is_markable(self, entry: Entry) -> bool:
         app: FolioApp = self.app  # type: ignore[assignment]
-        return app.root is not None and entry.uid != app.root.uid
+        if app.root is None or entry.uid == app.root.uid:
+            return False
+        if entry.kind == "folder" and entry.state in {"denied", "offline"}:
+            return False
+        return True
 
     def _apply_visual_span(self) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
@@ -757,7 +1000,7 @@ class FolioTree(Static):
         hi = min(len(self.rows) - 1, max(self.visual_anchor, self.cursor))
         new_entries = [self.rows[i][0] for i in range(lo, hi + 1) if self._is_markable(self.rows[i][0])]
         new_paths = {e.path for e in new_entries}
-        drop_paths = [p for p in self._visual_span_paths if p not in new_paths and norm_key(p) not in self._visual_preexisting]
+        drop_paths = [p for p in self._visual_span_paths if p not in new_paths and _safe_norm_key(p) not in self._visual_preexisting]
         if drop_paths:
             app.marked.unmark_many(drop_paths)
         if new_entries:
@@ -848,7 +1091,7 @@ class FolioTree(Static):
             return
         self.visual_anchor = self.cursor
         self.mark_anchor = self.cursor
-        self._visual_preexisting = {norm_key(it.path) for it in app.marked.items()}
+        self._visual_preexisting = {_safe_norm_key(it.path) for it in app.marked.items()} - {""}
         self._visual_span_paths = set()
         self._apply_visual_span()
         app.log_event("Visual range mode · ↑↓ sweep · v keep · Esc exit")
@@ -893,6 +1136,9 @@ class FolioTree(Static):
         app: FolioApp = self.app  # type: ignore[assignment]
         cur = self.current_entry()
         if cur is not None and cur.kind == "folder":
+            if cur.state in {"denied", "offline"}:
+                app.log_event(f"Access {cur.state}: cannot expand {_single_line(cur.name)}", severity="warning")
+                return
             app.expanded.add(cur.uid)
             self.rebuild(preserve=True)
             app.prioritize_selection()
@@ -906,13 +1152,16 @@ class FolioTree(Static):
             if len(self.rows) > 1:
                 self._move(1)
             return
+        if not self._is_markable(cur):
+            app.log_event(f"Access {cur.state}: cannot mark {_single_line(cur.name)}", severity="warning")
+            return
         self.clear_visual_mode()
         marked_now = app.marked.toggle(cur, app.root.path)
         self.mark_anchor = self.cursor
         verb = "Marked" if marked_now else "Unmarked"
         if self.cursor < len(self.rows) - 1:
             self.cursor += 1
-        app.log_event(f"{verb} {cur.name} · {app.marked.count} in queue")
+        app.log_event(f"{verb} {_single_line(cur.name)} · {app.marked.count} in queue")
         app.on_selection_changed()
 
     def on_click(self, event: events.Click) -> None:
@@ -941,10 +1190,13 @@ class FolioTree(Static):
         self.mark_anchor = row_idx
         if event.ctrl and app.root is not None:
             cur = self.current_entry()
-            if cur is not None and self._is_markable(cur):
-                marked_now = app.marked.toggle(cur, app.root.path)
-                verb = "Marked" if marked_now else "Unmarked"
-                app.log_event(f"{verb} {cur.name} · {app.marked.count} in queue")
+            if cur is not None:
+                if cur.kind == "folder" and cur.state in {"denied", "offline"}:
+                    app.log_event(f"Access {cur.state}: cannot mark {_single_line(cur.name)}", severity="warning")
+                elif self._is_markable(cur):
+                    marked_now = app.marked.toggle(cur, app.root.path)
+                    verb = "Marked" if marked_now else "Unmarked"
+                    app.log_event(f"{verb} {_single_line(cur.name)} · {app.marked.count} in queue")
         app.on_selection_changed()
 
     def action_inspect(self) -> None:
@@ -956,8 +1208,9 @@ class FolioTree(Static):
     def render(self) -> Text:
         app: FolioApp = self.app  # type: ignore[assignment]
         pal = app.pal
-        w = max(24, self.size.width)
-        h = max(3, self.size.height)
+        locked_fg = _locked_ink(getattr(app, "palette_name", "corgi"))
+        w = max(24, self.content_size.width or self.size.width)
+        h = max(3, self.content_size.height or self.size.height)
         out = Text(no_wrap=True, overflow="crop")
 
         if app.root is None:
@@ -974,7 +1227,7 @@ class FolioTree(Static):
             right_hint = "Alt+↓ / \\ Pane B" if (is_active and w >= 72) else ("\\ Pane B" if is_active else "\\ Focus A")
             out.append(role_txt, style=role_style)
             path_budget = max(8, w - len(role_txt) - len(right_hint) - 3)
-            shown_path = tail_clip(app.root.path, path_budget)
+            shown_path = tail_clip(_single_line(app.root.path), path_budget)
             out.append(f" {shown_path}", style=f"bold {pal['ink']}" if is_active else str(pal["dim"]))
             used = len(role_txt) + 1 + len(shown_path)
             if w - used >= len(right_hint) + 1:
@@ -1007,9 +1260,18 @@ class FolioTree(Static):
         hdr_left = f"  NAME{vis_tag} · {sort_lbl}"
         if len(hdr_left) + len(hdr_right) + 2 > w:
             hdr_left = f"  NAME{vis_tag}" if len(f"  NAME{vis_tag}") + len(hdr_right) + 2 <= w else "  NAME"
-        out.append(hdr_left, style=f"bold {pal['dim']}")
-        out.append(" " * max(1, w - len(hdr_left) - len(hdr_right)))
-        out.append(hdr_right + "\n", style=f"bold {pal['dim']}")
+        if len(hdr_left) + len(hdr_right) + 1 > w:
+            hdr_left = clip(hdr_left, max(4, w - len(hdr_right) - 1))
+        hdr_bg = f"on {pal['elevated']}"
+        hdr_style = f"bold {pal['dim']} {hdr_bg}"
+        pad_hdr = max(1, w - len(hdr_left) - len(hdr_right))
+        out.append(hdr_left, style=hdr_style)
+        out.append(" " * pad_hdr, style=hdr_bg)
+        out.append(hdr_right, style=hdr_style)
+        used_hdr = len(hdr_left) + pad_hdr + len(hdr_right)
+        if used_hdr < w:
+            out.append(" " * (w - used_hdr), style=hdr_bg)
+        out.append("\n")
 
         if not self.rows:
             out.append("\n  No matching files or folders.\n", style=f"bold {pal['warn']}")
@@ -1025,64 +1287,134 @@ class FolioTree(Static):
         self._offset = min(self._offset, max(0, len(self.rows) - visible))
 
         q_active = bool(app.filter_query.strip()) or show_hits
-        for idx in range(self._offset, min(len(self.rows), self._offset + visible)):
+        meta_bg = f"on {pal['panel']}"
+        end_idx = min(len(self.rows), self._offset + visible)
+        for idx in range(self._offset, end_idx):
             entry, depth, sib_max = self.rows[idx]
             selected = idx == self.cursor
             is_marked = app.marked.contains(entry.path)
-            ptr = "▸ " if selected else "  "
-            mk = "* " if is_marked else "  "
-            exp = "▾ " if (entry.kind == "folder" and (entry.uid in app.expanded or q_active)) else (
-                "▸ " if entry.kind == "folder" else "  "
+            is_locked_folder = entry.kind == "folder" and entry.state in {"denied", "offline"}
+            is_alert_other = (not is_locked_folder) and bool(
+                entry.issue or entry.state in {"denied", "offline", "encrypted"}
             )
+            is_stale_partial = (not is_locked_folder) and (not is_alert_other) and entry.state in {"partial", "stale"}
+
+            ptr = "▸ " if selected else "  "
+            mk = "* " if (is_marked and not is_locked_folder) else "  "
+            if is_locked_folder:
+                exp = "× "
+                tag = " LOCKED" if entry.state == "denied" else " OFFLINE"
+            else:
+                exp = "▾ " if (entry.kind == "folder" and (entry.uid in app.expanded or q_active)) else (
+                    "▸ " if entry.kind == "folder" else "  "
+                )
+                tag = " !" if is_alert_other else ""
+
             indent = "  " * depth
-            err = " !" if entry.issue or entry.state in {"denied", "offline", "encrypted"} else ""
             prefix = ptr + mk + indent + exp
+            clean_name = _single_line(entry.name)
+            clean_ftype = _single_line(entry.filetype)
+            name_w = max(4, w - len(prefix) - len(hdr_right) - 2 - len(tag))
 
-            name_w = max(8, w - len(prefix) - len(hdr_right) - 2 - len(err))
             row = Text(no_wrap=True, overflow="crop")
-            row.append(ptr, style=str(pal["accent"]) if selected else str(pal["dim"]))
-            row.append(mk, style=f"bold {pal['accent']}" if is_marked else str(pal["dim"]))
-            row.append(indent + exp, style=str(pal["accent"]) if selected else str(pal["dim"]))
-            row.append(clip(entry.name, name_w), style=f"bold {pal['accent']}" if (is_marked and not selected) else "")
-            if err:
-                row.append(err, style=f"bold {pal['alert']}")
-            row.append("  ")
+            if is_locked_folder:
+                row.append(ptr, style=locked_fg)
+                row.append(mk, style=locked_fg)
+                row.append(indent + exp, style=locked_fg)
+                row.append(clip(clean_name, name_w), style=locked_fg)
+                row.append(tag, style=locked_fg)
+                row.append(" ", style=locked_fg)
+            else:
+                base_fg = str(pal["alert"]) if is_alert_other else (str(pal["dim"]) if is_stale_partial else "")
+                row.append(ptr, style=str(pal["accent"]) if selected else (base_fg or str(pal["dim"])))
+                row.append(mk, style=f"bold {pal['accent']}" if is_marked else (base_fg or str(pal["dim"])))
+                row.append(indent + exp, style=str(pal["accent"]) if selected else (base_fg or str(pal["dim"])))
+                name_style = (
+                    f"bold {pal['accent']}"
+                    if (is_marked and not selected and not is_alert_other)
+                    else base_fg
+                )
+                row.append(clip(clean_name, name_w), style=name_style)
+                if tag:
+                    row.append(tag, style=f"bold {pal['alert']}")
+                row.append(" ")
 
-            bar_fg = str(pal["accent"] if selected and self.has_focus else pal["source"])
-            bar_bg = str(pal["track"])
+            if is_locked_folder:
+                bar_fg_raw = locked_fg
+                bar_bg_raw = locked_fg
+                meta_fg = locked_fg
+                dim_meta_fg = locked_fg
+            elif is_alert_other:
+                bar_fg_raw = str(pal["alert"])
+                bar_bg_raw = str(pal["track"])
+                meta_fg = str(pal["alert"])
+                dim_meta_fg = str(pal["alert"])
+            elif is_stale_partial:
+                bar_fg_raw = str(pal["dim"])
+                bar_bg_raw = str(pal["track"])
+                meta_fg = str(pal["dim"])
+                dim_meta_fg = str(pal["dim"])
+            else:
+                bar_fg_raw = str(pal["accent"] if selected and self.has_focus else pal["source"])
+                bar_bg_raw = str(pal["track"])
+                meta_fg = str(pal["ink"])
+                dim_meta_fg = str(pal["dim"])
+
+            bar_fg_s = bar_fg_raw if selected else f"{bar_fg_raw} {meta_bg}"
+            bar_bg_s = bar_bg_raw if selected else f"{bar_bg_raw} {meta_bg}"
+            meta_style = meta_fg if selected else f"{meta_fg} {meta_bg}"
+            dim_meta_style = dim_meta_fg if selected else f"{dim_meta_fg} {meta_bg}"
+
+            row.append(" ", style="" if selected else meta_bg)
             size_str = fmt_bytes(entry.size, entry.state)
-            type_str = clip(entry.filetype.split(" ")[0], 6)
+            type_str = clip(clean_ftype.split(" ")[0], 6)
 
             if col_mode == "tiny":
                 val = str(entry.matches) if show_hits else size_str
-                row.append(f"{val:>9}", style=str(pal["accent"] if show_hits and entry.matches else pal["source"]))
+                val_fg = locked_fg if is_locked_folder else (
+                    str(pal["alert"]) if is_alert_other else (
+                        str(pal["accent"]) if (show_hits and entry.matches) else str(pal["source"])
+                    )
+                )
+                row.append(f"{val:>9}", style=val_fg if selected else f"{val_fg} {meta_bg}")
             elif col_mode == "hits":
-                row.append_text(render_bar(entry.size or 0, sib_max, app.bar_form, 8, bar_fg, bar_bg))
-                row.append(f"  {size_str:>9}")
-                row.append(f"  {entry.matches:>5}", style=f"bold {pal['accent']}" if entry.matches else str(pal["dim"]))
+                row.append_text(render_bar(entry.size or 0, sib_max, app.bar_form, 8, bar_fg_s, bar_bg_s))
+                row.append(f"  {size_str:>9}", style=meta_style)
+                hits_fg = locked_fg if is_locked_folder else (
+                    f"bold {pal['accent']}" if entry.matches else dim_meta_fg
+                )
+                row.append(f"  {entry.matches:>5}", style=hits_fg if selected else f"{hits_fg} {meta_bg}")
             elif col_mode == "ultra":
                 files_str = fmt_count(entry.files, entry.state) if entry.kind == "folder" else "—"
-                row.append_text(render_bar(entry.size or 0, sib_max, app.bar_form, 14, bar_fg, bar_bg))
-                row.append(f"  {files_str:>7}  {type_str}  {size_str:>9}  {clip(fmt_time(entry.modified), 11)}")
+                row.append_text(render_bar(entry.size or 0, sib_max, app.bar_form, 14, bar_fg_s, bar_bg_s))
+                row.append(f"  {files_str:>7}", style=dim_meta_style)
+                row.append(f"  {type_str}", style=dim_meta_style)
+                row.append(f"  {size_str:>9}", style=meta_style)
+                row.append(f"  {clip(fmt_time(entry.modified), 11)}", style=dim_meta_style)
             elif col_mode == "full":
-                row.append_text(render_bar(entry.size or 0, sib_max, app.bar_form, 8, bar_fg, bar_bg))
-                row.append(f"  {type_str}  {size_str:>9}  {clip(fmt_time(entry.modified), 11)}")
+                row.append_text(render_bar(entry.size or 0, sib_max, app.bar_form, 8, bar_fg_s, bar_bg_s))
+                row.append(f"  {type_str}", style=dim_meta_style)
+                row.append(f"  {size_str:>9}", style=meta_style)
+                row.append(f"  {clip(fmt_time(entry.modified), 11)}", style=dim_meta_style)
             elif col_mode == "med":
-                row.append_text(render_bar(entry.size or 0, sib_max, app.bar_form, 8, bar_fg, bar_bg))
-                row.append(f"  {type_str}  {size_str:>9}")
+                row.append_text(render_bar(entry.size or 0, sib_max, app.bar_form, 8, bar_fg_s, bar_bg_s))
+                row.append(f"  {type_str}", style=dim_meta_style)
+                row.append(f"  {size_str:>9}", style=meta_style)
             else:
-                row.append_text(render_bar(entry.size or 0, sib_max, app.bar_form, 8, bar_fg, bar_bg))
-                row.append(f"  {size_str:>9}")
+                row.append_text(render_bar(entry.size or 0, sib_max, app.bar_form, 8, bar_fg_s, bar_bg_s))
+                row.append(f"  {size_str:>9}", style=meta_style)
+
+            if len(row) < w:
+                row.append(" " * (w - len(row)), style="" if selected else meta_bg)
 
             if selected:
-                fg = str(pal["accent"] if self.has_focus else pal["ink"])
-                row.stylize(f"bold {fg} on {pal['selected']}")
-            elif entry.issue or entry.state in {"denied", "offline", "encrypted"}:
-                row.stylize(str(pal["alert"]))
-            elif entry.state in {"partial", "stale"}:
-                row.stylize(str(pal["dim"]))
+                if is_locked_folder:
+                    row.stylize(f"{locked_fg} on {pal['selected']}")
+                else:
+                    fg = str(pal["accent"] if self.has_focus else pal["ink"])
+                    row.stylize(f"bold {fg} on {pal['selected']}")
             out.append_text(row)
-            if idx < min(len(self.rows), self._offset + visible) - 1:
+            if idx < end_idx - 1:
                 out.append("\n")
         return out
 
@@ -1168,22 +1500,30 @@ class SecondaryFolderPane(Static):
 
     def on_click(self, event: events.Click) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
-        self.focus()
         if event.y == 1:
+            self.focus()
             lo, hi = self._sort_hit_cols
-            if lo >= 0 and lo <= event.x <= hi:
+            content_off = event.get_content_offset(self) if hasattr(event, "get_content_offset") else None
+            cx = content_off.x if content_off is not None else event.x
+            if lo >= 0 and (lo <= cx <= hi or lo <= event.x <= hi):
                 app.pane_b_cycle_sort()
             return
         if event.y < 2:
+            self.focus()
             return
         row_idx = self._offset + (event.y - 2)
+        listing = app.pane_b_listing
+        if 0 <= row_idx < len(listing.folders) and listing.folders[row_idx].access != "ok":
+            return
+        self.focus()
         app.pane_b_click_select(row_idx, ctrl=event.ctrl, shift=event.shift, double=(event.chain >= 2))
 
     def render(self) -> Text:
         app: FolioApp = self.app  # type: ignore[assignment]
         pal = app.pal
-        w = max(24, self.size.width)
-        h = max(3, self.size.height)
+        locked_fg = _locked_ink(getattr(app, "palette_name", "corgi"))
+        w = max(24, self.content_size.width or self.size.width)
+        h = max(3, self.content_size.height or self.size.height)
         out = Text(no_wrap=True, overflow="crop")
         self._sort_hit_cols = (-1, -1)
 
@@ -1191,7 +1531,7 @@ class SecondaryFolderPane(Static):
         role_txt = " PANE B · ACTIVE " if is_active else " PANE B · → TARGET "
         role_style = f"bold {pal['ground']} on {pal['accent']}" if is_active else f"bold {pal['ground']} on {pal['ready']}"
         right_hint = "Alt+↑ / \\ Pane A" if (is_active and w >= 72) else ("\\ Pane A" if is_active else "\\ Focus B")
-        dir_path = app.pane_b_dir or "No folder open"
+        dir_path = _single_line(app.pane_b_dir or "No folder open")
         out.append(role_txt, style=role_style)
         path_budget = max(8, w - len(role_txt) - len(right_hint) - 3)
         shown_path = tail_clip(dir_path, path_budget)
@@ -1202,7 +1542,7 @@ class SecondaryFolderPane(Static):
             out.append(right_hint, style=str(pal["source"] if is_active else pal["dim"]))
         out.append("\n")
 
-        # Line 1: Column header with clickable sort pill
+        # Line 1: Full-width elevated column header band with clickable sort pill
         show_mtime = w >= 66
         show_type = w >= 42
         if show_mtime:
@@ -1212,25 +1552,34 @@ class SecondaryFolderPane(Static):
         else:
             hdr_right = f"{'SIZE':>9}"
 
+        hdr_bg = f"on {pal['elevated']}"
         vis_tag = " · VISUAL" if app.pane_b_visual_anchor is not None else ""
         sort_lbl = f"o {EXPLORER_SORT_LABELS.get(app.pane_b_sort, 'A-Z')}"
         base_left = f"  NAME{vis_tag}"
         if len(base_left) + 3 + len(sort_lbl) + len(hdr_right) + 2 <= w:
-            out.append(base_left + " · ", style=f"bold {pal['dim']}")
+            out.append(base_left + " · ", style=f"bold {pal['dim']} {hdr_bg}")
             s_start = len(base_left) + 3
             self._sort_hit_cols = (s_start, s_start + len(sort_lbl) - 1)
-            out.append(sort_lbl, style=f"bold {pal['source'] if is_active else pal['dim']}")
+            out.append(sort_lbl, style=f"bold {pal['source'] if is_active else pal['dim']} {hdr_bg}")
             hdr_left_len = s_start + len(sort_lbl)
         else:
             lbl = base_left if len(base_left) + len(hdr_right) + 2 <= w else "  NAME"
-            out.append(lbl, style=f"bold {pal['dim']}")
+            if len(lbl) + len(hdr_right) + 1 > w:
+                lbl = clip(lbl, max(4, w - len(hdr_right) - 1))
+            out.append(lbl, style=f"bold {pal['dim']} {hdr_bg}")
             hdr_left_len = len(lbl)
-        out.append(" " * max(1, w - hdr_left_len - len(hdr_right)))
-        out.append(hdr_right + "\n", style=f"bold {pal['dim']}")
+        pad_hdr = max(1, w - hdr_left_len - len(hdr_right))
+        out.append(" " * pad_hdr, style=hdr_bg)
+        out.append(hdr_right, style=f"bold {pal['dim']} {hdr_bg}")
+        used_hdr = hdr_left_len + pad_hdr + len(hdr_right)
+        if used_hdr < w:
+            out.append(" " * (w - used_hdr), style=hdr_bg)
+        out.append("\n")
 
         listing = app.pane_b_listing
         if listing.error:
-            out.append(f"  ! {clip(listing.error, max(10, w - 4)).rstrip()}", style=f"bold {pal['alert']}")
+            err_clean = _single_line(listing.error)
+            out.append(f"  ! {clip(err_clean, max(10, w - 4)).rstrip()}", style=f"bold {pal['alert']}")
             return out
 
         total = len(listing.folders) + len(listing.files)
@@ -1249,60 +1598,103 @@ class SecondaryFolderPane(Static):
             self._offset = cursor - visible + 1
         self._offset = min(self._offset, max(0, total - visible))
 
-        pin_keys = {norm_key(b.path) for b in app.bookmarks.pins}
+        pin_keys = {_safe_norm_key(b.path) for b in app.bookmarks.pins} - {""}
         n_folders = len(listing.folders)
         end_idx = min(total, self._offset + visible)
+        meta_bg = f"on {pal['panel']}"
         for idx in range(self._offset, end_idx):
             is_dir = idx < n_folders
             selected = idx == cursor
             if is_dir:
                 fld = listing.folders[idx]
                 item_path = fld.path
-                item_name = fld.name
-                is_pinned = norm_key(item_path) in pin_keys
+                item_name = _single_line(fld.name)
+                is_locked = fld.access != "ok"
+                is_pinned = (not is_locked) and (_safe_norm_key(item_path) in pin_keys)
                 type_str = "Folder"
                 size_str = "—"
                 mtime_val = fld.modified
-                exp = "▸ "
+                exp = "× " if is_locked else "▸ "
+                lock_tag = " LOCKED" if fld.access == "denied" else (" OFFLINE" if fld.access == "offline" else "")
                 pin_tag = " ★" if is_pinned else ""
+                type_fg = locked_fg if is_locked else str(pal["source"])
             else:
                 fl = listing.files[idx - n_folders]
                 item_path = fl.path
-                item_name = fl.name
-                type_str = clip("LINK" if fl.is_link else fl.ext, 6)
+                item_name = _single_line(fl.name)
+                is_locked = False
+                type_str = clip("LINK" if fl.is_link else _single_line(fl.ext), 6)
                 size_str = fmt_bytes(fl.size)
                 mtime_val = fl.modified
                 exp = "  "
+                lock_tag = ""
                 pin_tag = ""
+                type_fg = str(pal["warn"] if fl.is_link else pal["dim"])
 
-            is_marked = app.marked.contains(item_path)
-            ptr = "▸ " if selected else "  "
+            is_marked = (not is_locked) and app.marked.contains(item_path)
+            ptr = "▸ " if (selected and not is_locked) else "  "
             mk = "* " if is_marked else "  "
             prefix = ptr + mk + exp
-            name_w = max(8, w - len(prefix) - len(hdr_right) - 2 - len(pin_tag))
+            name_tag = lock_tag or pin_tag
+            name_w = max(4, w - len(prefix) - len(hdr_right) - 2 - len(name_tag))
 
             row = Text(no_wrap=True, overflow="crop")
-            row.append(ptr, style=str(pal["accent"] if (selected and is_active) else pal["dim"]))
-            row.append(mk, style=f"bold {pal['accent']}" if is_marked else str(pal["dim"]))
-            row.append(exp, style=str(pal["accent"] if (selected and is_active) else (pal["source"] if is_dir else pal["dim"])))
-            row.append(
-                clip(item_name, name_w),
-                style=f"bold {pal['accent']}" if (is_marked and not selected) else (str(pal["source"]) if (is_dir and not selected) else ""),
-            )
-            if pin_tag:
-                row.append(pin_tag, style=f"bold {pal['accent']}")
-            row.append("  ")
-
-            if show_mtime:
-                row.append(f"{type_str:<6}  {size_str:>9}  {clip(fmt_time(mtime_val), 11)}")
-            elif show_type:
-                row.append(f"{type_str:<6}  {size_str:>9}")
+            if is_locked:
+                row.append(ptr, style=locked_fg)
+                row.append(mk, style=locked_fg)
+                row.append(exp, style=locked_fg)
+                row.append(clip(item_name, name_w), style=locked_fg)
+                row.append(lock_tag, style=locked_fg)
+                row.append(" ", style=locked_fg)
             else:
-                row.append(f"{size_str:>9}")
+                row.append(ptr, style=str(pal["accent"] if (selected and is_active) else pal["dim"]))
+                row.append(mk, style=f"bold {pal['accent']}" if is_marked else str(pal["dim"]))
+                row.append(exp, style=str(pal["accent"] if (selected and is_active) else (pal["source"] if is_dir else pal["dim"])))
+                row.append(
+                    clip(item_name, name_w),
+                    style=f"bold {pal['accent']}" if (is_marked and not selected) else (str(pal["source"]) if (is_dir and not selected) else ""),
+                )
+                if pin_tag:
+                    row.append(pin_tag, style=f"bold {pal['accent']}")
+                row.append(" ")
+
+            if is_locked:
+                row.append(" ", style="" if selected else meta_bg)
+                meta_txt = (
+                    f"{type_str:<6}  {size_str:>9}  {clip(fmt_time(mtime_val), 11)}"
+                    if show_mtime
+                    else (f"{type_str:<6}  {size_str:>9}" if show_type else f"{size_str:>9}")
+                )
+                row.append(meta_txt, style=locked_fg if selected else f"{locked_fg} {meta_bg}")
+            elif selected:
+                row.append(" ")
+                if show_mtime:
+                    row.append(f"{type_str:<6}  {size_str:>9}  {clip(fmt_time(mtime_val), 11)}")
+                elif show_type:
+                    row.append(f"{type_str:<6}  {size_str:>9}")
+                else:
+                    row.append(f"{size_str:>9}")
+            else:
+                row.append(" ", style=meta_bg)
+                if show_mtime:
+                    row.append(f"{type_str:<6}", style=f"{type_fg} {meta_bg}")
+                    row.append(f"  {size_str:>9}", style=f"{pal['ink']} {meta_bg}")
+                    row.append(f"  {clip(fmt_time(mtime_val), 11)}", style=f"{pal['dim']} {meta_bg}")
+                elif show_type:
+                    row.append(f"{type_str:<6}", style=f"{type_fg} {meta_bg}")
+                    row.append(f"  {size_str:>9}", style=f"{pal['ink']} {meta_bg}")
+                else:
+                    row.append(f"{size_str:>9}", style=f"{pal['ink']} {meta_bg}")
+
+            if len(row) < w:
+                row.append(" " * (w - len(row)), style="" if selected else meta_bg)
 
             if selected:
-                fg = str(pal["accent"] if (is_active and self.has_focus) else pal["ink"])
-                row.stylize(f"bold {fg} on {pal['selected']}")
+                if is_locked:
+                    row.stylize(f"{locked_fg} on {pal['selected']}")
+                else:
+                    fg = str(pal["accent"] if (is_active and self.has_focus) else pal["ink"])
+                    row.stylize(f"bold {fg} on {pal['selected']}")
             out.append_text(row)
             if idx < end_idx - 1:
                 out.append("\n")
