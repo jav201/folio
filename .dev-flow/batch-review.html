@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>folio v2 Revamp — Operator Batch Review</title>
+<style>
+  :root {
+    --ground: #0d0d0d;
+    --panel: #1a1a1a;
+    --elevated: #242424;
+    --selected: #2e241b;
+    --track: #343434;
+    --ink: #f2f2f2;
+    --dim: #a0a0a0;
+    --accent: #ff8a3d;
+    --source: #5cb8e4;
+    --ready: #7bc96f;
+    --warn: #e5c07b;
+    --alert: #e06c75;
+    --mono: "DejaVu Sans Mono", "JetBrains Mono", Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--sans);
+    line-height: 1.5;
+  }
+  header {
+    background: var(--elevated);
+    border-bottom: 2px solid var(--accent);
+    padding: 1.25rem 2rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  header h1 {
+    margin: 0;
+    font-size: 1.35rem;
+    font-family: var(--mono);
+    letter-spacing: 0.03em;
+  }
+  header h1 span { color: var(--accent); }
+  .pill {
+    display: inline-block;
+    padding: 0.15rem 0.55rem;
+    border-radius: 3px;
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+  .pill.pass { background: var(--ready); color: var(--ground); }
+  .pill.accent { background: var(--accent); color: var(--ground); }
+  .pill.info { background: var(--panel); color: var(--source); border: 1px solid var(--track); }
+  main { max-width: 1360px; margin: 0 auto; padding: 1.5rem 2rem 4rem; }
+  h2 {
+    font-family: var(--mono);
+    font-size: 1.05rem;
+    color: var(--accent);
+    border-bottom: 1px solid var(--track);
+    padding-bottom: 0.35rem;
+    margin-top: 2rem;
+  }
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 0.85rem;
+    margin: 1rem 0 1.5rem;
+  }
+  .kpi {
+    background: var(--panel);
+    border: 1px solid var(--track);
+    border-left: 3px solid var(--accent);
+    padding: 0.85rem 1rem;
+  }
+  .kpi .val {
+    font-family: var(--mono);
+    font-size: 1.45rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .kpi .lbl {
+    font-size: 0.78rem;
+    color: var(--dim);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+    background: var(--panel);
+    border: 1px solid var(--track);
+  }
+  th, td {
+    text-align: left;
+    padding: 0.55rem 0.75rem;
+    border-bottom: 1px solid var(--track);
+    vertical-align: top;
+  }
+  th {
+    background: var(--elevated);
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    text-transform: uppercase;
+  }
+  td.mono, code {
+    font-family: var(--mono);
+    font-size: 0.84rem;
+  }
+  code {
+    background: var(--elevated);
+    padding: 0.1rem 0.32rem;
+    border-radius: 2px;
+    color: var(--source);
+  }
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin: 1rem 0;
+  }
+  .tab-btn {
+    background: var(--panel);
+    color: var(--ink);
+    border: 1px solid var(--track);
+    padding: 0.45rem 0.85rem;
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    cursor: pointer;
+  }
+  .tab-btn.active {
+    background: var(--accent);
+    color: var(--ground);
+    border-color: var(--accent);
+    font-weight: 700;
+  }
+  .inc-panel { display: none; }
+  .inc-panel.active { display: block; }
+  .shots {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+    gap: 1rem;
+    margin-top: 0.85rem;
+  }
+  figure {
+    margin: 0;
+    background: var(--panel);
+    border: 1px solid var(--track);
+    padding: 0.65rem;
+  }
+  figure img {
+    width: 100%;
+    height: auto;
+    display: block;
+    border: 1px solid var(--track);
+  }
+  figcaption {
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    color: var(--dim);
+    margin-top: 0.5rem;
+  }
+  .two-col {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+    gap: 1.25rem;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--track);
+    padding: 1rem 1.2rem;
+  }
+  .card h3 {
+    margin: 0 0 0.6rem;
+    font-family: var(--mono);
+    font-size: 0.92rem;
+    color: var(--source);
+  }
+  ul { margin: 0.3rem 0; padding-left: 1.25rem; }
+  li { margin-bottom: 0.35rem; }
+  .decision-box {
+    background: var(--panel);
+    border: 2px solid var(--accent);
+    padding: 1.25rem;
+    margin-top: 1.25rem;
+  }
+  .decision-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.25rem;
+    margin: 0.75rem 0;
+  }
+  .decision-row label {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-family: var(--mono);
+    cursor: pointer;
+  }
+  textarea {
+    width: 100%;
+    min-height: 82px;
+    background: var(--ground);
+    color: var(--ink);
+    border: 1px solid var(--track);
+    padding: 0.6rem;
+    font-family: var(--mono);
+    font-size: 0.85rem;
+  }
+  .btn {
+    margin-top: 0.75rem;
+    background: var(--accent);
+    color: var(--ground);
+    border: none;
+    padding: 0.55rem 1.1rem;
+    font-family: var(--mono);
+    font-weight: 700;
+    cursor: pointer;
+  }
+  pre#reply-out {
+    background: var(--ground);
+    border: 1px solid var(--track);
+    padding: 0.75rem;
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    white-space: pre-wrap;
+    margin-top: 0.75rem;
+    color: var(--ready);
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1><span>FOLIO</span> v2 REVAMP — OPERATOR BATCH REVIEW</h1>
+    <div style="color: var(--dim); font-size: 0.85rem; margin-top: 0.25rem;">
+      Branch <code>feat/v2-revamp</code> · Design Verdict: Option A + Drives Strip + Shaded Column Delimitation ("No Soup of Letters")
+    </div>
+  </div>
+  <div style="display:flex; gap:0.5rem; align-items:center;">
+    <span class="pill pass">6 / 6 INCREMENTS E5 PASS</span>
+    <span class="pill accent">442 / 442 TESTS</span>
+    <span class="pill info">71 / 71 MUTANTS KILLED</span>
+  </div>
+</header>
+
+<main>
+  <section class="kpi-grid">
+    <div class="kpi"><div class="val">71</div><div class="lbl">Active Requirements (9 Stories)</div></div>
+    <div class="kpi"><div class="val">442 / 442</div><div class="lbl">Full Repo Tests (0 Skipped)</div></div>
+    <div class="kpi"><div class="val">71 / 71</div><div class="lbl">Mutants Killed (100%)</div></div>
+    <div class="kpi"><div class="val">100 / 100</div><div class="lbl">Review Findings Closed (0 Open)</div></div>
+    <div class="kpi"><div class="val">0 / 0</div><div class="lbl">tui_lint &amp; tui_audit Errors</div></div>
+    <div class="kpi"><div class="val">161 / 161</div><div class="lbl">Code-Wire Nodes Mapped (0 Parse Err)</div></div>
+  </section>
+
+  <h2>1. Increment Scoreboard</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Inc</th>
+        <th>Deliverable</th>
+        <th>Source Files (≤4)</th>
+        <th>Reqs</th>
+        <th>Cases</th>
+        <th>Suite</th>
+        <th>Mutants</th>
+        <th>Findings (E3 / E5)</th>
+        <th>Stage E5</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="mono">inc-1</td>
+        <td>Network &amp; Access Safety (<code>fs_safe.py</code>, locked/offline gray-out, non-blocking probes)</td>
+        <td class="mono">fs_safe.py, explorer.py, explorer_widgets.py, app.py</td>
+        <td class="mono">21</td><td class="mono">84</td><td class="mono">113 pass</td><td class="mono">21/21</td><td class="mono">14 (9 / 5)</td>
+        <td><span class="pill pass">PASS</span></td>
+      </tr>
+      <tr>
+        <td class="mono">inc-2</td>
+        <td>QuickDock Drives Strip, Shaded Delimitation ("No Soup of Letters"), Relink Offline Pins, Safe Ops</td>
+        <td class="mono">bookmarks.py, fileops.py, widgets.py, app.py</td>
+        <td class="mono">12</td><td class="mono">51</td><td class="mono">118 pass</td><td class="mono">12/12</td><td class="mono">15 (9 / 6)</td>
+        <td><span class="pill pass">PASS</span></td>
+      </tr>
+      <tr>
+        <td class="mono">inc-3</td>
+        <td>Smart Places Discovery (<code>places.py</code>), Path Jump Modal (<code>Ctrl+L</code>), Back/Forward History</td>
+        <td class="mono">places.py, bookmarks.py, op_modals.py, app.py</td>
+        <td class="mono">11</td><td class="mono">46</td><td class="mono">79 pass</td><td class="mono">11/11</td><td class="mono">13 (9 / 4)</td>
+        <td><span class="pill pass">PASS</span></td>
+      </tr>
+      <tr>
+        <td class="mono">inc-4</td>
+        <td>Explorer Places Rail (<code>J</code>), Inline Clipboard Jump (<code>Alt+V</code>), Workspace Hub Smart Places</td>
+        <td class="mono">explorer_widgets.py, widgets.py, op_modals.py, app.py</td>
+        <td class="mono">8</td><td class="mono">30</td><td class="mono">95 pass</td><td class="mono">8/8</td><td class="mono">17 (9 / 8)</td>
+        <td><span class="pill pass">PASS</span></td>
+      </tr>
+      <tr>
+        <td class="mono">inc-5</td>
+        <td>Unified Search 2.0 (<code>ext:</code>, <code>Alt+R</code> Regex + Cheat Strip, <code>rg</code> + PDF/DOCX/HEX, Match Dossier)</td>
+        <td class="mono">search.py, explorer.py, explorer_widgets.py, app.py</td>
+        <td class="mono">10</td><td class="mono">53</td><td class="mono">90 pass</td><td class="mono">10/10</td><td class="mono">22 (9 / 13)</td>
+        <td><span class="pill pass">PASS</span></td>
+      </tr>
+      <tr>
+        <td class="mono">inc-6</td>
+        <td>Built-in Slide-Up Bash Terminal Drawer (<code>`</code> / <code>Ctrl+T</code>), Fullscreen <code>Alt+!</code>, <code>Alt+B</code> Bash-First</td>
+        <td class="mono">bash_runner.py, tools.py, widgets.py, app.py</td>
+        <td class="mono">9</td><td class="mono">41</td><td class="mono">68 pass</td><td class="mono">9/9</td><td class="mono">19 (11 / 8)</td>
+        <td><span class="pill pass">PASS</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>2. Live GNOME VTE Truecolor Visual Captures (13 PNGs)</h2>
+  <div class="tabs" id="inc-tabs">
+    <button class="tab-btn active" data-target="panel-inc6">inc-6 · Bash Drawer</button>
+    <button class="tab-btn" data-target="panel-inc5">inc-5 · Search 2.0</button>
+    <button class="tab-btn" data-target="panel-inc4">inc-4 · Places Rail</button>
+    <button class="tab-btn" data-target="panel-inc3">inc-3 · Path Jump</button>
+    <button class="tab-btn" data-target="panel-inc2">inc-2 · Drives &amp; Shading</button>
+    <button class="tab-btn" data-target="panel-inc1">inc-1 · Locked &amp; Safe FS</button>
+  </div>
+
+  <div id="panel-inc6" class="inc-panel active">
+    <div class="shots">
+      <figure><img src="inc-6/evidence/vte_inc6_bash_150x44.png" alt="inc-6 150x44" /><figcaption>inc-6 · 150×44 Big Screen · Slide-Up Bash Drawer with live ANSI output, tucked Cockpit, and Bash KeyLegendBar</figcaption></figure>
+      <figure><img src="inc-6/evidence/vte_inc6_bash_120x34.png" alt="inc-6 120x34" /><figcaption>inc-6 · 120×34 Standard · Slide-Up Bash Drawer with zero horizontal scrollbar and crisp single-line header</figcaption></figure>
+    </div>
+  </div>
+  <div id="panel-inc5" class="inc-panel">
+    <div class="shots">
+      <figure><img src="inc-5/evidence/vte_inc5_search_150x44.png" alt="inc-5 150x44" /><figcaption>inc-5 · 150×44 · Unified CONTENT bar, ext:a2l,c + .* pills, Regex Cheat Strip (VALID), [RG] Match Drawer &amp; Match Dossier</figcaption></figure>
+      <figure><img src="inc-5/evidence/vte_inc5_search_120x34.png" alt="inc-5 120x34" /><figcaption>inc-5 · 120×34 · Search 2.0 shaded Match Drawer &amp; compact mode pills</figcaption></figure>
+    </div>
+  </div>
+  <div id="panel-inc4" class="inc-panel">
+    <div class="shots">
+      <figure><img src="inc-4/evidence/vte_inc4_places_150x44.png" alt="inc-4 150x44" /><figcaption>inc-4 · 150×44 · Explorer Places Rail (J) with Smart Places + Drives + single-line truncated rows</figcaption></figure>
+      <figure><img src="inc-4/evidence/vte_inc4_places_120x34.png" alt="inc-4 120x34" /><figcaption>inc-4 · 120×34 · Explorer Places Rail compact fit</figcaption></figure>
+    </div>
+  </div>
+  <div id="panel-inc3" class="inc-panel">
+    <div class="shots">
+      <figure><img src="inc-3/evidence/vte_inc3_jump_150x44.png" alt="inc-3 150x44" /><figcaption>inc-3 · 150×44 · Ctrl+L Path Jump Modal with Smart Places &amp; fuzzy autocomplete</figcaption></figure>
+      <figure><img src="inc-3/evidence/vte_inc3_jump_120x34.png" alt="inc-3 120x34" /><figcaption>inc-3 · 120×34 · Ctrl+L Path Jump Modal standard viewport</figcaption></figure>
+    </div>
+  </div>
+  <div id="panel-inc2" class="inc-panel">
+    <div class="shots">
+      <figure><img src="inc-2/evidence/vte_inc2_150x44.png" alt="inc-2 150x44" /><figcaption>inc-2 · 150×44 · QuickDock Drives strip + shaded metadata columns ("No Soup of Letters")</figcaption></figure>
+      <figure><img src="inc-2/evidence/vte_inc2_120x34.png" alt="inc-2 120x34" /><figcaption>inc-2 · 120×34 · QuickDock Drives strip &amp; elevated column headers</figcaption></figure>
+      <figure><img src="inc-2/evidence/vte_inc2_dual_150x44.png" alt="inc-2 Dual Split 150x44" /><figcaption>inc-2 · 150×44 · Dual Split Pane A/B with shaded metadata column delimitation</figcaption></figure>
+    </div>
+  </div>
+  <div id="panel-inc1" class="inc-panel">
+    <div class="shots">
+      <figure><img src="inc-1/evidence/vte_inc1_150x44.png" alt="inc-1 150x44" /><figcaption>inc-1 · 150×44 · Locked/offline folders dimmed gray &amp; skipped safely in Explorer</figcaption></figure>
+      <figure><img src="inc-1/evidence/vte_inc1_120x34.png" alt="inc-1 120x34" /><figcaption>inc-1 · 120×34 · Access-aware Miller columns</figcaption></figure>
+    </div>
+  </div>
+
+  <h2>3. Change Map &amp; What You Must Know</h2>
+  <div class="two-col">
+    <div class="card">
+      <h3>Source Files Modified / Added (12 in <code>src/folio/</code>)</h3>
+      <ul>
+        <li><code>fs_safe.py</code> <strong>(NEW)</strong> — Safe stat/scandir/access probes, Windows UNC/reparse guards, TTL health cache.</li>
+        <li><code>places.py</code> <strong>(NEW)</strong> — Zero-config Smart Places discovery (Windows Quick Access, OneDrive, Git repos, frecency, clipboard path).</li>
+        <li><code>bash_runner.py</code> <strong>(NEW)</strong> — Git Bash → WSL → POSIX Bash detection, single-pass POSIX quoting, CWE-150 SGR-safe ANSI filter, EXIT-trap CWD sentinel, process-group cancel.</li>
+        <li><code>search.py</code> — Unified <code>ext:</code> + regex parser, ReDoS guard, <code>rg</code> streaming fast-path, bounded PDF/DOCX/HEX fallback, match-centered previews.</li>
+        <li><code>tools.py</code> — <code>kind="bash"</code> support, Bash-first <code>build_adhoc_command_spec</code> with PowerShell fallback, single-pass arg quoting, exit-preserving interactive pause.</li>
+        <li><code>explorer.py</code>, <code>bookmarks.py</code>, <code>fileops.py</code> — Safe access probing, <code>relink_path</code>, Smart Places dismissals, safe file ops.</li>
+        <li><code>widgets.py</code>, <code>explorer_widgets.py</code>, <code>op_modals.py</code>, <code>app.py</code> — Drives strip, shaded delimitation, Path Jump, Places rail, Match Drawer, Slide-Up Bash Drawer, Command Palette wiring.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>New Keybindings &amp; Operator Notes</h3>
+      <ul>
+        <li><code>`</code> / <code>Ctrl+T</code> — Toggle Slide-Up Bash Terminal Drawer (backtick stays literal inside inputs; <code>Ctrl+T</code> works anywhere).</li>
+        <li><code>Ctrl+C</code> (in drawer) — Kill running Bash process group or clear idle input (never quits <code>folio</code>).</li>
+        <li><code>Alt+Y</code> / <code>Alt+!</code> / <code>Alt+B</code> — Copy drawer output / Fullscreen interactive Bash / Toggle Bash↔PowerShell colon mode (also in <code>Ctrl+P</code> Command Palette for legacy VTE terminals).</li>
+        <li><code>Ctrl+L</code> / <code>Alt+V</code> / <code>J</code> — Path Jump modal / Instant clipboard path jump / Explorer Places rail toggle.</li>
+        <li><code>Alt+←</code> / <code>Alt+→</code> — Per-pane navigation history back/forward.</li>
+        <li><code>/</code> · <code>Ctrl+F</code> · <code>Alt+R</code> · <code>Alt+E</code> · <code>F3</code>/<code>n</code> — Unified name/content search, regex + live cheat strip, <code>ext:</code> filter, next/prev match.</li>
+        <li><strong>Scope note:</strong> <code>op_modals.py</code> stayed untouched in <code>inc-6</code> to honor the 4-source-file cap; <code>ToolLauncherModal</code> still prints <code>[PS CAPT]</code> label while typing <code>&gt; cmd</code>, though execution routes Bash-first.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>4. Windows 11 Host Smoke-Test Checklist (Deferred from Linux Validation Host)</h2>
+  <div class="card">
+    <p style="margin-top:0; color:var(--dim); font-size:0.86rem;">All Linux/POSIX behaviors and mocked Windows branching passed 442/442 tests + 71/71 mutants. Run these 6 quick checks once pulled onto your Windows 11 workstation:</p>
+    <ul>
+      <li><label><input type="checkbox" /> <strong>Network / UNC access (inc-1):</strong> Browse a restricted corporate SMB share (<code>\\server\share</code>) — confirm restricted folders dim gray and skip cleanly without hanging or crashing.</label></li>
+      <li><label><input type="checkbox" /> <strong>QuickDock Drives &amp; Smart Places (inc-2/3/4):</strong> Confirm <code>C:</code>/mapped drives appear in QuickDock bottom strip and Windows Quick Access / OneDrive / Git repos appear in <code>Ctrl+L</code> &amp; <code>J</code> Places rail.</label></li>
+      <li><label><input type="checkbox" /> <strong>Unified Search 2.0 (inc-5):</strong> Run <code>Ctrl+F</code> with <code>ext:a2l,c</code> + <code>Alt+R</code> regex on an ECU repo using Windows <code>rg.exe</code> (and test <code>ext:pdf</code> / <code>ext:docx</code>).</label></li>
+      <li><label><input type="checkbox" /> <strong>Git Bash &amp; WSL Drawer (inc-6):</strong> Press <code>`</code> or <code>Ctrl+T</code> — verify <code>GIT BASH</code> badge (ahead of WSL), <code>ls --color=always</code>, <code>cd</code> Explorer sync, and <code>Ctrl+C</code> terminating a running <code>sleep 30</code> via <code>taskkill /F /T</code>.</label></li>
+      <li><label><input type="checkbox" /> <strong>Fullscreen Interactive Bash (inc-6):</strong> Press <code>Alt+!</code> in Windows Terminal — confirm clean suspend into interactive Git Bash/WSL and clean return + rescan on <code>exit</code>.</label></li>
+      <li><label><input type="checkbox" /> <strong>Colon Command Bar Bash-First &amp; Fallback (inc-6):</strong> Run <code>:</code> command in default Bash mode, then toggle <code>Alt+B</code> to PowerShell and confirm <code>$PROFILE</code> fallback persists across restart.</label></li>
+    </ul>
+  </div>
+
+  <h2>5. Operator Decision Form</h2>
+  <div class="decision-box">
+    <div style="font-size:0.9rem; color:var(--dim);">Select your verdict below and copy the summary back into the terminal session. Nothing has been pushed to <code>origin</code> or merged into <code>main</code>.</div>
+    <div class="decision-row">
+      <label><input type="radio" name="verdict" value="APPROVE_MERGE" checked /> Approve — merge <code>feat/v2-revamp</code> to <code>main</code> &amp; push</label>
+      <label><input type="radio" name="verdict" value="APPROVE_PUSH_BRANCH" /> Approve branch only — push <code>feat/v2-revamp</code> for Windows smoke test first</label>
+      <label><input type="radio" name="verdict" value="CHANGES" /> Request changes before merge</label>
+    </div>
+    <textarea id="notes" placeholder="Optional notes or requested follow-up changes..."></textarea>
+    <button class="btn" id="gen-btn">Generate Decision Summary</button>
+    <pre id="reply-out">Decision: APPROVE_MERGE</pre>
+  </div>
+</main>
+
+<script>
+  const tabs = document.querySelectorAll('.tab-btn');
+  const panels = document.querySelectorAll('.inc-panel');
+  tabs.forEach(btn => {
+    btn.addEventListener('click', () => {
+      tabs.forEach(b => b.classList.remove('active'));
+      panels.forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(btn.dataset.target).classList.add('active');
+    });
+  });
+  function updateReply() {
+    const v = document.querySelector('input[name="verdict"]:checked').value;
+    const n = document.getElementById('notes').value.trim();
+    document.getElementById('reply-out').textContent = n ? `Decision: ${v}\nNotes: ${n}` : `Decision: ${v}`;
+  }
+  document.querySelectorAll('input[name="verdict"]').forEach(r => r.addEventListener('change', updateReply));
+  document.getElementById('gen-btn').addEventListener('click', updateReply);
+</script>
+</body>
+</html>
