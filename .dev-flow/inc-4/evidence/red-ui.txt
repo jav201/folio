@@ -1,0 +1,1401 @@
+folio.__file__ = /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-inc-4-E4-Independent-Tester-self-ee38ff03/src/folio/__init__.py
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/javiergranados/miniforge3/envs/deskenv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf81-3d241bac6ad6/subagent-inc-4-E4-Independent-Tester-self-ee38ff03
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.9, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 32 items
+
+tests/test_inc4_ui.py::test_r_rail_001_toggle_j_narrow_wide_esc_and_guards FAILED [  3%]
+tests/test_inc4_ui.py::test_r_rail_001_height_budget_20_places_ansi_strip_and_dimmed_health FAILED [  6%]
+tests/test_inc4_ui.py::test_r_rail_001_places_rail_items_zero_fs_io_dedup_and_unc_health FAILED [  9%]
+tests/test_inc4_ui.py::test_r_rail_001_root_directory_shows_places_rail_and_j_focuses_rail FAILED [ 12%]
+tests/test_inc4_ui.py::test_r_rail_002_cursor_auto_skip_clamping_home_end_and_all_blocked FAILED [ 15%]
+tests/test_inc4_ui.py::test_r_rail_002_click_offline_or_denied_row_silently_ignored FAILED [ 18%]
+tests/test_inc4_ui.py::test_r_rail_002_enter_and_click_accessible_smart_place_jumps_and_closes_rail FAILED [ 21%]
+tests/test_inc4_ui.py::test_r_rail_002_activate_chmod_000_target_refused_and_cached_denied FAILED [ 25%]
+tests/test_inc4_ui.py::test_r_rail_003_pin_smart_place_graduates_removes_updates_dock_and_archive_fallback FAILED [ 28%]
+tests/test_inc4_ui.py::test_r_rail_003_pin_slot_limit_chmod_000_refusal_and_non_place_notice FAILED [ 31%]
+tests/test_inc4_ui.py::test_r_rail_003_p_outside_places_rail_falls_back_to_pin_toggle FAILED [ 34%]
+tests/test_inc4_ui.py::test_r_rail_004_dismiss_x_persists_to_disk_removes_and_clamps_cursor FAILED [ 37%]
+tests/test_inc4_ui.py::test_r_rail_004_x_non_place_notice_and_outside_rail_reveal_fm_fallback FAILED [ 40%]
+tests/test_inc4_ui.py::test_r_rail_004_dismiss_smart_place_idempotency_and_invalid_path FAILED [ 43%]
+tests/test_inc4_ui.py::test_r_rail_004_restore_dismissed_places_and_command_palette FAILED [ 46%]
+tests/test_inc4_ui.py::test_r_clip_001_chip_rendered_sanitized_no_workbench_mount_leak_and_click_jumps FAILED [ 50%]
+tests/test_inc4_ui.py::test_r_clip_001_alt_v_jumps_to_folder_and_file_parent FAILED [ 53%]
+tests/test_inc4_ui.py::test_r_clip_001_alt_v_recomputes_when_clipboard_changes_to_non_path FAILED [ 56%]
+tests/test_inc4_ui.py::test_r_clip_001_alt_v_refuses_chmod_000_offline_clears_stale_and_guards FAILED [ 59%]
+tests/test_inc4_ui.py::test_r_leg_001_places_rail_legend_single_line_width_root_and_marked_exempt[size0] FAILED [ 62%]
+tests/test_inc4_ui.py::test_r_leg_001_places_rail_legend_single_line_width_root_and_marked_exempt[size1] FAILED [ 65%]
+tests/test_inc4_ui.py::test_r_leg_001_explorer_browse_legend_shows_j_places_and_ctrl_l_path[size0] FAILED [ 68%]
+tests/test_inc4_ui.py::test_r_leg_001_explorer_browse_legend_shows_j_places_and_ctrl_l_path[size1] FAILED [ 71%]
+tests/test_inc4_ui.py::test_r_leg_001_explorer_browse_legend_shows_j_places_and_ctrl_l_path[size2] FAILED [ 75%]
+tests/test_inc4_ui.py::test_r_leg_001_keymap_sections_bindings_and_help_modal_register_j_and_alt_v FAILED [ 78%]
+tests/test_inc4_ui.py::test_r_hub_001_ctrl_o_auto_chip_filter_dedup_and_enter_routing FAILED [ 81%]
+tests/test_inc4_ui.py::test_r_hub_001_escape_sanitization_alt_g_auto_collision_and_80x24_fit FAILED [ 84%]
+tests/test_inc4_ui.py::test_r_hub_001_zero_sync_fs_io_on_uncached_remote_root_and_cached_remote_skip FAILED [ 87%]
+tests/test_inc4_ui.py::test_r_hub_001_confirm_chmod_000_smart_place_refused_cleanly FAILED [ 90%]
+tests/test_inc4_ui.py::test_r_hub_002_alt_x_dismisses_smart_place_and_rebuilds_hub FAILED [ 93%]
+tests/test_inc4_ui.py::test_r_hub_002_alt_a_alt_l_alt_r_on_smart_place_log_notice_without_mutating FAILED [ 96%]
+tests/test_inc4_ui.py::test_r_hub_002_hub_actions_preserved_on_bookmark_root_rows FAILED [100%]
+
+=================================== FAILURES ===================================
+_____________ test_r_rail_001_toggle_j_narrow_wide_esc_and_guards ______________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_001_toggle_j_narro0')
+_isolate_operator_state = (PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_001_toggle_j_narro0/_isolated_folio_home'), PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_001_toggle_j_narro0/_isolated_home'))
+
+    @pytest.mark.asyncio
+    async def test_r_rail_001_toggle_j_narrow_wide_esc_and_guards(
+        tmp_path: Path,
+        _isolate_operator_state: tuple[Path, Path],
+    ):
+        _folio_home, user_home = _isolate_operator_state
+        seeded = _seed_real_smart_places(user_home, tmp_path)
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+    
+        # 1. Wide 120x34 Explorer subfolder: J toggles ON/OFF, Esc closes, guards block
+        app = _make_app(tmp_path, initial_path=sub_a, explore=True)
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+    
+            # Real isolated-home discovery populated all 4 badge categories without synthetic injection
+            badges = {sp.badge for sp in app.smart_places}
+            assert {"[1D]", "[VS]", "[QA]", "[GIT]"}.issubset(badges), f"Missing badges: {badges!r}"
+            assert app.explorer_parent_dir is not None
+>           assert getattr(app, "explorer_places_rail", None) is False
+E           AssertionError: assert None is False
+E            +  where None = getattr(FolioApp(title='FolioApp', classes={'-dark-mode', '-theme-corgi'}, pseudo_classes={'focus', 'dark'}), 'explorer_places_rail', None)
+
+tests/test_inc4_ui.py:230: AssertionError
+_____ test_r_rail_001_height_budget_20_places_ansi_strip_and_dimmed_health _____
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_001_height_budget_0')
+
+    @pytest.mark.asyncio
+    async def test_r_rail_001_height_budget_20_places_ansi_strip_and_dimmed_health(tmp_path: Path):
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+        clip_dir = tmp_path / "clip_target"
+        clip_dir.mkdir()
+    
+        many_places: list[SmartPlace] = []
+        for i in range(20):
+            d = tmp_path / f"place_{i:02d}"
+            d.mkdir()
+            if i == 0:
+                lbl = "OneDrive\x1b]52;c;dGVzdA==\x1b\\\x1b[31mEvil\x1b[0m\nLine"
+                badge = "[1D]\x9b2J"
+            else:
+                lbl = f"Project_{i:02d}"
+                badge = "[GIT]"
+            many_places.append(
+                SmartPlace(label=lbl, path=str(d), source="known" if i == 0 else "repo", badge=badge, score=40.0 - i)
+            )
+    
+        app = _make_app(tmp_path, initial_path=sub_a, explore=True, palette_name="corgi")
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            app.smart_places = tuple(many_places)
+            app.clipboard_jump_path = ClipboardPath(
+                path=str(clip_dir), target_dir=str(clip_dir), is_file=False, is_remote=False
+            )
+            app.explorer_anchors = (
+                AnchorRoot(label="Home", path=str(tmp_path), kind="home", is_remote=False),
+                AnchorRoot(label="Z:", path=r"\\nas\share", kind="drive", is_remote=True),
+            )
+            app.explorer_places_rail = True
+            app.refresh_surfaces()
+            await pilot.pause()
+    
+            parent_pane = app.query_one("#explorer-parent", MillerParentPane)
+            rendered = parent_pane.render()
+            plain = rendered.plain
+            lines = plain.splitlines()
+            h = max(6, parent_pane.content_size.height or 24)
+    
+            # T-108 & F-3: 20 Smart Places NEVER clip DRIVES off the bottom; height bounded strictly
+            assert len(lines) <= h, f"Places rail overflowed viewport height {h}: got {len(lines)} lines"
+>           assert "[CLIPBOARD]" in lines[0]
+E           AssertionError: assert '[CLIPBOARD]' in 'PARENT: exp_workspace'
+
+tests/test_inc4_ui.py:396: AssertionError
+______ test_r_rail_001_places_rail_items_zero_fs_io_dedup_and_unc_health _______
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_001_places_rail_it0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e1a075223c0>
+
+    @pytest.mark.asyncio
+    async def test_r_rail_001_places_rail_items_zero_fs_io_dedup_and_unc_health(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+        clip_dir = tmp_path / "clip_dir"
+        pinned_dir = tmp_path / "pinned_dir"
+        dismissed_dir = tmp_path / "dismissed_dir"
+        ok_dir = tmp_path / "ok_dir"
+        for d in (clip_dir, pinned_dir, dismissed_dir, ok_dir):
+            d.mkdir()
+    
+        bm_file = tmp_path / "_isolated_folio_home" / "bookmarks.json"
+        store = BookmarkStore(storage_path=bm_file)
+        store.pin(str(pinned_dir), label="AlreadyPinned")
+        store.dismiss_place(str(dismissed_dir))
+    
+        unc_base = r"\\nas-rail\share\proj"
+        unc_trailing = unc_base + "\\"
+        unc_denied_base = r"\\nas-rail\share\locked"
+        unc_denied_trailing = unc_denied_base + "/"
+    
+        app = _make_app(tmp_path, initial_path=sub_a, explore=True, bookmarks_path=bm_file)
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            # Ensure bookmarks are loaded into memory before asserting zero FS I/O
+            _ = app.bookmarks.pins
+            _ = app.bookmarks.dismissed_places
+    
+            app.clipboard_jump_path = ClipboardPath(str(clip_dir), str(clip_dir), False, False)
+            app.smart_places = (
+                SmartPlace("AlreadyPinned", str(pinned_dir), "repo", "[GIT]", 50.0, False),
+                SmartPlace("WasDismissed", str(dismissed_dir), "repo", "[GIT]", 45.0, False),
+                SmartPlace("LocalOk\x1b[31m\nBad", str(ok_dir), "repo", "[GIT]\x1b[0m", 40.0, False),
+                SmartPlace("RemoteOff", unc_trailing, "vscode", "[VS]", 35.0, True),
+                SmartPlace("RemoteDenied", unc_denied_trailing, "vscode", "[VS]", 30.0, True),
+            )
+            app.explorer_anchors = (
+                AnchorRoot(label="Home", path=str(tmp_path), kind="home", is_remote=False),
+                AnchorRoot(label="Root", path=os.path.abspath(os.sep), kind="root", is_remote=False),
+            )
+            app.health_cache.set(unc_base, "offline")
+            app.health_cache.set(unc_denied_base, "denied")
+    
+            # Trap all synchronous FS I/O strictly around explorer_places_rail_items()
+            def _forbid(*args, **kwargs):
+                raise AssertionError(f"explorer_places_rail_items performed sync FS I/O: {args!r} {kwargs!r}")
+    
+            with monkeypatch.context() as mp:
+                mp.setattr(os, "stat", _forbid)
+                mp.setattr(os, "scandir", _forbid)
+                mp.setattr(os.path, "isdir", _forbid)
+                mp.setattr(Path, "is_dir", _forbid)
+                mp.setattr(fs_safe_mod, "probe_dir_access", _forbid)
+                if hasattr(app_mod, "probe_dir_access"):
+                    mp.setattr(app_mod, "probe_dir_access", _forbid)
+                # T-120 + F-6: 1 clipboard + 3 filtered places + 2 drives = 6 ordered tuples, zero FS I/O
+>               items = app.explorer_places_rail_items()
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E               AttributeError: 'FolioApp' object has no attribute 'explorer_places_rail_items'
+
+tests/test_inc4_ui.py:492: AttributeError
+_____ test_r_rail_001_root_directory_shows_places_rail_and_j_focuses_rail ______
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_001_root_directory0')
+_isolate_operator_state = (PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_001_root_directory0/_isolated_folio_home'), PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_001_root_directory0/_isolated_home'))
+
+    @pytest.mark.asyncio
+    async def test_r_rail_001_root_directory_shows_places_rail_and_j_focuses_rail(
+        tmp_path: Path,
+        _isolate_operator_state: tuple[Path, Path],
+    ):
+        _folio_home, user_home = _isolate_operator_state
+        _seed_real_smart_places(user_home, tmp_path)
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+        fs_root = os.path.abspath(os.sep)
+    
+        app = _make_app(tmp_path, initial_path=sub_a, explore=True)
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            app.explorer_jump_to_dir(fs_root)
+            await _wait_workers(app, pilot)
+    
+            assert app.explorer_parent_dir is None
+>           assert app.explorer_places_rail is False
+                   ^^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'FolioApp' object has no attribute 'explorer_places_rail'
+
+tests/test_inc4_ui.py:528: AttributeError
+______ test_r_rail_002_cursor_auto_skip_clamping_home_end_and_all_blocked ______
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_002_cursor_auto_sk0')
+
+    @pytest.mark.asyncio
+    async def test_r_rail_002_cursor_auto_skip_clamping_home_end_and_all_blocked(tmp_path: Path):
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+        d0 = tmp_path / "p_ok0"
+        d1 = tmp_path / "p_off1"
+        d2 = tmp_path / "p_den2"
+        d3 = tmp_path / "p_ok3"
+        for d in (d0, d1, d2, d3):
+            d.mkdir()
+    
+        app = _make_app(tmp_path, initial_path=sub_a, explore=True)
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            app.clipboard_jump_path = None
+            app.explorer_anchors = ()
+            app.smart_places = (
+                SmartPlace("OkZero", str(d0), "repo", "[GIT]", 40.0, False),
+                SmartPlace("OfflineOne", str(d1), "repo", "[GIT]", 35.0, False),
+                SmartPlace("DeniedTwo", str(d2), "repo", "[GIT]", 30.0, False),
+                SmartPlace("OkThree", str(d3), "repo", "[GIT]", 25.0, False),
+            )
+            app.health_cache.set(str(d1), "offline")
+            app.health_cache.set(str(d2), "denied")
+    
+            await pilot.press("J")
+            await pilot.pause()
+>           assert app.explorer_places_rail is True
+                   ^^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'FolioApp' object has no attribute 'explorer_places_rail'
+
+tests/test_inc4_ui.py:582: AttributeError
+_________ test_r_rail_002_click_offline_or_denied_row_silently_ignored _________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_002_click_offline_0')
+
+    @pytest.mark.asyncio
+    async def test_r_rail_002_click_offline_or_denied_row_silently_ignored(tmp_path: Path):
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+        ok_d = tmp_path / "click_ok"
+        off_d = tmp_path / "click_off"
+        den_d = tmp_path / "click_den"
+        for d in (ok_d, off_d, den_d):
+            d.mkdir()
+    
+        app = _make_app(tmp_path, initial_path=sub_a, explore=True)
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            app.clipboard_jump_path = None
+            app.smart_places = (
+                SmartPlace("ClickOk", str(ok_d), "repo", "[GIT]", 40.0, False),
+                SmartPlace("ClickOff", str(off_d), "repo", "[GIT]", 35.0, False),
+                SmartPlace("ClickDen", str(den_d), "repo", "[GIT]", 30.0, False),
+            )
+            app.health_cache.set(str(off_d), "offline")
+            app.health_cache.set(str(den_d), "denied")
+    
+            await pilot.press("J")
+            await pilot.pause()
+            parent_pane = app.query_one("#explorer-parent", MillerParentPane)
+            lines = parent_pane.render().plain.splitlines()
+            off_y = next((i for i, ln in enumerate(lines) if "ClickOff" in ln), None)
+            den_y = next((i for i, ln in enumerate(lines) if "ClickDen" in ln), None)
+>           assert off_y is not None, f"Cached offline Smart Place row missing from Places rail:\n{lines}"
+E           AssertionError: Cached offline Smart Place row missing from Places rail:
+E             ['PARENT: exp_workspace', '────────────────────────', '▸ sub_a', '  sub_b']
+E           assert None is not None
+
+tests/test_inc4_ui.py:657: AssertionError
+_ test_r_rail_002_enter_and_click_accessible_smart_place_jumps_and_closes_rail _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_002_enter_and_clic0')
+_isolate_operator_state = (PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_002_enter_and_clic0/_isolated_folio_home'), PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_002_enter_and_clic0/_isolated_home'))
+
+    @pytest.mark.asyncio
+    async def test_r_rail_002_enter_and_click_accessible_smart_place_jumps_and_closes_rail(
+        tmp_path: Path,
+        _isolate_operator_state: tuple[Path, Path],
+    ):
+        _folio_home, user_home = _isolate_operator_state
+        _seed_real_smart_places(user_home, tmp_path)
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+    
+        app = _make_app(tmp_path, initial_path=sub_a, explore=True)
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            assert len(app.smart_places) >= 2
+    
+            parent_pane = app.query_one("#explorer-parent", MillerParentPane)
+            center_pane = app.query_one("#explorer-center", MillerCurrentPane)
+    
+            # T-122 & T-127: Enter on highlighted accessible Smart Place jumps Explorer and closes J toggle
+            await pilot.press("J")
+            await pilot.pause()
+>           items = app.explorer_places_rail_items()
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'FolioApp' object has no attribute 'explorer_places_rail_items'
+
+tests/test_inc4_ui.py:700: AttributeError
+_____ test_r_rail_002_activate_chmod_000_target_refused_and_cached_denied ______
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_002_activate_chmod0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e1a08087fb0>
+_isolate_operator_state = (PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_002_activate_chmod0/_isolated_folio_home'), PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_002_activate_chmod0/_isolated_home'))
+
+    @pytest.mark.asyncio
+    async def test_r_rail_002_activate_chmod_000_target_refused_and_cached_denied(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        _isolate_operator_state: tuple[Path, Path],
+    ):
+        cleanup: list[Path] = []
+        _folio_home, user_home = _isolate_operator_state
+        seeded = _seed_real_smart_places(user_home, tmp_path)
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+        locked_target = seeded["git"]
+    
+        try:
+            app = _make_app(tmp_path, initial_path=sub_a, explore=True)
+            async with app.run_test(size=(120, 34), notifications=False) as pilot:
+                await _wait_workers(app, pilot)
+                assert any(norm_key(p.path) == norm_key(str(locked_target)) for p in app.smart_places)
+    
+                # Lock the discovered place AFTER discovery via real chmod 0o000
+                _setup_denied_dir(locked_target, monkeypatch, cleanup)
+    
+                await pilot.press("J")
+                await pilot.pause()
+>               items = app.explorer_places_rail_items()
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E               AttributeError: 'FolioApp' object has no attribute 'explorer_places_rail_items'
+
+tests/test_inc4_ui.py:751: AttributeError
+_ test_r_rail_003_pin_smart_place_graduates_removes_updates_dock_and_archive_fallback _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_003_pin_smart_plac0')
+_isolate_operator_state = (PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_003_pin_smart_plac0/_isolated_folio_home'), PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_003_pin_smart_plac0/_isolated_home'))
+
+    @pytest.mark.asyncio
+    async def test_r_rail_003_pin_smart_place_graduates_removes_updates_dock_and_archive_fallback(
+        tmp_path: Path,
+        _isolate_operator_state: tuple[Path, Path],
+    ):
+        folio_home, user_home = _isolate_operator_state
+        _seed_real_smart_places(user_home, tmp_path)
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+    
+        bm_file = folio_home / "bookmarks.json"
+        arch_dir = tmp_path / "archived_sample"
+        arch_dir.mkdir()
+        seed_store = BookmarkStore(storage_path=bm_file)
+        seed_store.pin(str(arch_dir), label="ArchSample")
+        seed_store.toggle_archive(str(arch_dir))
+    
+        app = _make_app(tmp_path, initial_path=sub_a, explore=True, bookmarks_path=bm_file)
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            assert len(app.smart_places) >= 2
+    
+            await pilot.press("J")
+            await pilot.pause()
+>           items = app.explorer_places_rail_items()
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'FolioApp' object has no attribute 'explorer_places_rail_items'
+
+tests/test_inc4_ui.py:804: AttributeError
+____ test_r_rail_003_pin_slot_limit_chmod_000_refusal_and_non_place_notice _____
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_003_pin_slot_limit0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e1a0798bda0>
+_isolate_operator_state = (PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_003_pin_slot_limit0/_isolated_folio_home'), PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_003_pin_slot_limit0/_isolated_home'))
+
+    @pytest.mark.asyncio
+    async def test_r_rail_003_pin_slot_limit_chmod_000_refusal_and_non_place_notice(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        _isolate_operator_state: tuple[Path, Path],
+    ):
+        cleanup: list[Path] = []
+        folio_home, user_home = _isolate_operator_state
+        _seed_real_smart_places(user_home, tmp_path)
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+    
+        bm_file = folio_home / "bookmarks.json"
+        store = BookmarkStore(storage_path=bm_file)
+        slot_dirs: list[Path] = []
+        for idx in range(MAX_PINS_PER_GROUP):
+            sd = tmp_path / f"slot_{idx}"
+            sd.mkdir()
+            slot_dirs.append(sd)
+            store.pin(str(sd), label=f"Slot{idx}", group=DEFAULT_GROUP)
+    
+        try:
+            app = _make_app(tmp_path, initial_path=sub_a, explore=True, bookmarks_path=bm_file)
+            async with app.run_test(size=(120, 34), notifications=False) as pilot:
+                await _wait_workers(app, pilot)
+                await pilot.press("J")
+                await pilot.pause()
+    
+>               items = app.explorer_places_rail_items()
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E               AttributeError: 'FolioApp' object has no attribute 'explorer_places_rail_items'
+
+tests/test_inc4_ui.py:858: AttributeError
+________ test_r_rail_003_p_outside_places_rail_falls_back_to_pin_toggle ________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_003_p_outside_plac0')
+
+    @pytest.mark.asyncio
+    async def test_r_rail_003_p_outside_places_rail_falls_back_to_pin_toggle(tmp_path: Path):
+>       assert hasattr(MillerParentPane, "action_pin_place"), "MillerParentPane.action_pin_place missing"
+E       AssertionError: MillerParentPane.action_pin_place missing
+E       assert False
+E        +  where False = hasattr(MillerParentPane, 'action_pin_place')
+
+tests/test_inc4_ui.py:897: AssertionError
+_____ test_r_rail_004_dismiss_x_persists_to_disk_removes_and_clamps_cursor _____
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_004_dismiss_x_pers0')
+_isolate_operator_state = (PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_004_dismiss_x_pers0/_isolated_folio_home'), PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_004_dismiss_x_pers0/_isolated_home'))
+
+    @pytest.mark.asyncio
+    async def test_r_rail_004_dismiss_x_persists_to_disk_removes_and_clamps_cursor(
+        tmp_path: Path,
+        _isolate_operator_state: tuple[Path, Path],
+    ):
+        folio_home, user_home = _isolate_operator_state
+        _seed_real_smart_places(user_home, tmp_path)
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+        bm_file = folio_home / "bookmarks.json"
+    
+        app = _make_app(tmp_path, initial_path=sub_a, explore=True, bookmarks_path=bm_file)
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            assert len(app.smart_places) >= 2
+    
+            await pilot.press("J")
+            await pilot.pause()
+>           items = app.explorer_places_rail_items()
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'FolioApp' object has no attribute 'explorer_places_rail_items'
+
+tests/test_inc4_ui.py:941: AttributeError
+____ test_r_rail_004_x_non_place_notice_and_outside_rail_reveal_fm_fallback ____
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_004_x_non_place_no0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e1a075042c0>
+_isolate_operator_state = (PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_004_x_non_place_no0/_isolated_folio_home'), PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_004_x_non_place_no0/_isolated_home'))
+
+    @pytest.mark.asyncio
+    async def test_r_rail_004_x_non_place_notice_and_outside_rail_reveal_fm_fallback(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        _isolate_operator_state: tuple[Path, Path],
+    ):
+>       assert hasattr(MillerParentPane, "action_dismiss_place"), "MillerParentPane.action_dismiss_place missing"
+E       AssertionError: MillerParentPane.action_dismiss_place missing
+E       assert False
+E        +  where False = hasattr(MillerParentPane, 'action_dismiss_place')
+
+tests/test_inc4_ui.py:966: AssertionError
+_______ test_r_rail_004_dismiss_smart_place_idempotency_and_invalid_path _______
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_004_dismiss_smart_0')
+_isolate_operator_state = (PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_004_dismiss_smart_0/_isolated_folio_home'), PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_004_dismiss_smart_0/_isolated_home'))
+
+    @pytest.mark.asyncio
+    async def test_r_rail_004_dismiss_smart_place_idempotency_and_invalid_path(
+        tmp_path: Path,
+        _isolate_operator_state: tuple[Path, Path],
+    ):
+        folio_home, user_home = _isolate_operator_state
+        _seed_real_smart_places(user_home, tmp_path)
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+        bm_file = folio_home / "bookmarks.json"
+    
+        app = _make_app(tmp_path, initial_path=sub_a, explore=True, bookmarks_path=bm_file)
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            assert app.smart_places
+            target = app.smart_places[0].path
+    
+            # T-132: first dismissal persists, removes from smart_places, returns True
+>           assert app.dismiss_smart_place(target) is True
+                   ^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'FolioApp' object has no attribute 'dismiss_smart_place'
+
+tests/test_inc4_ui.py:1024: AttributeError
+_________ test_r_rail_004_restore_dismissed_places_and_command_palette _________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_004_restore_dismis0')
+_isolate_operator_state = (PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_004_restore_dismis0/_isolated_folio_home'), PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_rail_004_restore_dismis0/_isolated_home'))
+
+    @pytest.mark.asyncio
+    async def test_r_rail_004_restore_dismissed_places_and_command_palette(
+        tmp_path: Path,
+        _isolate_operator_state: tuple[Path, Path],
+    ):
+        folio_home, user_home = _isolate_operator_state
+        _seed_real_smart_places(user_home, tmp_path)
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+        bm_file = folio_home / "bookmarks.json"
+    
+        app = _make_app(tmp_path, initial_path=sub_a, explore=True, bookmarks_path=bm_file)
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            assert len(app.smart_places) >= 2
+    
+            # Dismiss 2 real Smart Places via Places rail `x`
+            await pilot.press("J")
+            await pilot.pause()
+            dismissed_targets: list[str] = []
+            for _ in range(2):
+>               items = app.explorer_places_rail_items()
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E               AttributeError: 'FolioApp' object has no attribute 'explorer_places_rail_items'
+
+tests/test_inc4_ui.py:1053: AttributeError
+_ test_r_clip_001_chip_rendered_sanitized_no_workbench_mount_leak_and_click_jumps _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_clip_001_chip_rendered_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e1a052faa80>
+
+    @pytest.mark.asyncio
+    async def test_r_clip_001_chip_rendered_sanitized_no_workbench_mount_leak_and_click_jumps(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+        clip_dir = tmp_path / "clip_jump_dest"
+        clip_dir.mkdir()
+    
+        read_calls: list[str] = []
+    
+        def _fake_read_clip(self) -> str | None:
+            read_calls.append("read")
+            return str(clip_dir)
+    
+        monkeypatch.setattr(FolioApp, "_read_clipboard_safe", _fake_read_clip)
+    
+        # F-7: Workbench startup (explore=False) must NOT probe desktop clipboard on mount
+        app = _make_app(tmp_path, initial_path=sub_a, explore=False)
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            assert read_calls == [], f"Workbench on_mount read clipboard unexpectedly: {read_calls!r}"
+    
+            # Entering Explorer refreshes clipboard_jump_path
+            await pilot.press("f")
+            await _wait_workers(app, pilot)
+            assert app.view_mode == "explorer"
+>           assert app.clipboard_jump_path is not None
+                   ^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'FolioApp' object has no attribute 'clipboard_jump_path'
+
+tests/test_inc4_ui.py:1118: AttributeError
+____________ test_r_clip_001_alt_v_jumps_to_folder_and_file_parent _____________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_clip_001_alt_v_jumps_to0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e1a07cce780>
+
+    @pytest.mark.asyncio
+    async def test_r_clip_001_alt_v_jumps_to_folder_and_file_parent(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+        folder_target = tmp_path / "alt_v_folder"
+        file_parent = tmp_path / "alt_v_file_parent"
+        folder_target.mkdir()
+        file_parent.mkdir()
+        copied_file = file_parent / "calibration.s19"
+        copied_file.write_text("S0030000FC\n", encoding="utf-8")
+    
+        clip_state = [str(folder_target)]
+        app = _make_app(tmp_path, initial_path=sub_a, explore=True)
+        monkeypatch.setattr(app, "_read_clipboard_safe", lambda: clip_state[0])
+    
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+>           assert app.explorer_places_rail is False
+                   ^^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'FolioApp' object has no attribute 'explorer_places_rail'
+
+tests/test_inc4_ui.py:1170: AttributeError
+_____ test_r_clip_001_alt_v_recomputes_when_clipboard_changes_to_non_path ______
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_clip_001_alt_v_recomput0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e1a052f9340>
+
+    @pytest.mark.asyncio
+    async def test_r_clip_001_alt_v_recomputes_when_clipboard_changes_to_non_path(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+        stale_dir = tmp_path / "stale_clip_dir"
+        stale_dir.mkdir()
+    
+        clip_state = [str(stale_dir)]
+        app = _make_app(tmp_path, initial_path=sub_a, explore=True)
+        monkeypatch.setattr(app, "_read_clipboard_safe", lambda: clip_state[0])
+    
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            await pilot.press("J")
+            await pilot.pause()
+>           assert app.clipboard_jump_path is not None
+                   ^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'FolioApp' object has no attribute 'clipboard_jump_path'
+
+tests/test_inc4_ui.py:1201: AttributeError
+___ test_r_clip_001_alt_v_refuses_chmod_000_offline_clears_stale_and_guards ____
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_clip_001_alt_v_refuses_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e1a05c79190>
+
+    @pytest.mark.asyncio
+    async def test_r_clip_001_alt_v_refuses_chmod_000_offline_clears_stale_and_guards(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        cleanup: list[Path] = []
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+        locked_dir = tmp_path / "clip_locked"
+        gone_dir = tmp_path / "clip_gone"
+        valid_dir = tmp_path / "clip_valid"
+        locked_dir.mkdir()
+        gone_dir.mkdir()
+        valid_dir.mkdir()
+    
+        clip_state: list[str | None] = [str(locked_dir)]
+        try:
+            app = _make_app(tmp_path, initial_path=sub_a, explore=True)
+            monkeypatch.setattr(app, "_read_clipboard_safe", lambda: clip_state[0])
+    
+            async with app.run_test(size=(120, 34), notifications=False) as pilot:
+                await _wait_workers(app, pilot)
+    
+                # 1a. Stale cached chmod 0o000 clipboard_jump_path (when raw read returns None) refused,
+                #     clears target, caches denied, and logs warning
+                app.clipboard_jump_path = ClipboardPath(str(locked_dir), str(locked_dir), False, False)
+                clip_state[0] = None
+                _setup_denied_dir(locked_dir, monkeypatch, cleanup)
+                ev_before_lock = len(app.event_log.entries)
+                await pilot.press("alt+v")
+                await _wait_workers(app, pilot)
+    
+                assert norm_key(app.explorer_dir) == norm_key(str(sub_a))
+>               assert app.clipboard_jump_path is None
+E               AssertionError: assert ClipboardPath(path='/tmp/pytest-of-javiergranados/pytest-950/test_r_clip_001_alt_v_refuses_0/clip_locked', target_dir='/tmp/pytest-of-javiergranados/pytest-950/test_r_clip_001_alt_v_refuses_0/clip_locked', is_file=False, is_remote=False) is None
+E                +  where ClipboardPath(path='/tmp/pytest-of-javiergranados/pytest-950/test_r_clip_001_alt_v_refuses_0/clip_locked', target_dir='/tmp/pytest-of-javiergranados/pytest-950/test_r_clip_001_alt_v_refuses_0/clip_locked', is_file=False, is_remote=False) = FolioApp(title='FolioApp', classes={'-dark-mode', '-theme-corgi'}, pseudo_classes={'focus', 'dark'}).clipboard_jump_path
+
+tests/test_inc4_ui.py:1248: AssertionError
+_ test_r_leg_001_places_rail_legend_single_line_width_root_and_marked_exempt[size0] _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_leg_001_places_rail_leg0')
+size = (80, 24)
+_isolate_operator_state = (PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_leg_001_places_rail_leg0/_isolated_folio_home'), PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_leg_001_places_rail_leg0/_isolated_home'))
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("size", [(80, 24), (120, 34)])
+    async def test_r_leg_001_places_rail_legend_single_line_width_root_and_marked_exempt(
+        tmp_path: Path,
+        size: tuple[int, int],
+        _isolate_operator_state: tuple[Path, Path],
+    ):
+        _folio_home, user_home = _isolate_operator_state
+        _seed_real_smart_places(user_home, tmp_path)
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+        sample_file = sub_a / "torque_notes.txt"
+        fs_root = os.path.abspath(os.sep)
+    
+        app = _make_app(tmp_path, initial_path=sub_a, explore=True)
+        async with app.run_test(size=size, notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+    
+            await pilot.press("J")
+            await pilot.pause()
+>           assert app.focused is app.query_one("#explorer-parent", MillerParentPane)
+E           AssertionError: assert MillerCurrentPane(id='explorer-center') is MillerParentPane(id='explorer-parent', classes='hidden')
+E            +  where MillerCurrentPane(id='explorer-center') = FolioApp(title='FolioApp', classes={'-dark-mode', '-theme-corgi'}, pseudo_classes={'focus', 'dark'}).focused
+E            +  and   MillerParentPane(id='explorer-parent', classes='hidden') = query_one('#explorer-parent', MillerParentPane)
+E            +    where query_one = FolioApp(title='FolioApp', classes={'-dark-mode', '-theme-corgi'}, pseudo_classes={'focus', 'dark'}).query_one
+
+tests/test_inc4_ui.py:1320: AssertionError
+_ test_r_leg_001_places_rail_legend_single_line_width_root_and_marked_exempt[size1] _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_leg_001_places_rail_leg1')
+size = (120, 34)
+_isolate_operator_state = (PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_leg_001_places_rail_leg1/_isolated_folio_home'), PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_leg_001_places_rail_leg1/_isolated_home'))
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("size", [(80, 24), (120, 34)])
+    async def test_r_leg_001_places_rail_legend_single_line_width_root_and_marked_exempt(
+        tmp_path: Path,
+        size: tuple[int, int],
+        _isolate_operator_state: tuple[Path, Path],
+    ):
+        _folio_home, user_home = _isolate_operator_state
+        _seed_real_smart_places(user_home, tmp_path)
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+        sample_file = sub_a / "torque_notes.txt"
+        fs_root = os.path.abspath(os.sep)
+    
+        app = _make_app(tmp_path, initial_path=sub_a, explore=True)
+        async with app.run_test(size=size, notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+    
+            await pilot.press("J")
+            await pilot.pause()
+>           assert app.focused is app.query_one("#explorer-parent", MillerParentPane)
+E           AssertionError: assert MillerCurrentPane(id='explorer-center') is MillerParentPane(id='explorer-parent')
+E            +  where MillerCurrentPane(id='explorer-center') = FolioApp(title='FolioApp', classes={'-dark-mode', '-theme-corgi'}, pseudo_classes={'focus', 'dark'}).focused
+E            +  and   MillerParentPane(id='explorer-parent') = query_one('#explorer-parent', MillerParentPane)
+E            +    where query_one = FolioApp(title='FolioApp', classes={'-dark-mode', '-theme-corgi'}, pseudo_classes={'focus', 'dark'}).query_one
+
+tests/test_inc4_ui.py:1320: AssertionError
+_ test_r_leg_001_explorer_browse_legend_shows_j_places_and_ctrl_l_path[size0] __
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_leg_001_explorer_browse0')
+size = (80, 24)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("size", [(80, 24), (104, 24), (120, 34)])
+    async def test_r_leg_001_explorer_browse_legend_shows_j_places_and_ctrl_l_path(
+        tmp_path: Path,
+        size: tuple[int, int],
+    ):
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+    
+        app = _make_app(tmp_path, initial_path=sub_a, explore=True)
+        async with app.run_test(size=size, notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            assert app.view_mode == "explorer"
+>           assert app.explorer_places_rail is False
+                   ^^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'FolioApp' object has no attribute 'explorer_places_rail'
+
+tests/test_inc4_ui.py:1375: AttributeError
+_ test_r_leg_001_explorer_browse_legend_shows_j_places_and_ctrl_l_path[size1] __
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_leg_001_explorer_browse1')
+size = (104, 24)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("size", [(80, 24), (104, 24), (120, 34)])
+    async def test_r_leg_001_explorer_browse_legend_shows_j_places_and_ctrl_l_path(
+        tmp_path: Path,
+        size: tuple[int, int],
+    ):
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+    
+        app = _make_app(tmp_path, initial_path=sub_a, explore=True)
+        async with app.run_test(size=size, notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            assert app.view_mode == "explorer"
+>           assert app.explorer_places_rail is False
+                   ^^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'FolioApp' object has no attribute 'explorer_places_rail'
+
+tests/test_inc4_ui.py:1375: AttributeError
+_ test_r_leg_001_explorer_browse_legend_shows_j_places_and_ctrl_l_path[size2] __
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_leg_001_explorer_browse2')
+size = (120, 34)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("size", [(80, 24), (104, 24), (120, 34)])
+    async def test_r_leg_001_explorer_browse_legend_shows_j_places_and_ctrl_l_path(
+        tmp_path: Path,
+        size: tuple[int, int],
+    ):
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+    
+        app = _make_app(tmp_path, initial_path=sub_a, explore=True)
+        async with app.run_test(size=size, notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            assert app.view_mode == "explorer"
+>           assert app.explorer_places_rail is False
+                   ^^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'FolioApp' object has no attribute 'explorer_places_rail'
+
+tests/test_inc4_ui.py:1375: AttributeError
+_ test_r_leg_001_keymap_sections_bindings_and_help_modal_register_j_and_alt_v __
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_leg_001_keymap_sections0')
+
+    @pytest.mark.asyncio
+    async def test_r_leg_001_keymap_sections_bindings_and_help_modal_register_j_and_alt_v(tmp_path: Path):
+        # 1. FolioApp.BINDINGS registers J and alt+v
+        bindings_by_key = {b.key: b.action for b in FolioApp.BINDINGS}
+>       assert bindings_by_key.get("J") == "toggle_explorer_places_rail"
+E       AssertionError: assert None == 'toggle_explorer_places_rail'
+E        +  where None = <built-in method get of dict object at 0x7e19f7ce5c80>('J')
+E        +    where <built-in method get of dict object at 0x7e19f7ce5c80> = {'f': 'toggle_explorer', 'S': 'toggle_dual_split', 'backslash': 'switch_dual_pane', 'alt+down': 'focus_pane_b', ...}.get
+
+tests/test_inc4_ui.py:1393: AssertionError
+________ test_r_hub_001_ctrl_o_auto_chip_filter_dedup_and_enter_routing ________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_hub_001_ctrl_o_auto_chi0')
+_isolate_operator_state = (PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_hub_001_ctrl_o_auto_chi0/_isolated_folio_home'), PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_hub_001_ctrl_o_auto_chi0/_isolated_home'))
+
+    @pytest.mark.asyncio
+    async def test_r_hub_001_ctrl_o_auto_chip_filter_dedup_and_enter_routing(
+        tmp_path: Path,
+        _isolate_operator_state: tuple[Path, Path],
+    ):
+        folio_home, user_home = _isolate_operator_state
+        seeded = _seed_real_smart_places(user_home, tmp_path)
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+        work_dir = tmp_path / "work_pinned"
+        work_dir.mkdir()
+    
+        # Pin OneDrive and work_dir; dismiss QuickPin so only vs_proj & ecu_app remain in #auto
+        bm_file = folio_home / "bookmarks.json"
+        store = BookmarkStore(storage_path=bm_file)
+        store.pin(str(seeded["onedrive"]), label="OneDrivePin", group="General")
+        store.pin(str(work_dir), label="WorkPinned", group="Work")
+        store.dismiss_place(str(seeded["qa"]))
+    
+        app = _make_app(tmp_path, initial_path=sub_a, explore=True, bookmarks_path=bm_file)
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            assert app.view_mode == "explorer"
+    
+            await pilot.press("ctrl+o")
+            await pilot.pause()
+            assert isinstance(app.screen, FuzzyWorkspaceHubModal)
+            modal = app.screen
+    
+            # #auto chip sits immediately after #All
+            chips_plain = _static_plain(modal.query_one("#hub-chips", Static))
+>           assert "#All" in chips_plain and "#auto" in chips_plain, f"Missing #auto chip: {chips_plain!r}"
+E           AssertionError: Missing #auto chip: ' #All  #General  #Work   · 2 roots · Alt+N add · Alt+R rename'
+E           assert ('#All' in ' #All  #General  #Work   · 2 roots · Alt+N add · Alt+R rename' and '#auto' in ' #All  #General  #Work   · 2 roots · Alt+N add · Alt+R rename')
+
+tests/test_inc4_ui.py:1463: AssertionError
+____ test_r_hub_001_escape_sanitization_alt_g_auto_collision_and_80x24_fit _____
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_hub_001_escape_sanitiza0')
+
+    @pytest.mark.asyncio
+    async def test_r_hub_001_escape_sanitization_alt_g_auto_collision_and_80x24_fit(tmp_path: Path):
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+        auto_grp_dir = tmp_path / "user_auto_group_dir"
+        work_grp_dir = tmp_path / "user_work_group_dir"
+        evil_place_dir = tmp_path / "evil_place_dir"
+        for d in (auto_grp_dir, work_grp_dir, evil_place_dir):
+            d.mkdir()
+    
+        bm_file = tmp_path / "_isolated_folio_home" / "bookmarks.json"
+        store = BookmarkStore(storage_path=bm_file)
+        # Real user group literally named "Auto" tests Alt+G cycle deduplication (F-8)
+        store.pin(str(auto_grp_dir), label="MyAutoPin", group="Auto")
+        store.pin(str(work_grp_dir), label="MyWorkPin", group="Work")
+    
+        app = _make_app(tmp_path, initial_path=sub_a, explore=True, bookmarks_path=bm_file)
+        async with app.run_test(size=(80, 24), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            app.smart_places = (
+                SmartPlace(
+                    label="Hub\x1b]52;c;dGVzdA==\x1b\\\x1b[31mRed\x1b[0m\nLine",
+                    path=str(evil_place_dir),
+                    source="repo",
+                    badge="[GIT]\x9b2J",
+                    score=50.0,
+                    is_remote=False,
+                ),
+            )
+    
+            await pilot.press("ctrl+o")
+            await pilot.pause()
+            assert isinstance(app.screen, FuzzyWorkspaceHubModal)
+            modal = app.screen
+    
+            # F-8: 5 buttons locked and all fit cleanly inside 80x24 dialog
+            dialog = modal.query_one("#hub-dialog")
+            buttons = list(modal.query("#modal-buttons Button"))
+            assert len(buttons) == 5, f"Expected exactly 5 Hub modal buttons for 80x24 safety, got {len(buttons)}"
+            assert dialog.region.right <= 80 and dialog.region.bottom <= 24
+            for btn in buttons:
+                assert isinstance(btn, Button)
+                assert btn.region.right <= dialog.region.right, f"Button {btn.id} clipped at 80x24: {btn.region}"
+                assert btn.region.bottom <= dialog.region.bottom, f"Button {btn.id} overflowed bottom: {btn.region}"
+    
+            # T-115 + F-8: chips and rows sanitize ANSI/OSC/newline escapes cleanly
+            chips_plain = _static_plain(modal.query_one("#hub-chips", Static))
+>           assert "#All" in chips_plain and "#auto" in chips_plain
+E           AssertionError: assert ('#All' in ' #All  #Auto  #Work   · 2 roots · Alt+N add · Alt+R rename' and '#auto' in ' #All  #Auto  #Work   · 2 roots · Alt+N add · Alt+R rename')
+
+tests/test_inc4_ui.py:1564: AssertionError
+_ test_r_hub_001_zero_sync_fs_io_on_uncached_remote_root_and_cached_remote_skip _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_hub_001_zero_sync_fs_io0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e1a042dc380>
+
+    @pytest.mark.asyncio
+    async def test_r_hub_001_zero_sync_fs_io_on_uncached_remote_root_and_cached_remote_skip(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+        unc_pin = r"\\nas-hub-unreachable\share\docs"
+        unc_off = r"\\nas-hub-offline\share\bad"
+        unc_den = r"\\nas-hub-denied\share\sec"
+        unc_ok = r"\\nas-hub-ok\share\good"
+    
+        bm_file = tmp_path / "_isolated_folio_home" / "bookmarks.json"
+        bm_file.write_text(
+            json.dumps(
+                {
+                    "version": 2,
+                    "last_root": str(sub_a),
+                    "pins": [
+                        {
+                            "label": "NasHubPin",
+                            "path": unc_pin,
+                            "group": "General",
+                            "archived": False,
+                            "visits": 3,
+                            "last_opened": "",
+                        }
+                    ],
+                    "recents": [],
+                    "destinations": [],
+                    "preferences": {},
+                    "recent_commands": [],
+                    "dismissed_places": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+    
+        app = _make_app(tmp_path, initial_path=sub_a, explore=True, bookmarks_path=bm_file)
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            app.health_cache.invalidate()
+            assert app.health_cache.get(unc_pin) is None
+    
+            app.health_cache.set(unc_off, "offline")
+            app.health_cache.set(unc_den, "denied")
+            app.smart_places = (
+                SmartPlace("RemoteBad", unc_off, "vscode", "[VS]", 40.0, True),
+                SmartPlace("RemoteSec", unc_den, "vscode", "[VS]", 35.0, True),
+                SmartPlace("RemoteGood", unc_ok, "vscode", "[VS]", 30.0, True),
+            )
+    
+            orig_isdir = os.path.isdir
+            orig_path_isdir = Path.is_dir
+            orig_stat = os.stat
+            orig_scandir = os.scandir
+    
+            def _guard_isdir(path):
+                if "nas-hub-" in str(path):
+                    raise AssertionError(f"Sync os.path.isdir on remote path: {path}")
+                return orig_isdir(path)
+    
+            def _guard_path_isdir(self):
+                if "nas-hub-" in str(self):
+                    raise AssertionError(f"Sync Path.is_dir on remote path: {self}")
+                return orig_path_isdir(self)
+    
+            def _guard_stat(path, *args, **kwargs):
+                if "nas-hub-" in str(path):
+                    raise AssertionError(f"Sync os.stat on remote path: {path}")
+                return orig_stat(path, *args, **kwargs)
+    
+            def _guard_scandir(path="."):
+                if "nas-hub-" in str(os.fspath(path)):
+                    raise AssertionError(f"Sync os.scandir on remote path: {path}")
+                return orig_scandir(path)
+    
+            with monkeypatch.context() as mp:
+                mp.setattr(os.path, "isdir", _guard_isdir)
+                mp.setattr(Path, "is_dir", _guard_path_isdir)
+                mp.setattr(os, "stat", _guard_stat)
+                mp.setattr(os, "scandir", _guard_scandir)
+    
+                await pilot.press("ctrl+o")
+                await pilot.pause()
+                assert isinstance(app.screen, FuzzyWorkspaceHubModal)
+                modal = app.screen
+                inp = modal.query_one("#hub-query", Input)
+                ol = modal.query_one("#hub-list", OptionList)
+    
+                inp.value = "#auto"
+                await pilot.pause()
+                auto_joined = "\n".join(_option_texts(ol))
+>               assert "RemoteGood" in auto_joined
+E               AssertionError: assert 'RemoteGood' in ''
+
+tests/test_inc4_ui.py:1684: AssertionError
+
+During handling of the above exception, another exception occurred:
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_hub_001_zero_sync_fs_io0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e1a042dc380>
+
+    @pytest.mark.asyncio
+    async def test_r_hub_001_zero_sync_fs_io_on_uncached_remote_root_and_cached_remote_skip(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+        unc_pin = r"\\nas-hub-unreachable\share\docs"
+        unc_off = r"\\nas-hub-offline\share\bad"
+        unc_den = r"\\nas-hub-denied\share\sec"
+        unc_ok = r"\\nas-hub-ok\share\good"
+    
+        bm_file = tmp_path / "_isolated_folio_home" / "bookmarks.json"
+        bm_file.write_text(
+            json.dumps(
+                {
+                    "version": 2,
+                    "last_root": str(sub_a),
+                    "pins": [
+                        {
+                            "label": "NasHubPin",
+                            "path": unc_pin,
+                            "group": "General",
+                            "archived": False,
+                            "visits": 3,
+                            "last_opened": "",
+                        }
+                    ],
+                    "recents": [],
+                    "destinations": [],
+                    "preferences": {},
+                    "recent_commands": [],
+                    "dismissed_places": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+    
+        app = _make_app(tmp_path, initial_path=sub_a, explore=True, bookmarks_path=bm_file)
+>       async with app.run_test(size=(120, 34), notifications=False) as pilot:
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_inc4_ui.py:1630: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+../../../../../miniforge3/envs/deskenv/lib/python3.12/contextlib.py:231: in __aexit__
+    await self.gen.athrow(value)
+../../../../../miniforge3/envs/deskenv/lib/python3.12/site-packages/textual/app.py:2218: in run_test
+    raise self._exception
+../../../../../miniforge3/envs/deskenv/lib/python3.12/site-packages/textual/message_pump.py:604: in _pre_process
+    await self._dispatch_message(events.Mount())
+../../../../../miniforge3/envs/deskenv/lib/python3.12/site-packages/textual/message_pump.py:727: in _dispatch_message
+    await self.on_event(message)
+../../../../../miniforge3/envs/deskenv/lib/python3.12/site-packages/textual/message_pump.py:808: in on_event
+    await self._on_message(event)
+../../../../../miniforge3/envs/deskenv/lib/python3.12/site-packages/textual/message_pump.py:829: in _on_message
+    await invoke(method, message)
+../../../../../miniforge3/envs/deskenv/lib/python3.12/site-packages/textual/_callback.py:96: in invoke
+    return await _invoke(callback, *params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../../../miniforge3/envs/deskenv/lib/python3.12/site-packages/textual/_callback.py:56: in _invoke
+    result = callback(*params[:parameter_count])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/folio/op_modals.py:517: in on_mount
+    self._rebuild()
+src/folio/op_modals.py:523: in _rebuild
+    all_roots = app.bookmarks.all_roots_by_frecency()
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/folio/bookmarks.py:782: in all_roots_by_frecency
+    offline=not _is_online(b.path),
+                ^^^^^^^^^^^^^^^^^^
+src/folio/bookmarks.py:769: in _is_online
+    return bool(exists_fn(raw_path))
+                ^^^^^^^^^^^^^^^^^^^
+src/folio/fs_safe.py:87: in safe_is_dir
+    return Path(native).is_dir()
+           ^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('\\\\nas-hub-unreachable\\share\\docs')
+
+    def _guard_path_isdir(self):
+        if "nas-hub-" in str(self):
+>           raise AssertionError(f"Sync Path.is_dir on remote path: {self}")
+E           AssertionError: Sync Path.is_dir on remote path: \\nas-hub-unreachable\share\docs
+
+tests/test_inc4_ui.py:1655: AssertionError
+----------------------------- Captured stderr call -----------------------------
+╭───────────────────── Traceback (most recent call last) ──────────────────────╮
+│ /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf │
+│ 81-3d241bac6ad6/subagent-inc-4-E4-Independent-Tester-self-ee38ff03/src/folio │
+│ /op_modals.py:517 in on_mount                                                │
+│                                                                              │
+│    514 │   │   │   │   yield Button("esc Close", id="close-btn", compact=Tru │
+│    515 │                                                                     │
+│    516 │   def on_mount(self) -> None:                                       │
+│ ❱  517 │   │   self._rebuild()                                               │
+│    518 │                                                                     │
+│    519 │   def _rebuild(self) -> None:                                       │
+│    520 │   │   app: FolioApp = self.app  # type: ignore[assignment]          │
+│                                                                              │
+│ ╭──────────── locals ─────────────╮                                          │
+│ │ self = FuzzyWorkspaceHubModal() │                                          │
+│ ╰─────────────────────────────────╯                                          │
+│                                                                              │
+│ /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf │
+│ 81-3d241bac6ad6/subagent-inc-4-E4-Independent-Tester-self-ee38ff03/src/folio │
+│ /op_modals.py:523 in _rebuild                                                │
+│                                                                              │
+│    520 │   │   app: FolioApp = self.app  # type: ignore[assignment]          │
+│    521 │   │   pal = app.pal                                                 │
+│    522 │   │   q = self.query_one("#hub-query", Input).value.strip().casefol │
+│ ❱  523 │   │   all_roots = app.bookmarks.all_roots_by_frecency()             │
+│    524 │   │   groups = app.bookmarks.groups()                               │
+│    525 │   │                                                                 │
+│    526 │   │   chips = Text(no_wrap=True, overflow="crop")                   │
+│                                                                              │
+│ ╭────────────────────── locals ──────────────────────╮                       │
+│ │  app = FolioApp(                                   │                       │
+│ │        │   title='FolioApp',                       │                       │
+│ │        │   classes={                               │                       │
+│ │        │   │   '-dark-mode',                       │                       │
+│ │        │   │   '-theme-corgi'                      │                       │
+│ │        │   },                                      │                       │
+│ │        │   pseudo_classes={'focus', 'dark'}        │                       │
+│ │        )                                           │                       │
+│ │  pal = {                                           │                       │
+│ │        │   'ground': '#0D0D0D',                    │                       │
+│ │        │   'panel': '#1A1A1A',                     │                       │
+│ │        │   'elevated': '#242424',                  │                       │
+│ │        │   'ink': '#F2F2F2',                       │                       │
+│ │        │   'dim': '#A0A0A0',                       │                       │
+│ │        │   'accent': '#FF8A3D',                    │                       │
+│ │        │   'source': '#5CB8E4',                    │                       │
+│ │        │   'ready': '#7BC96F',                     │                       │
+│ │        │   'warn': '#FFB000',                      │                       │
+│ │        │   'alert': '#FF5C5C',                     │                       │
+│ │        │   ... +2                                  │                       │
+│ │        }                                           │                       │
+│ │    q = ''                                          │                       │
+│ │ self = FuzzyWorkspaceHubModal()                    │                       │
+│ ╰────────────────────────────────────────────────────╯                       │
+│                                                                              │
+│ /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf │
+│ 81-3d241bac6ad6/subagent-inc-4-E4-Independent-Tester-self-ee38ff03/src/folio │
+│ /bookmarks.py:782 in all_roots_by_frecency                                   │
+│                                                                              │
+│   779 │   │   │   │   group=ARCHIVE_GROUP if b.archived else b.group,        │
+│   780 │   │   │   │   pinned=not b.archived,                                 │
+│   781 │   │   │   │   archived=b.archived,                                   │
+│ ❱ 782 │   │   │   │   offline=not _is_online(b.path),                        │
+│   783 │   │   │   │   visits=b.visits,                                       │
+│   784 │   │   │   │   last_opened=b.last_opened,                             │
+│   785 │   │   │   )                                                          │
+│                                                                              │
+│ ╭───────────────────────────── locals ──────────────────────────────╮        │
+│ │      b = Bookmark(                                                │        │
+│ │          │   label='NasHubPin',                                   │        │
+│ │          │   path='\\\\nas-hub-unreachable\\share\\docs',         │        │
+│ │          │   group='General',                                     │        │
+│ │          │   archived=False,                                      │        │
+│ │          │   visits=3,                                            │        │
+│ │          │   last_opened=''                                       │        │
+│ │          )                                                        │        │
+│ │    key = '\\\\nas-hub-unreachable\\share\\docs'                   │        │
+│ │ merged = {}                                                       │        │
+│ │   self = <folio.bookmarks.BookmarkStore object at 0x7e1a0764c6e0> │        │
+│ ╰───────────────────────────────────────────────────────────────────╯        │
+│                                                                              │
+│ /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf │
+│ 81-3d241bac6ad6/subagent-inc-4-E4-Independent-Tester-self-ee38ff03/src/folio │
+│ /bookmarks.py:769 in _is_online                                              │
+│                                                                              │
+│   766 │   │   │   if not is_valid_path_input(raw_path):                      │
+│   767 │   │   │   │   return False                                           │
+│   768 │   │   │   try:                                                       │
+│ ❱ 769 │   │   │   │   return bool(exists_fn(raw_path))                       │
+│   770 │   │   │   except (PermissionError, OSError, RuntimeError, ValueError │
+│   771 │   │   │   │   return False                                           │
+│   772                                                                        │
+│                                                                              │
+│ ╭───────────────────── locals ──────────────────────╮                        │
+│ │ raw_path = '\\\\nas-hub-unreachable\\share\\docs' │                        │
+│ ╰───────────────────────────────────────────────────╯                        │
+│                                                                              │
+│ /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf │
+│ 81-3d241bac6ad6/subagent-inc-4-E4-Independent-Tester-self-ee38ff03/src/folio │
+│ /fs_safe.py:87 in safe_is_dir                                                │
+│                                                                              │
+│    84 │   │   native = to_native_path(expanded)                              │
+│    85 │   │   if not native:                                                 │
+│    86 │   │   │   return False                                               │
+│ ❱  87 │   │   return Path(native).is_dir()                                   │
+│    88 │   except (PermissionError, OSError, RuntimeError, ValueError):       │
+│    89 │   │   return False                                                   │
+│    90                                                                        │
+│                                                                              │
+│ ╭─────────────────────────── locals ───────────────────────────╮             │
+│ │ expanded = PosixPath('\\\\nas-hub-unreachable\\share\\docs') │             │
+│ │   native = '\\\\nas-hub-unreachable\\share\\docs'            │             │
+│ │     path = '\\\\nas-hub-unreachable\\share\\docs'            │             │
+│ ╰──────────────────────────────────────────────────────────────╯             │
+│                                                                              │
+│ /home/javiergranados/.gemini/antigravity-cli/worktrees/dbc34316-3429-4858-bf │
+│ 81-3d241bac6ad6/subagent-inc-4-E4-Independent-Tester-self-ee38ff03/tests/tes │
+│ t_inc4_ui.py:1655 in _guard_path_isdir                                       │
+│                                                                              │
+│   1652 │   │                                                                 │
+│   1653 │   │   def _guard_path_isdir(self):                                  │
+│   1654 │   │   │   if "nas-hub-" in str(self):                               │
+│ ❱ 1655 │   │   │   │   raise AssertionError(f"Sync Path.is_dir on remote pat │
+│   1656 │   │   │   return orig_path_isdir(self)                              │
+│   1657 │   │                                                                 │
+│   1658 │   │   def _guard_stat(path, *args, **kwargs):                       │
+│                                                                              │
+│ ╭───────────────────────── locals ─────────────────────────╮                 │
+│ │ self = PosixPath('\\\\nas-hub-unreachable\\share\\docs') │                 │
+│ ╰──────────────────────────────────────────────────────────╯                 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+AssertionError: Sync Path.is_dir on remote path: 
+\\nas-hub-unreachable\share\docs
+_________ test_r_hub_001_confirm_chmod_000_smart_place_refused_cleanly _________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_hub_001_confirm_chmod_00')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e19f7a9f440>
+_isolate_operator_state = (PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_hub_001_confirm_chmod_00/_isolated_folio_home'), PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_hub_001_confirm_chmod_00/_isolated_home'))
+
+    @pytest.mark.asyncio
+    async def test_r_hub_001_confirm_chmod_000_smart_place_refused_cleanly(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        _isolate_operator_state: tuple[Path, Path],
+    ):
+        cleanup: list[Path] = []
+        _folio_home, user_home = _isolate_operator_state
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+    
+        # Seed ONLY a single real git Smart Place so #auto highlights it immediately at index 0
+        locked_repo = user_home / "Github" / "locked_ecu"
+        (locked_repo / ".git").mkdir(parents=True, exist_ok=True)
+    
+        try:
+            app = _make_app(tmp_path, initial_path=sub_a, explore=True)
+            async with app.run_test(size=(120, 34), notifications=False) as pilot:
+                await _wait_workers(app, pilot)
+                assert any(norm_key(p.path) == norm_key(str(locked_repo)) for p in app.smart_places)
+    
+                _setup_denied_dir(locked_repo, monkeypatch, cleanup)
+    
+                await pilot.press("ctrl+o")
+                await pilot.pause()
+                assert isinstance(app.screen, FuzzyWorkspaceHubModal)
+                app.screen.query_one("#hub-query", Input).value = "#auto"
+                await pilot.pause()
+                highlighted = app.screen._highlighted_path()
+>               assert highlighted and highlighted != "__add__", f"Expected Smart Place path, got {highlighted!r}"
+E               AssertionError: Expected Smart Place path, got '__add__'
+E               assert ('__add__' and '__add__' != '__add__')
+
+tests/test_inc4_ui.py:1724: AssertionError
+_________ test_r_hub_002_alt_x_dismisses_smart_place_and_rebuilds_hub __________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_hub_002_alt_x_dismisses0')
+_isolate_operator_state = (PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_hub_002_alt_x_dismisses0/_isolated_folio_home'), PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_hub_002_alt_x_dismisses0/_isolated_home'))
+
+    @pytest.mark.asyncio
+    async def test_r_hub_002_alt_x_dismisses_smart_place_and_rebuilds_hub(
+        tmp_path: Path,
+        _isolate_operator_state: tuple[Path, Path],
+    ):
+        folio_home, user_home = _isolate_operator_state
+        _seed_real_smart_places(user_home, tmp_path)
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+        bm_file = folio_home / "bookmarks.json"
+    
+        app = _make_app(tmp_path, initial_path=sub_a, explore=True, bookmarks_path=bm_file)
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            assert len(app.smart_places) >= 2
+    
+            await pilot.press("ctrl+o")
+            await pilot.pause()
+            assert isinstance(app.screen, FuzzyWorkspaceHubModal)
+            modal = app.screen
+            modal.query_one("#hub-query", Input).value = "#auto"
+            await pilot.pause()
+    
+            ol = modal.query_one("#hub-list", OptionList)
+            count_before = ol.option_count
+>           assert count_before >= 2
+E           assert 1 >= 2
+
+tests/test_inc4_ui.py:1768: AssertionError
+_ test_r_hub_002_alt_a_alt_l_alt_r_on_smart_place_log_notice_without_mutating __
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_hub_002_alt_a_alt_l_alt0')
+_isolate_operator_state = (PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_hub_002_alt_a_alt_l_alt0/_isolated_folio_home'), PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_hub_002_alt_a_alt_l_alt0/_isolated_home'))
+
+    @pytest.mark.asyncio
+    async def test_r_hub_002_alt_a_alt_l_alt_r_on_smart_place_log_notice_without_mutating(
+        tmp_path: Path,
+        _isolate_operator_state: tuple[Path, Path],
+    ):
+        folio_home, user_home = _isolate_operator_state
+        sub_a, _sub_b = _make_explorer_workspace(tmp_path)
+    
+        solo_repo = user_home / "Github" / "guard_repo"
+        (solo_repo / ".git").mkdir(parents=True, exist_ok=True)
+        work_dir = tmp_path / "work_keep"
+        work_dir.mkdir()
+    
+        bm_file = folio_home / "bookmarks.json"
+        store = BookmarkStore(storage_path=bm_file)
+        store.pin(str(work_dir), label="WorkKeep", group="Work")
+    
+        app = _make_app(tmp_path, initial_path=sub_a, explore=True, bookmarks_path=bm_file)
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_workers(app, pilot)
+            assert any(norm_key(p.path) == norm_key(str(solo_repo)) for p in app.smart_places)
+    
+            pins_before = [(norm_key(p.path), p.group, p.archived) for p in app.bookmarks.pins]
+            groups_before = list(app.bookmarks.groups())
+    
+            await pilot.press("ctrl+o")
+            await pilot.pause()
+            assert isinstance(app.screen, FuzzyWorkspaceHubModal)
+            modal = app.screen
+            inp = modal.query_one("#hub-query", Input)
+            inp.value = "#auto"
+            await pilot.pause()
+            highlighted = modal._highlighted_path()
+>           assert highlighted and highlighted != "__add__", f"Expected Smart Place path, got {highlighted!r}"
+E           AssertionError: Expected Smart Place path, got '__add__'
+E           assert ('__add__' and '__add__' != '__add__')
+
+tests/test_inc4_ui.py:1816: AssertionError
+__________ test_r_hub_002_hub_actions_preserved_on_bookmark_root_rows __________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-950/test_r_hub_002_hub_actions_pre0')
+
+    @pytest.mark.asyncio
+    async def test_r_hub_002_hub_actions_preserved_on_bookmark_root_rows(tmp_path: Path):
+>       assert hasattr(FuzzyWorkspaceHubModal, "action_dismiss_selected"), (
+            "FuzzyWorkspaceHubModal.action_dismiss_selected missing"
+        )
+E       AssertionError: FuzzyWorkspaceHubModal.action_dismiss_selected missing
+E       assert False
+E        +  where False = hasattr(FuzzyWorkspaceHubModal, 'action_dismiss_selected')
+
+tests/test_inc4_ui.py:1864: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_inc4_ui.py::test_r_rail_001_toggle_j_narrow_wide_esc_and_guards
+FAILED tests/test_inc4_ui.py::test_r_rail_001_height_budget_20_places_ansi_strip_and_dimmed_health
+FAILED tests/test_inc4_ui.py::test_r_rail_001_places_rail_items_zero_fs_io_dedup_and_unc_health
+FAILED tests/test_inc4_ui.py::test_r_rail_001_root_directory_shows_places_rail_and_j_focuses_rail
+FAILED tests/test_inc4_ui.py::test_r_rail_002_cursor_auto_skip_clamping_home_end_and_all_blocked
+FAILED tests/test_inc4_ui.py::test_r_rail_002_click_offline_or_denied_row_silently_ignored
+FAILED tests/test_inc4_ui.py::test_r_rail_002_enter_and_click_accessible_smart_place_jumps_and_closes_rail
+FAILED tests/test_inc4_ui.py::test_r_rail_002_activate_chmod_000_target_refused_and_cached_denied
+FAILED tests/test_inc4_ui.py::test_r_rail_003_pin_smart_place_graduates_removes_updates_dock_and_archive_fallback
+FAILED tests/test_inc4_ui.py::test_r_rail_003_pin_slot_limit_chmod_000_refusal_and_non_place_notice
+FAILED tests/test_inc4_ui.py::test_r_rail_003_p_outside_places_rail_falls_back_to_pin_toggle
+FAILED tests/test_inc4_ui.py::test_r_rail_004_dismiss_x_persists_to_disk_removes_and_clamps_cursor
+FAILED tests/test_inc4_ui.py::test_r_rail_004_x_non_place_notice_and_outside_rail_reveal_fm_fallback
+FAILED tests/test_inc4_ui.py::test_r_rail_004_dismiss_smart_place_idempotency_and_invalid_path
+FAILED tests/test_inc4_ui.py::test_r_rail_004_restore_dismissed_places_and_command_palette
+FAILED tests/test_inc4_ui.py::test_r_clip_001_chip_rendered_sanitized_no_workbench_mount_leak_and_click_jumps
+FAILED tests/test_inc4_ui.py::test_r_clip_001_alt_v_jumps_to_folder_and_file_parent
+FAILED tests/test_inc4_ui.py::test_r_clip_001_alt_v_recomputes_when_clipboard_changes_to_non_path
+FAILED tests/test_inc4_ui.py::test_r_clip_001_alt_v_refuses_chmod_000_offline_clears_stale_and_guards
+FAILED tests/test_inc4_ui.py::test_r_leg_001_places_rail_legend_single_line_width_root_and_marked_exempt[size0]
+FAILED tests/test_inc4_ui.py::test_r_leg_001_places_rail_legend_single_line_width_root_and_marked_exempt[size1]
+FAILED tests/test_inc4_ui.py::test_r_leg_001_explorer_browse_legend_shows_j_places_and_ctrl_l_path[size0]
+FAILED tests/test_inc4_ui.py::test_r_leg_001_explorer_browse_legend_shows_j_places_and_ctrl_l_path[size1]
+FAILED tests/test_inc4_ui.py::test_r_leg_001_explorer_browse_legend_shows_j_places_and_ctrl_l_path[size2]
+FAILED tests/test_inc4_ui.py::test_r_leg_001_keymap_sections_bindings_and_help_modal_register_j_and_alt_v
+FAILED tests/test_inc4_ui.py::test_r_hub_001_ctrl_o_auto_chip_filter_dedup_and_enter_routing
+FAILED tests/test_inc4_ui.py::test_r_hub_001_escape_sanitization_alt_g_auto_collision_and_80x24_fit
+FAILED tests/test_inc4_ui.py::test_r_hub_001_zero_sync_fs_io_on_uncached_remote_root_and_cached_remote_skip
+FAILED tests/test_inc4_ui.py::test_r_hub_001_confirm_chmod_000_smart_place_refused_cleanly
+FAILED tests/test_inc4_ui.py::test_r_hub_002_alt_x_dismisses_smart_place_and_rebuilds_hub
+FAILED tests/test_inc4_ui.py::test_r_hub_002_alt_a_alt_l_alt_r_on_smart_place_log_notice_without_mutating
+FAILED tests/test_inc4_ui.py::test_r_hub_002_hub_actions_preserved_on_bookmark_root_rows
+============================= 32 failed in 15.54s ==============================

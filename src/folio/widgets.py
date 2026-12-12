@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING
 
+from rich.cells import cell_len
 from rich.text import Text
 from textual import events
 from textual.app import ComposeResult
@@ -561,6 +563,19 @@ class QuickDock(Static):
         return out
 
 
+def _pack_chips(pairs: Sequence[tuple[str, str]], max_w: int) -> list[tuple[str, str]]:
+    """Return the longest prefix of `(key, label)` chips whose cell width fits `max_w`."""
+    packed: list[tuple[str, str]] = []
+    used = 0
+    for key, lbl in pairs:
+        chip_w = cell_len(key) + cell_len(lbl) + (4 if packed else 3)
+        if packed and used + chip_w > max_w:
+            break
+        packed.append((key, lbl))
+        used += chip_w
+    return packed
+
+
 class KeyLegendBar(Static):
     """Context-aware, width-tiered 1-row bottom key legend bar (replaces sparse default Footer)."""
 
@@ -570,6 +585,7 @@ class KeyLegendBar(Static):
         app: FolioApp = self.app  # type: ignore[assignment]
         pal = app.pal
         w = max(40, self.size.width)
+        content_w = max(38, self.content_size.width or (w - 2))
         out = Text(no_wrap=True, overflow="crop")
         try:
             focused = app.focused
@@ -580,8 +596,14 @@ class KeyLegendBar(Static):
         dual_open = bool(getattr(app, "dual_open", False))
         dual_active = str(getattr(app, "dual_active_pane", "A"))
         dual_other = "B" if dual_active == "A" else "A"
+        places_rail_fn = getattr(app, "explorer_is_places_rail_active", None)
+        places_rail_focused = (
+            fid == "explorer-parent"
+            and not getattr(app, "explorer_finder_active", False)
+            and bool(places_rail_fn() if callable(places_rail_fn) else False)
+        )
 
-        if fid != "filter-input" and fid != "dock":
+        if fid != "filter-input" and fid != "dock" and not places_rail_focused:
             visual_active = False
             try:
                 if dual_open and getattr(app, "pane_b_visual_anchor", None) is not None:
@@ -725,6 +747,22 @@ class KeyLegendBar(Static):
                     ("Alt+F", "Scope"),
                     ("Alt+H", "Hidden"),
                 ]
+            elif places_rail_focused:
+                toggle_chip = (
+                    ("J", "Parent")
+                    if getattr(app, "explorer_parent_dir", None) is not None
+                    else ("Esc", "Center")
+                )
+                pairs = [
+                    ("↵", "Jump"),
+                    ("p", "Pin"),
+                    ("x", "Hide"),
+                    toggle_chip,
+                    ("^L", "Path"),
+                    ("Alt+←", "Hist"),
+                    ("?", "Keys"),
+                    ("q", "Quit"),
+                ]
             elif getattr(app, "explorer_finder_active", False) and w >= 104:
                 if dual_open:
                     pairs = [
@@ -770,14 +808,18 @@ class KeyLegendBar(Static):
                         ("f", "Work"),
                         ("\\", f"Pane {dual_other}"),
                         ("S", "Split"),
+                        ("J", "Places"),
+                        ("^L", "Path"),
                         ("/", "Find"),
-                        ("p", "Pin"),
                         ("o", "Sort"),
                         ("↵", "Open"),
-                        ("Tab", "Pane"),
                         ("?", "Keys"),
                         ("q", "Quit"),
                     ]
+                    if w >= 114:
+                        pairs.insert(-3, ("p", "Pin"))
+                    if w >= 126:
+                        pairs.insert(-2, ("Tab", "Pane"))
                     if w >= 145:
                         pairs.insert(-2, ("Spc", "Mark"))
                         pairs.insert(-2, ("Del", "Trash"))
@@ -786,16 +828,17 @@ class KeyLegendBar(Static):
                     pairs = [
                         ("f", "Work"),
                         ("/", "Find"),
-                        ("p", "Pin"),
-                        ("^G", "Grp"),
-                        ("[/]", "Grp"),
+                        ("J", "Places"),
+                        ("^L", "Path"),
                         ("o", "Sort"),
-                        ("↵", "Open"),
-                        ("Tab", "Pane"),
                         ("d", "Drives"),
+                        ("p", "Pin"),
+                        ("↵", "Open"),
                         ("?", "Keys"),
                         ("q", "Quit"),
                     ]
+                    if w >= 116:
+                        pairs.insert(-2, ("Tab", "Pane"))
                     if w >= 145:
                         pairs.insert(-2, ("Spc", "Mark"))
                         if w >= 148:
@@ -808,7 +851,8 @@ class KeyLegendBar(Static):
                         ("f", "Work"),
                         ("\\", dual_other),
                         ("S", "Split"),
-                        ("p", "Pin"),
+                        ("J", "Places"),
+                        ("^L", "Path"),
                         ("↵", "Open"),
                         ("Tab", "Pane"),
                         ("q", "Quit"),
@@ -816,9 +860,10 @@ class KeyLegendBar(Static):
                 else:
                     pairs = [
                         ("f", "Work"),
+                        ("J", "Places"),
+                        ("^L", "Path"),
                         ("/", "Find"),
                         ("p", "Pin"),
-                        ("^G", "Grp"),
                         ("↵", "Open"),
                         ("Tab", "Pane"),
                         ("q", "Quit"),
@@ -933,6 +978,7 @@ class KeyLegendBar(Static):
                 ("q", "Quit"),
             ]
 
+        pairs = _pack_chips(pairs, content_w)
         key_style = f"bold {pal['ground']} on {pal['accent']}"
         lbl_style = f"{pal['ink']} on {pal['elevated']}"
         sep_style = f"{pal['dim']} on {pal['elevated']}"

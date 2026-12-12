@@ -91,6 +91,7 @@ from folio.op_modals import (
     ZipExtractModal,
 )
 from folio.places import (
+    ClipboardPath,
     SmartPlace,
     _place_norm_key,
     detect_clipboard_path,
@@ -342,6 +343,75 @@ def _step_accessible_folder_index(
     return cur_idx if (0 <= cur_idx < n and folders[cur_idx].access == "ok") else first_ok
 
 
+def _rail_label_for_path(path: str) -> str:
+    """Derive a clean single-line folder label from a local or UNC path with zero FS I/O."""
+    cleaned = _single_line(path)
+    trimmed = cleaned.rstrip("\\/")
+    if not trimmed:
+        return cleaned
+    tail = trimmed.rsplit("\\", 1)[-1].rsplit("/", 1)[-1]
+    return tail or cleaned
+
+
+def _step_accessible_places_index(
+    items: Sequence[tuple[str, str, str, str, str, bool]],
+    cur_idx: int,
+    delta: int,
+) -> int:
+    """Step across Places rail rows by `delta`, skipping inaccessible rows with end clamping."""
+    n = len(items)
+    if n == 0:
+        return -1
+    first_ok = next((i for i, row in enumerate(items) if row[4] == "ok"), -1)
+    if first_ok < 0:
+        return -1
+    last_ok = next((i for i in range(n - 1, -1, -1) if items[i][4] == "ok"), -1)
+
+    if delta == 0:
+        if 0 <= cur_idx < n and items[cur_idx][4] == "ok":
+            return cur_idx
+        return first_ok
+
+    if delta <= -n:
+        return first_ok
+    if delta >= n:
+        return last_ok
+
+    if cur_idx < 0:
+        return first_ok if delta > 0 else last_ok
+
+    if delta == 1:
+        for i in range(cur_idx + 1, n):
+            if items[i][4] == "ok":
+                return i
+        return cur_idx if (0 <= cur_idx < n and items[cur_idx][4] == "ok") else last_ok
+
+    if delta == -1:
+        for i in range(cur_idx - 1, -1, -1):
+            if items[i][4] == "ok":
+                return i
+        return cur_idx if (0 <= cur_idx < n and items[cur_idx][4] == "ok") else first_ok
+
+    target = max(0, min(cur_idx + delta, n - 1))
+    if items[target][4] == "ok":
+        return target
+    if delta > 0:
+        for i in range(target + 1, n):
+            if items[i][4] == "ok":
+                return i
+        for i in range(target - 1, cur_idx, -1):
+            if items[i][4] == "ok":
+                return i
+        return cur_idx if (0 <= cur_idx < n and items[cur_idx][4] == "ok") else last_ok
+    for i in range(target - 1, -1, -1):
+        if items[i][4] == "ok":
+            return i
+    for i in range(target + 1, cur_idx):
+        if items[i][4] == "ok":
+            return i
+    return cur_idx if (0 <= cur_idx < n and items[cur_idx][4] == "ok") else first_ok
+
+
 class AddFolderModal(ModalScreen[str | None]):
     AUTO_FOCUS = "#folder-path"
     BINDINGS = [Binding("escape", "close", "Cancel")]
@@ -404,6 +474,9 @@ class FolioCommands(Provider):
         app: FolioApp = self.screen.app  # type: ignore[assignment]
         return [
             ("Toggle Explorer / Miller Crawler (f)", f"Current mode: {app.view_mode.upper()}", app.action_toggle_explorer),
+            ("Toggle Explorer Places rail (J)", f"Places rail: {'ON' if app.explorer_places_rail else 'OFF'}", app.action_toggle_explorer_places_rail),
+            ("Jump to clipboard path (Alt+V)", "Jump active pane to path currently on clipboard", app.action_jump_clipboard_path),
+            ("Restore dismissed Smart Places", f"{len(app.bookmarks.dismissed_places)} dismissed place(s)", app.action_restore_dismissed_places),
             ("Toggle Dual-Folder Split (S)", f"Stacked Pane A / Pane B ({'ON' if app.dual_open else 'OFF'})", app.action_toggle_dual_split),
             ("Switch Active Dual Pane (\\ / Alt+↑↓)", f"Active pane: Pane {app.dual_active_pane}", app.action_switch_dual_pane),
             ("Cycle drives & root anchors (d)", "Jump across ~, drives, or mounts in Explorer", app.action_explorer_cycle_anchor),
@@ -563,6 +636,8 @@ class FolioApp(App[None]):
 
     BINDINGS = [
         Binding("f", "toggle_explorer", "Explore", show=False),
+        Binding("J", "toggle_explorer_places_rail", "Places rail", show=False),
+        Binding("alt+v", "jump_clipboard_path", "Clipboard jump", show=False),
         Binding("S", "toggle_dual_split", "Dual split", show=False),
         Binding("backslash", "switch_dual_pane", "Switch Pane A/B", show=False),
         Binding("alt+down", "focus_pane_b", "Focus Pane B", show=False),
@@ -763,6 +838,11 @@ class FolioApp(App[None]):
         self._nav_current: dict[str, str] = {}
         self._nav_replaying: bool = False
 
+        # Explorer Places rail & inline clipboard jump state (inc-4)
+        self.explorer_places_rail: bool = False
+        self.explorer_places_cursor: int = 0
+        self.clipboard_jump_path: ClipboardPath | None = None
+
         for p in PALETTES.values():
             t = p.tokens
             self.register_theme(Theme(
@@ -839,6 +919,8 @@ class FolioApp(App[None]):
                 self._seed_explorer_from_path(seed, prefer_parent=False)
             else:
                 self.log_event("Startup directory unavailable · press a to add a folder", severity="error")
+            self._refresh_clipboard_jump_path()
+            self._sync_places_cursor(self.explorer_places_rail_items())
             self.refresh_surfaces()
             self.query_one("#explorer-center", MillerCurrentPane).focus()
         elif not self._start_empty:
@@ -959,6 +1041,12 @@ class FolioApp(App[None]):
                 self.query_one("#dock", QuickDock).refresh()
             except Exception:
                 pass
+            if self.explorer_is_places_rail_active():
+                self._sync_places_cursor(self.explorer_places_rail_items())
+                try:
+                    self.query_one("#explorer-parent", MillerParentPane).refresh()
+                except Exception:
+                    pass
 
     def _cancel_places_worker(self) -> None:
         if self._places_cancel is not None:
@@ -1034,15 +1122,12 @@ class FolioApp(App[None]):
         filtered: list[SmartPlace] = []
         for place in message.places:
             if place.is_remote or is_network_path(place.path):
-                cached = self.health_cache.get(place.path)
-                if cached is None:
-                    trimmed = place.path.rstrip("\\/")
-                    if trimmed and trimmed != place.path:
-                        cached = self.health_cache.get(trimmed)
+                cached = self._cached_health_state(place.path)
                 if cached in {"denied", "offline"}:
                     continue
             filtered.append(place)
         self.smart_places = tuple(filtered)
+        self._sync_places_cursor(self.explorer_places_rail_items())
         if self.is_running and not isinstance(self.screen, ModalScreen):
             try:
                 self.refresh_surfaces()
@@ -1181,6 +1266,321 @@ class FolioApp(App[None]):
         except Exception:
             return None
 
+    def _cached_health_state(self, path: str) -> AccessState | None:
+        """Read cached AccessState for `path` with UNC trailing-slash fallback (zero FS I/O)."""
+        if not is_valid_path_input(path):
+            return None
+        state = self.health_cache.get(path)
+        if state is not None:
+            return state
+        if is_network_path(path):
+            trimmed = path.rstrip("\\/")
+            if trimmed and trimmed != path:
+                return self.health_cache.get(trimmed)
+        return None
+
+    def _cache_inaccessible_path(
+        self,
+        path: str,
+        state: AccessState,
+        *,
+        resolved: str = "",
+    ) -> None:
+        if is_valid_path_input(path):
+            self.health_cache.set(path, state)
+            if is_network_path(path):
+                trimmed = path.rstrip("\\/")
+                if trimmed and trimmed != path:
+                    self.health_cache.set(trimmed, state)
+        if resolved and is_valid_path_input(resolved) and resolved != path:
+            self.health_cache.set(resolved, state)
+            if is_network_path(resolved):
+                trimmed_r = resolved.rstrip("\\/")
+                if trimmed_r and trimmed_r != resolved:
+                    self.health_cache.set(trimmed_r, state)
+
+    def _validate_accessible_dir(self, path: str) -> tuple[str | None, str]:
+        """Strictly validate directory accessibility: input -> cached health -> is_dir -> resolve -> probe."""
+        if not is_valid_path_input(path):
+            return None, "invalid"
+        cached = self._cached_health_state(path)
+        if cached in {"denied", "offline"}:
+            return None, cached
+        if not safe_is_dir(path):
+            self._cache_inaccessible_path(path, "offline")
+            return None, "offline"
+        resolved = safe_resolve(path)
+        if not resolved:
+            self._cache_inaccessible_path(path, "offline")
+            return None, "offline"
+        access = probe_dir_access(resolved)
+        if access != "ok":
+            self._cache_inaccessible_path(path, access, resolved=resolved)
+            return None, access
+        return resolved, "ok"
+
+    def _refresh_clipboard_jump_path(self) -> None:
+        """Refresh cached Explorer clipboard jump target safely."""
+        self.clipboard_jump_path = detect_clipboard_path(
+            self._read_clipboard_safe(),
+            health_cache=self.health_cache,
+        )
+
+    def explorer_is_places_rail_active(self) -> bool:
+        """Return True when Explorer left rail shows Smart Places & Drives."""
+        return (
+            self.view_mode == "explorer"
+            and not self.explorer_finder_active
+            and (self.explorer_places_rail or self.explorer_parent_dir is None)
+        )
+
+    def explorer_places_rail_items(self) -> list[tuple[str, str, str, str, str, bool]]:
+        """Build ordered non-blocking Places rail rows: clipboard -> Smart Places -> drives."""
+        items: list[tuple[str, str, str, str, str, bool]] = []
+
+        def _access_for(path: str) -> AccessState:
+            cached = self._cached_health_state(path)
+            if cached in {"denied", "offline"}:
+                return cached
+            return "ok"
+
+        clip = self.clipboard_jump_path
+        if clip is not None and is_valid_path_input(clip.target_dir):
+            c_path = clip.target_dir
+            c_label = _rail_label_for_path(c_path)
+            c_remote = bool(clip.is_remote or is_network_path(c_path))
+            items.append(("clipboard", c_label, c_path, "[CLIPBOARD]", _access_for(c_path), c_remote))
+
+        excluded_keys: set[str] = set()
+        for bm in self.bookmarks.pins:
+            pk = _place_norm_key(bm.path)
+            if pk:
+                excluded_keys.add(pk)
+        for dp in self.bookmarks.dismissed_places:
+            if dp:
+                excluded_keys.add(dp)
+                dk = _place_norm_key(dp)
+                if dk:
+                    excluded_keys.add(dk)
+
+        seen_places: set[str] = set()
+        for place in self.smart_places:
+            if not is_valid_path_input(place.path):
+                continue
+            pk = _place_norm_key(place.path)
+            if not pk or pk in excluded_keys or pk in seen_places:
+                continue
+            seen_places.add(pk)
+            p_label = _single_line(place.label) or _rail_label_for_path(place.path)
+            p_badge = _single_line(place.badge)
+            p_remote = bool(place.is_remote or is_network_path(place.path))
+            items.append(("place", p_label, place.path, p_badge, _access_for(place.path), p_remote))
+
+        for anc in self.explorer_anchors:
+            if not is_valid_path_input(anc.path):
+                continue
+            a_label = _single_line(anc.label) or _rail_label_for_path(anc.path)
+            a_remote = bool(anc.is_remote or is_network_path(anc.path))
+            items.append(("drive", a_label, anc.path, a_label, _access_for(anc.path), a_remote))
+
+        return items
+
+    def _sync_places_cursor(self, items: Sequence[tuple[str, str, str, str, str, bool]]) -> int:
+        """Keep explorer_places_cursor on an accessible row, or -1 if none are accessible."""
+        if 0 <= self.explorer_places_cursor < len(items) and items[self.explorer_places_cursor][4] == "ok":
+            return self.explorer_places_cursor
+        for idx, row in enumerate(items):
+            if row[4] == "ok":
+                self.explorer_places_cursor = idx
+                return idx
+        self.explorer_places_cursor = -1
+        return -1
+
+    def action_toggle_explorer_places_rail(self) -> None:
+        if isinstance(self.screen, ModalScreen) or isinstance(self.focused, Input):
+            return
+        if self.view_mode != "explorer" or self.explorer_finder_active:
+            return
+        if self.explorer_parent_dir is None:
+            if self.size.width < 96:
+                if self.explorer_places_rail:
+                    self.explorer_places_rail = False
+                    if self.is_running:
+                        self.refresh_surfaces()
+                        self.query_one("#explorer-center", MillerCurrentPane).focus()
+                    self.log_event("Places rail closed · returned to folders")
+                    return
+                self.explorer_places_rail = True
+            self._refresh_clipboard_jump_path()
+            self._sync_places_cursor(self.explorer_places_rail_items())
+            if self.is_running:
+                self.refresh_surfaces()
+                self.query_one("#explorer-parent", MillerParentPane).focus()
+            self.log_event("Already at filesystem root · showing Places rail")
+            return
+        if self.explorer_places_rail:
+            self.explorer_places_rail = False
+            if self.is_running:
+                self.refresh_surfaces()
+                self.query_one("#explorer-center", MillerCurrentPane).focus()
+            self.log_event("Places rail closed · showing parent folders")
+            return
+        self.explorer_places_rail = True
+        self._refresh_clipboard_jump_path()
+        self._sync_places_cursor(self.explorer_places_rail_items())
+        if self.is_running:
+            self.refresh_surfaces()
+            self.query_one("#explorer-parent", MillerParentPane).focus()
+        self.log_event("Places rail · ↑↓ select · ↵ jump · p pin · x hide · J close")
+
+    def explorer_activate_places_rail_item(self) -> None:
+        if not self.explorer_is_places_rail_active():
+            return
+        items = self.explorer_places_rail_items()
+        if not items:
+            self.explorer_places_cursor = -1
+            return
+        if 0 <= self.explorer_places_cursor < len(items):
+            kind, label, path, _badge, access, _is_remote = items[self.explorer_places_cursor]
+            if access != "ok":
+                self._sync_places_cursor(items)
+                self.log_event(f"Place {access}: {_single_line(label)}", severity="warning")
+                if self.is_running:
+                    try:
+                        self.query_one("#explorer-parent", MillerParentPane).refresh()
+                    except Exception:
+                        pass
+                return
+        else:
+            idx = self._sync_places_cursor(items)
+            if idx < 0:
+                self.log_event("All Places rail entries are restricted or offline", severity="warning")
+                if self.is_running:
+                    try:
+                        self.query_one("#explorer-parent", MillerParentPane).refresh()
+                    except Exception:
+                        pass
+                return
+            kind, label, path, _badge, _access, _is_remote = items[idx]
+
+        resolved, reason = self._validate_accessible_dir(path)
+        if resolved is None:
+            if kind == "clipboard":
+                self.clipboard_jump_path = None
+            self._sync_places_cursor(self.explorer_places_rail_items())
+            self.log_event(f"Place {reason}: {_single_line(label or path)}", severity="warning")
+            if self.is_running:
+                self.refresh_surfaces()
+            return
+        self.explorer_places_rail = False
+        self.explorer_jump_to_dir(resolved)
+        if self.is_running:
+            self.query_one("#explorer-center", MillerCurrentPane).focus()
+
+    def explorer_pin_selected_place(self) -> None:
+        if not self.explorer_is_places_rail_active():
+            return
+        items = self.explorer_places_rail_items()
+        if not items or not (0 <= self.explorer_places_cursor < len(items)):
+            self.log_event("Highlight a Recommended Smart Place to pin it")
+            return
+        kind, label, path, _badge, access, _is_remote = items[self.explorer_places_cursor]
+        if kind != "place":
+            self.log_event("Highlight a Recommended Smart Place to pin it")
+            return
+        if access != "ok":
+            self.log_event(f"Cannot pin {access} place: {_single_line(label)}", severity="warning")
+            return
+        resolved, reason = self._validate_accessible_dir(path)
+        if resolved is None:
+            self._sync_places_cursor(self.explorer_places_rail_items())
+            self.log_event(f"Cannot pin {reason} place: {_single_line(label or path)}", severity="warning")
+            if self.is_running:
+                self.refresh_surfaces()
+            return
+        grp = DEFAULT_GROUP if self.active_group == ARCHIVE_GROUP else self.active_group
+        try:
+            bm = self.bookmarks.pin(resolved, label=_single_line(label), group=grp)
+        except (ValueError, Exception) as exc:
+            self.log_event(_single_line(str(exc)), severity="warning")
+            return
+        self.active_group = bm.group
+        pinned_keys = {k for k in (_place_norm_key(path), _place_norm_key(resolved)) if k}
+        self.smart_places = tuple(
+            sp for sp in self.smart_places if _place_norm_key(sp.path) not in pinned_keys
+        )
+        self._sync_places_cursor(self.explorer_places_rail_items())
+        self._dispatch_pin_health_refresh()
+        slot = len(self.bookmarks.pins_in_group(bm.group))
+        self.log_event(f"Pinned [{slot}] {_single_line(bm.label)} in '{_single_line(bm.group)}'")
+        if self.is_running:
+            self.refresh_surfaces()
+
+    def dismiss_smart_place(self, path: str) -> bool:
+        """Persist permanent dismissal for a Smart Place, remove from memory, and refresh surfaces."""
+        if not is_valid_path_input(path):
+            return False
+        dismissed = self.bookmarks.dismiss_place(path)
+        target_key = _place_norm_key(path)
+        if target_key:
+            self.smart_places = tuple(
+                sp for sp in self.smart_places if _place_norm_key(sp.path) != target_key
+            )
+        self._sync_places_cursor(self.explorer_places_rail_items())
+        clean_name = _rail_label_for_path(path)
+        if dismissed:
+            self.log_event(f"Hidden Smart Place: {clean_name} · restore via Ctrl+P")
+        else:
+            self.log_event(f"Smart Place already hidden: {clean_name}")
+        if self.is_running:
+            self.refresh_surfaces()
+        return dismissed
+
+    def explorer_dismiss_selected_place(self) -> None:
+        if not self.explorer_is_places_rail_active():
+            return
+        items = self.explorer_places_rail_items()
+        if not items or not (0 <= self.explorer_places_cursor < len(items)):
+            self.log_event("Highlight a Recommended Smart Place to hide it")
+            return
+        kind, _label, path, _badge, _access, _is_remote = items[self.explorer_places_cursor]
+        if kind != "place":
+            self.log_event("Only Recommended Smart Places can be hidden")
+            return
+        self.dismiss_smart_place(path)
+
+    def action_restore_dismissed_places(self) -> None:
+        restored = self.bookmarks.restore_dismissed_places()
+        if restored:
+            self.log_event(f"Restored {restored} dismissed Smart Place(s) · refreshing…")
+        else:
+            self.log_event("No dismissed Smart Places to restore · refreshing…")
+        self._dispatch_places_refresh()
+
+    def action_jump_clipboard_path(self) -> None:
+        if isinstance(self.screen, ModalScreen) or isinstance(self.focused, Input):
+            return
+        raw = self._read_clipboard_safe()
+        if raw is not None:
+            self.clipboard_jump_path = detect_clipboard_path(raw, health_cache=self.health_cache)
+        clip = self.clipboard_jump_path
+        if clip is None:
+            self.log_event("No valid folder path in clipboard", severity="warning")
+            if self.is_running:
+                self.refresh_surfaces()
+            return
+        resolved, reason = self._validate_accessible_dir(clip.target_dir)
+        if resolved is None:
+            self.clipboard_jump_path = None
+            self.log_event(
+                f"Clipboard folder {reason}: {_single_line(clip.target_dir)}",
+                severity="warning",
+            )
+            if self.is_running:
+                self.refresh_surfaces()
+            return
+        self._apply_path_jump_result(resolved)
+
     def _nonblocking_root_exists(self, path: str) -> bool:
         """Check root availability for Path Jump without synchronous remote SMB probing."""
         if not is_valid_path_input(path):
@@ -1296,7 +1696,11 @@ class FolioApp(App[None]):
         ):
             event.prevent_default()
             event.stop()
-            self.explorer_narrow_show_files = not self.explorer_narrow_show_files
+            if self.explorer_places_rail:
+                self.explorer_places_rail = False
+                self.explorer_narrow_show_files = False
+            else:
+                self.explorer_narrow_show_files = not self.explorer_narrow_show_files
             self.refresh_surfaces()
             target = "#explorer-right" if self.explorer_narrow_show_files else "#explorer-center"
             self.query_one(target).focus()
@@ -1329,6 +1733,7 @@ class FolioApp(App[None]):
         if self.view_mode == "explorer":
             self._cancel_explorer_find()
             self._cancel_explorer_preview()
+            self.explorer_places_rail = False
             self.view_mode = "workbench"
         if self.active_scanner is not None:
             self.active_scanner.cancel()
@@ -2015,16 +2420,25 @@ class FolioApp(App[None]):
             self.query_one("#tree", FolioTree).focus()
 
     def open_folder_in_active_pane(self, path: str) -> None:
-        if not path or not safe_is_dir(path):
-            self.log_event(f"Folder unavailable: {_single_line(path)}", severity="error")
+        resolved, reason = self._validate_accessible_dir(path)
+        if resolved is None:
+            self.log_event(f"Folder {reason}: {_single_line(str(path))}", severity="warning")
+            if self.is_running:
+                self.refresh_surfaces()
             return
-        if self._is_pane_b_active():
-            if self.pane_b_load_dir(path):
-                self.query_one("#pane-b", SecondaryFolderPane).focus()
-                self.log_event(f"Pane B: {_single_line(path)}")
+        pane = self._active_nav_pane()
+        if pane == "pane_b":
+            if self.pane_b_load_dir(resolved):
+                if self.is_running:
+                    self.query_one("#pane-b", SecondaryFolderPane).focus()
+                self.log_event(f"Pane B: {_single_line(resolved)}")
             return
-        self.load_folder(path)
-        self.query_one("#tree", FolioTree).focus()
+        if pane == "explorer":
+            self.explorer_jump_to_dir(resolved)
+            return
+        self.load_folder(resolved)
+        if self.is_running:
+            self.query_one("#tree", FolioTree).focus()
 
     def action_toggle_dual_split(self) -> None:
         if isinstance(self.screen, ModalScreen) or isinstance(self.focused, Input):
@@ -2549,15 +2963,21 @@ class FolioApp(App[None]):
     def explorer_move_parent(self, delta: int) -> None:
         if self.explorer_finder_active:
             return
-        if self.explorer_parent_dir is None:
-            anchors = self.explorer_anchors
-            if not anchors:
+        if self.explorer_is_places_rail_active():
+            items = self.explorer_places_rail_items()
+            if not items:
+                self.explorer_places_cursor = -1
                 return
-            cur_k = norm_key(self.explorer_dir)
-            cur_idx = next((i for i, a in enumerate(anchors) if norm_key(a.path) == cur_k), 0)
-            nxt = max(0, min(cur_idx + delta, len(anchors) - 1))
-            if nxt != cur_idx:
-                self._explorer_load_dir(anchors[nxt].path)
+            nxt = _step_accessible_places_index(items, self.explorer_places_cursor, delta)
+            self.explorer_places_cursor = nxt
+            self._sync_places_cursor(items)
+            if self.explorer_places_cursor < 0:
+                self.log_event("All Places rail entries are restricted or offline", severity="warning")
+            if self.is_running:
+                try:
+                    self.query_one("#explorer-parent", MillerParentPane).refresh()
+                except Exception:
+                    pass
             return
         siblings = self.explorer_parent_folders
         if not siblings:
@@ -2599,13 +3019,14 @@ class FolioApp(App[None]):
 
     def explorer_jump_to_dir(self, path: str) -> None:
         if not safe_is_dir(path):
-            self.log_event(f"Root unavailable: {path}", severity="warning")
+            self.log_event(f"Root unavailable: {_single_line(path)}", severity="warning")
             return
+        self.explorer_places_rail = False
         self._clear_explorer_finder(refresh=False)
         self._explorer_load_dir(path)
         if self.is_running:
             self.query_one("#explorer-center", MillerCurrentPane).focus()
-        self.log_event(f"Explorer root: {path}")
+        self.log_event(f"Explorer root: {_single_line(path)}")
 
     def explorer_drill_in(self) -> None:
         sub = self._explorer_highlighted_folder()
@@ -3011,6 +3432,7 @@ class FolioApp(App[None]):
         self._cancel_explorer_find()
         self._cancel_explorer_nav_workers()
         self._cancel_explorer_preview()
+        self.explorer_places_rail = False
         self._pending_workbench_select_path = select_file
         self.view_mode = "workbench"
         self.load_folder(target_dir)
@@ -3072,6 +3494,7 @@ class FolioApp(App[None]):
                 health_cache=self.health_cache,
             ).folders
         self.explorer_find_query = needle
+        self.explorer_places_rail = False
         self.explorer_finder_active = True
         self.explorer_find_running = True
         self.explorer_find_hits = ()
@@ -3173,6 +3596,8 @@ class FolioApp(App[None]):
             elif self.root is not None and norm_key(self.root.path) != norm_key(self.explorer_dir):
                 self._seed_explorer_from_path(self.root.path, prefer_parent=True)
             self.view_mode = "explorer"
+            self._refresh_clipboard_jump_path()
+            self._sync_places_cursor(self.explorer_places_rail_items())
             with inp.prevent(Input.Changed):
                 inp.value = self.explorer_find_query if self.explorer_finder_active else ""
             self.refresh_surfaces()
@@ -3185,6 +3610,7 @@ class FolioApp(App[None]):
             self._cancel_explorer_preview()
             self._explorer_clear_visual()
             self._pane_b_clear_visual()
+            self.explorer_places_rail = False
             self.dual_active_pane = "A"
             self.view_mode = "workbench"
             with inp.prevent(Input.Changed):
@@ -3654,18 +4080,25 @@ class FolioApp(App[None]):
                     exp_parent.styles.width = "26%"
                     exp_right.styles.width = "1fr"
             else:
-                exp_parent.set_class(narrow_explorer, "hidden")
-                exp_center.set_class(narrow_explorer and self.explorer_narrow_show_files, "hidden")
-                exp_right.set_class(narrow_explorer and not self.explorer_narrow_show_files, "hidden")
-                if big:
-                    exp_parent.styles.width = "21%" if w >= 180 else "19%"
-                    exp_center.styles.width = "30%" if w >= 180 else "29%"
-                    exp_right.styles.width = "1fr"
-                    insp.styles.width = "34%" if w >= 180 else "32%"
+                show_narrow_places = narrow_explorer and self.explorer_places_rail
+                if show_narrow_places:
+                    exp_parent.set_class(False, "hidden")
+                    exp_center.set_class(True, "hidden")
+                    exp_right.set_class(True, "hidden")
+                    exp_parent.styles.width = "100%"
                 else:
-                    exp_parent.styles.width = "23%"
-                    exp_center.styles.width = "100%" if narrow_explorer else "34%"
-                    exp_right.styles.width = "1fr"
+                    exp_parent.set_class(narrow_explorer, "hidden")
+                    exp_center.set_class(narrow_explorer and self.explorer_narrow_show_files, "hidden")
+                    exp_right.set_class(narrow_explorer and not self.explorer_narrow_show_files, "hidden")
+                    if big:
+                        exp_parent.styles.width = "21%" if w >= 180 else "19%"
+                        exp_center.styles.width = "30%" if w >= 180 else "29%"
+                        exp_right.styles.width = "1fr"
+                        insp.styles.width = "34%" if w >= 180 else "32%"
+                    else:
+                        exp_parent.styles.width = None if narrow_explorer else "23%"
+                        exp_center.styles.width = "100%" if narrow_explorer else "34%"
+                        exp_right.styles.width = "1fr"
         else:
             explorer_row.set_class(True, "hidden")
             explorer_row.set_class(False, "dual-top")
@@ -4001,6 +4434,11 @@ class FolioApp(App[None]):
             self.refresh_surfaces()
             return
         if self.view_mode == "explorer":
+            if self.explorer_places_rail:
+                self.explorer_places_rail = False
+                self.refresh_surfaces()
+                self.query_one("#explorer-center", MillerCurrentPane).focus()
+                return
             if self.explorer_visual_anchor is not None:
                 self._explorer_clear_visual()
                 self.log_event(f"Exited visual mode · {self.marked.count} in queue")
@@ -4108,6 +4546,9 @@ class FolioApp(App[None]):
         self.refresh_surfaces()
 
     def action_quick_jump(self) -> None:
+        if isinstance(self.screen, ModalScreen):
+            return
+
         def _on_pick(choice: str | None) -> None:
             if not choice:
                 return
@@ -4290,6 +4731,7 @@ class FolioApp(App[None]):
             return
         if self.view_mode == "explorer":
             self._cancel_explorer_find()
+            self.explorer_places_rail = False
             self.view_mode = "workbench"
         self.load_folder(bm.path)
         self.query_one("#tree", FolioTree).focus()
@@ -4844,6 +5286,7 @@ class FolioApp(App[None]):
         self.health_cache.invalidate()
         self._dispatch_pin_health_refresh()
         self._dispatch_places_refresh()
+        self._refresh_clipboard_jump_path()
         if self.dual_open and self.pane_b_dir:
             self.pane_b_refresh(refresh=False)
         if self.view_mode == "explorer":

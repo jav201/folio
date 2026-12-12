@@ -106,6 +106,8 @@ KEYMAP_SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str, str], ...]], ...] =
         "accent",
         (
             ("f", "Toggle Workbench / Explorer", "toggle_explorer"),
+            ("J", "Toggle Explorer Places rail", "toggle_explorer_places_rail"),
+            ("Alt+V", "Jump to clipboard path", "jump_clipboard_path"),
             ("d", "Cycle drives & root anchors", "explorer_cycle_anchor"),
             ("Alt+F", "Finder scope (All / Dirs)", "explorer_toggle_find_scope"),
             ("Alt+D", "Toggle Finder fast/deep cap", "explorer_toggle_deep"),
@@ -479,7 +481,7 @@ class OperationReviewModal(ModalScreen[OperationOutcome | None]):
 
 
 class FuzzyWorkspaceHubModal(ModalScreen[str | None]):
-    """Ctrl+O frecency-ranked fuzzy switcher across all groups, archived, and offline roots."""
+    """Ctrl+O frecency-ranked fuzzy switcher across all groups, #auto Smart Places, archived, and offline roots."""
 
     AUTO_FOCUS = "#hub-query"
     BINDINGS = [
@@ -490,18 +492,20 @@ class FuzzyWorkspaceHubModal(ModalScreen[str | None]):
         Binding("alt+l", "relink_selected", "Relink"),
         Binding("alt+g", "cycle_group_filter", "Group"),
         Binding("alt+r", "rename_group", "Rename group"),
+        Binding("alt+x", "dismiss_selected", "Dismiss place", show=False),
         Binding("alt+n", "add_new", "Add folder"),
     ]
 
     def __init__(self) -> None:
         super().__init__()
         self._visible_roots: list[RootSummary] = []
+        self._visible_entries: list[tuple[str, str, RootSummary | SmartPlace | None]] = []
 
     def compose(self) -> ComposeResult:
         with Vertical(id="hub-dialog"):
             yield Static("WORKSPACE HUB · ALL GROUPS & FRECENCY", id="modal-title")
             yield Input(
-                placeholder="Filter by name, path, #group, offline, or archived · ↑↓ select · Enter opens…",
+                placeholder="Filter by name, path, #group, #auto, offline, archived · Alt+X hide · Enter opens…",
                 id="hub-query",
             )
             yield Static("", id="hub-chips")
@@ -520,58 +524,135 @@ class FuzzyWorkspaceHubModal(ModalScreen[str | None]):
         app: FolioApp = self.app  # type: ignore[assignment]
         pal = app.pal
         q = self.query_one("#hub-query", Input).value.strip().casefold()
-        all_roots = app.bookmarks.all_roots_by_frecency()
+        all_roots = app.bookmarks.all_roots_by_frecency(exists_fn=app._nonblocking_root_exists)
         groups = app.bookmarks.groups()
 
+        root_keys: set[str] = set()
+        for r in all_roots:
+            rk = _place_norm_key(r.path)
+            if rk:
+                root_keys.add(rk)
+        dismissed_keys: set[str] = set()
+        for dp in app.bookmarks.dismissed_places:
+            if dp:
+                dismissed_keys.add(dp)
+                dk = _place_norm_key(dp)
+                if dk:
+                    dismissed_keys.add(dk)
+
+        auto_places: list[SmartPlace] = []
+        seen_places: set[str] = set()
+        for sp in app.smart_places:
+            if not is_valid_path_input(sp.path):
+                continue
+            pk = _place_norm_key(sp.path)
+            if not pk or pk in root_keys or pk in dismissed_keys or pk in seen_places:
+                continue
+            if sp.is_remote or is_network_path(sp.path):
+                if app._cached_health_state(sp.path) in {"denied", "offline"}:
+                    continue
+            seen_places.add(pk)
+            auto_places.append(sp)
+
         chips = Text(no_wrap=True, overflow="crop")
-        for g in ("All",) + groups:
-            active = (q == f"#{g.casefold()}") or (g == "All" and not q.startswith("#"))
-            if active:
-                chips.append(f" #{g} ", style=f"bold {pal['ground']} on {pal['accent']}")
-            else:
-                chips.append(f" #{g} ", style=str(pal["dim"]))
-        chips.append(f"  · {len(all_roots)} roots · Alt+N add · Alt+R rename", style=str(pal["dim"]))
+        all_active = (q == "#all") or (not q.startswith("#"))
+        chips.append(" #All ", style=f"bold {pal['ground']} on {pal['accent']}" if all_active else str(pal["dim"]))
+        auto_active = q == "#auto"
+        chips.append(" #auto ", style=f"bold {pal['ground']} on {pal['accent']}" if auto_active else str(pal["dim"]))
+        for g in groups:
+            clean_g = _single_line(g)
+            if not clean_g:
+                continue
+            g_active = q == f"#{g.casefold()}" and g.casefold() not in {"all", "auto"}
+            chips.append(
+                f" #{clean_g} ",
+                style=f"bold {pal['ground']} on {pal['accent']}" if g_active else str(pal["dim"]),
+            )
+        chips.append(
+            f"  · Alt+X hide · {len(all_roots)} roots · Alt+N add · Alt+R rename",
+            style=str(pal["dim"]),
+        )
         self.query_one("#hub-chips", Static).update(chips)
 
         ol = self.query_one("#hub-list", OptionList)
         ol.clear_options()
         self._visible_roots = []
+        self._visible_entries = []
         path_w = 34 if app.size.width >= 100 else 22
-        for r in all_roots:
-            if q.startswith("#"):
-                tok = q[1:]
-                if tok and tok != "all" and tok not in r.group.casefold():
-                    continue
-            elif q == "offline":
-                if not r.offline:
-                    continue
-            elif q == "archived":
-                if not r.archived:
-                    continue
-            elif q:
-                hay = f"{r.label} {r.path} {r.group} {'offline' if r.offline else ''} {'archived' if r.archived else ''}".casefold()
-                if q not in hay:
-                    continue
-            self._visible_roots.append(r)
-            row = Text(no_wrap=True, overflow="crop")
-            if r.offline:
-                row.append(f"{'! OFFLINE':<10}", style=f"bold {pal['alert']}")
-            elif r.archived:
-                row.append(f"{ARCHIVE_GROUP.upper():<10}", style=str(pal["dim"]))
-            elif r.pinned:
+
+        include_roots = q != "#auto"
+        include_places = (q in {"", "#all", "#", "#auto"}) or (
+            not q.startswith("#") and q not in {"offline", "archived"}
+        )
+
+        if include_roots:
+            for r in all_roots:
+                clean_grp = _single_line(r.group)
+                clean_lbl = _single_line(r.label)
+                clean_path = _single_line(r.path)
+                if q.startswith("#"):
+                    tok = q[1:]
+                    if tok and tok != "all" and tok not in r.group.casefold():
+                        continue
+                elif q == "offline":
+                    if not r.offline:
+                        continue
+                elif q == "archived":
+                    if not r.archived:
+                        continue
+                elif q:
+                    hay = f"{clean_lbl} {clean_path} {clean_grp} {'offline' if r.offline else ''} {'archived' if r.archived else ''}".casefold()
+                    if q not in hay:
+                        continue
+                idx = len(self._visible_entries)
+                self._visible_roots.append(r)
+                self._visible_entries.append(("root", r.path, r))
+                row = Text(no_wrap=True, overflow="crop")
+                if r.offline:
+                    row.append(f"{'! OFFLINE':<10}", style=f"bold {pal['alert']}")
+                elif r.archived:
+                    row.append(f"{ARCHIVE_GROUP.upper():<10}", style=str(pal["dim"]))
+                elif r.pinned:
+                    row.append("★ ", style=f"bold {pal['accent']}")
+                    row.append(f"{clip(clean_grp, 8):<8}", style=f"bold {pal['source']}")
+                else:
+                    row.append(f"· {clip(clean_grp, 8):<8}", style=str(pal["dim"]))
+                row.append("  ")
+                row.append(f"{clip(clean_lbl, 16):<16}", style=f"bold {pal['ink']}")
+                row.append("  ")
+                row.append(f"{tail_clip(clean_path, path_w):<{path_w}}", style=str(pal["dim"]))
+                row.append(f"  {r.visits:>2}×", style=str(pal["source"]))
+                ol.add_option(Option(row, id=str(idx)))
+
+        if include_places:
+            place_path_w = max(12, path_w - 6)
+            for sp in auto_places:
+                clean_badge = _single_line(sp.badge) or "[AUTO]"
+                clean_lbl = _single_line(sp.label) or _single_line(Path(sp.path).name or sp.path)
+                clean_path = _single_line(sp.path)
+                clean_src = _single_line(sp.source)
+                if q and q not in {"#auto", "#all", "#"}:
+                    hay = f"{clean_lbl} {clean_path} {clean_badge} {clean_src} auto".casefold()
+                    if q not in hay:
+                        continue
+                idx = len(self._visible_entries)
+                self._visible_entries.append(("place", sp.path, sp))
+                row = Text(no_wrap=True, overflow="crop")
                 row.append("★ ", style=f"bold {pal['accent']}")
-                row.append(f"{clip(r.group, 8):<8}", style=f"bold {pal['source']}")
-            else:
-                row.append(f"· {clip(r.group, 8):<8}", style=str(pal["dim"]))
-            row.append("  ")
-            row.append(f"{clip(r.label, 16):<16}", style=f"bold {pal['ink']}")
-            row.append("  ")
-            row.append(f"{tail_clip(r.path, path_w):<{path_w}}", style=str(pal["dim"]))
-            row.append(f"  {r.visits:>2}×", style=str(pal["source"]))
-            ol.add_option(Option(row, id=r.path))
-        if not self._visible_roots:
+                row.append(f"{'AUTO':<8}", style=f"bold {pal['ready']}")
+                row.append("  ")
+                row.append(f"{clip(clean_badge, 6):<5}", style=f"bold {pal['source']}")
+                row.append(" ")
+                row.append(f"{clip(clean_lbl, 16):<16}", style=f"bold {pal['ink']}")
+                row.append("  ")
+                row.append(f"{tail_clip(clean_path, place_path_w):<{place_path_w}}", style=str(pal["dim"]))
+                ol.add_option(Option(row, id=str(idx)))
+
+        if not self._visible_entries:
+            idx = len(self._visible_entries)
+            self._visible_entries.append(("add", "__add__", None))
             empty_row = Text("+ Open a new local folder… (Alt+N)", style=f"bold {pal['accent']}", no_wrap=True)
-            ol.add_option(Option(empty_row, id="__add__"))
+            ol.add_option(Option(empty_row, id=str(idx)))
         if ol.option_count:
             ol.highlighted = 0
 
@@ -585,16 +666,20 @@ class FuzzyWorkspaceHubModal(ModalScreen[str | None]):
         if ol.option_count and not ol.has_focus:
             ol.action_cursor_up()
 
-    def _highlighted_path(self) -> str | None:
+    def _highlighted_entry(self) -> tuple[str, str, RootSummary | SmartPlace | None] | None:
+        if not self._visible_entries:
+            return None
         ol = self.query_one("#hub-list", OptionList)
         idx = ol.highlighted
-        if idx is None or idx < 0:
-            if self._visible_roots:
-                return self._visible_roots[0].path
+        if idx is None or idx < 0 or idx >= len(self._visible_entries):
+            return self._visible_entries[0]
+        return self._visible_entries[idx]
+
+    def _highlighted_path(self) -> str | None:
+        entry = self._highlighted_entry()
+        if entry is None:
             return None
-        if idx < len(self._visible_roots):
-            return self._visible_roots[idx].path
-        return "__add__"
+        return entry[1]
 
     def on_input_changed(self, event: Input.Changed) -> None:
         if event.input.id == "hub-query":
@@ -606,49 +691,103 @@ class FuzzyWorkspaceHubModal(ModalScreen[str | None]):
             self.dismiss(chosen)
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
-        self.dismiss(str(event.option.id or ""))
+        oid = str(event.option.id or "")
+        if oid.isdigit():
+            idx = int(oid)
+            if 0 <= idx < len(self._visible_entries):
+                self.dismiss(self._visible_entries[idx][1])
+                return
+        chosen = self._highlighted_path()
+        if chosen is not None:
+            self.dismiss(chosen)
+
+    def action_dismiss_selected(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        entry = self._highlighted_entry()
+        if entry is None or entry[0] != "place":
+            app.log_event("Select an #auto Smart Place to hide it")
+            return
+        app.dismiss_smart_place(entry[1])
+        self._rebuild()
 
     def action_archive_selected(self) -> None:
-        path = self._highlighted_path()
-        if not path or path == "__add__":
-            return
         app: FolioApp = self.app  # type: ignore[assignment]
+        entry = self._highlighted_entry()
+        if entry is None or entry[0] == "add":
+            return
+        if entry[0] != "root":
+            app.log_event("Smart Places cannot be archived · press Alt+X to hide instead")
+            return
+        path = entry[1]
         archived = app.bookmarks.toggle_archive(path)
         verb = "Archived" if archived else "Restored"
-        app.log_event(f"{verb} {Path(path).name}")
+        app.log_event(f"{verb} {_single_line(Path(path).name or path)}")
         app.refresh_surfaces()
         self._rebuild()
 
     def action_cycle_group_filter(self) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
         inp = self.query_one("#hub-query", Input)
-        cycle = [""] + [f"#{g.lower()}" for g in app.bookmarks.groups()]
+        cycle: list[str] = ["", "#auto"]
+        seen: set[str] = {"", "#auto"}
+        for g in app.bookmarks.groups():
+            tok = f"#{g.casefold()}"
+            if tok not in seen:
+                seen.add(tok)
+                cycle.append(f"#{g.lower()}")
         cur = inp.value.strip().casefold()
-        nxt = cycle[(cycle.index(cur) + 1) % len(cycle)] if cur in cycle else cycle[1] if len(cycle) > 1 else ""
+        cycle_cf = [c.casefold() for c in cycle]
+        if cur in cycle_cf:
+            nxt = cycle[(cycle_cf.index(cur) + 1) % len(cycle)]
+        else:
+            nxt = cycle[1] if len(cycle) > 1 else ""
         inp.value = nxt
         self._rebuild()
 
     def action_relink_selected(self) -> None:
-        path = self._highlighted_path()
-        if not path or path == "__add__":
+        app: FolioApp = self.app  # type: ignore[assignment]
+        entry = self._highlighted_entry()
+        if entry is None or entry[0] == "add":
             return
-        self.dismiss(f"__relink__:{path}")
+        if entry[0] != "root":
+            app.log_event("Smart Places cannot be relinked · open or hide with Alt+X")
+            return
+        self.dismiss(f"__relink__:{entry[1]}")
 
     def action_rename_group(self) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
         q = self.query_one("#hub-query", Input).value.strip()
-        target_grp = app.active_group
+        if q.casefold() == "#auto":
+            app.log_event("'#auto' is a built-in Smart Places filter and cannot be renamed")
+            return
+        entry = self._highlighted_entry()
+        target_grp = ""
         if q.startswith("#") and len(q) > 1:
             tok = q[1:].casefold()
-            for g in app.bookmarks.groups():
-                if g.casefold() == tok or tok in g.casefold():
-                    target_grp = g
-                    break
+            if tok == "all":
+                if entry is not None and entry[0] == "place":
+                    app.log_event("Smart Places do not belong to a user group · select a root to rename its group")
+                    return
+                if entry is not None and entry[0] == "root" and isinstance(entry[2], RootSummary):
+                    target_grp = entry[2].group
+                else:
+                    target_grp = app.active_group
+            else:
+                for g in app.bookmarks.groups():
+                    if g.casefold() == tok or tok in g.casefold():
+                        target_grp = g
+                        break
+                if not target_grp:
+                    app.log_event(f"No user group matches {_single_line(q)}")
+                    return
         else:
-            ol = self.query_one("#hub-list", OptionList)
-            idx = ol.highlighted if ol.highlighted is not None and ol.highlighted >= 0 else 0
-            if idx < len(self._visible_roots):
-                target_grp = self._visible_roots[idx].group
+            if entry is not None and entry[0] == "place":
+                app.log_event("Smart Places do not belong to a user group · select a root to rename its group")
+                return
+            if entry is not None and entry[0] == "root" and isinstance(entry[2], RootSummary):
+                target_grp = entry[2].group
+            else:
+                target_grp = app.active_group
         self.dismiss(f"__rename_group__:{target_grp}")
 
     def action_add_new(self) -> None:

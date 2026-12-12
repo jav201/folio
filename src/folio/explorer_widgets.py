@@ -81,8 +81,17 @@ def _pinned_group_for(app: FolioApp, path: str) -> str:
         return ""
 
 
+def _place_badge_style(pal: dict[str, str], badge: str) -> str:
+    """Return palette-driven style for a Smart Place source badge."""
+    if badge in {"[1D]", "[VS]", "[GIT]"}:
+        return f"bold {pal['accent']}"
+    if badge == "[QA]":
+        return f"bold {pal['ready']}"
+    return f"bold {pal['source']}"
+
+
 class MillerParentPane(Static):
-    """Option 3 Left Column: Parent siblings (Browse, 23%) or anchored FIND ROOT (Finder, 26%)."""
+    """Option 3 Left Column: Parent siblings, Places rail (RECOMMENDED + DRIVES), or FIND ROOT."""
 
     can_focus = True
     BINDINGS = [
@@ -97,11 +106,19 @@ class MillerParentPane(Static):
         Binding("g", "first_row", "Top", show=False),
         Binding("end", "last_row", "Bottom", show=False),
         Binding("G", "last_row", "Bottom", show=False),
+        Binding("p", "pin_place", "Pin place", show=False),
+        Binding("x", "dismiss_place", "Dismiss place", show=False),
     ]
 
     def __init__(self, **kwargs) -> None:
         super().__init__(**kwargs)
         self._row_paths: list[tuple[int, str, str]] = []  # (visual_y, folder_path, access)
+        self._row_kinds: list[tuple[int, int, str, str, str]] = []  # (visual_y, item_idx, kind, path, access)
+
+    @staticmethod
+    def _places_rail_active(app: FolioApp) -> bool:
+        fn = getattr(app, "explorer_is_places_rail_active", None)
+        return bool(fn()) if callable(fn) else False
 
     def _move(self, delta: int) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
@@ -130,11 +147,37 @@ class MillerParentPane(Static):
         if app.explorer_finder_active:
             app.query_one("#explorer-right", ExplorerFilesFinderPane).focus()
             return
+        if self._places_rail_active(app):
+            app.explorer_activate_places_rail_item()
+            return
         app.query_one("#explorer-center", MillerCurrentPane).focus()
+
+    def action_pin_place(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        if self._places_rail_active(app):
+            app.explorer_pin_selected_place()
+            return
+        app.action_pin_toggle()
+
+    def action_dismiss_place(self) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        if self._places_rail_active(app):
+            app.explorer_dismiss_selected_place()
+            return
+        app.action_reveal_fm()
 
     def on_click(self, event: events.Click) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
         if app.explorer_finder_active:
+            return
+        if self._places_rail_active(app):
+            for line_y, item_idx, _kind, _path, access in self._row_kinds:
+                if line_y == event.y:
+                    if access != "ok":
+                        return
+                    app.explorer_places_cursor = item_idx
+                    app.explorer_activate_places_rail_item()
+                    return
             return
         for line_y, path, access in self._row_paths:
             if line_y == event.y:
@@ -151,6 +194,208 @@ class MillerParentPane(Static):
         self.refresh()
         self.app.refresh_key_legend()  # type: ignore[attr-defined]
 
+    def _render_places_rail(self, app: FolioApp, w: int, h: int, locked_fg: str) -> Text:
+        """Render Option A Explorer Places rail with deterministic height budgeting."""
+        pal = app.pal
+        out = Text(no_wrap=True, overflow="crop")
+        items = app.explorer_places_rail_items()
+
+        raw_cur = int(getattr(app, "explorer_places_cursor", 0))
+        if 0 <= raw_cur < len(items) and items[raw_cur][4] == "ok":
+            cur_idx = raw_cur
+        else:
+            cur_idx = next((i for i, it in enumerate(items) if it[4] == "ok"), -1)
+
+        clip_entries: list[tuple[int, tuple[str, str, str, str, str, bool]]] = []
+        place_entries: list[tuple[int, tuple[str, str, str, str, str, bool]]] = []
+        drive_entries: list[tuple[int, tuple[str, str, str, str, str, bool]]] = []
+        for idx, item in enumerate(items):
+            kind = item[0]
+            if kind == "clipboard":
+                clip_entries.append((idx, item))
+            elif kind == "place":
+                place_entries.append((idx, item))
+            else:
+                drive_entries.append((idx, item))
+
+        line_y = 0
+
+        def _next_line() -> None:
+            if line_y > 0:
+                out.append("\n")
+
+        # 1. Optional clickable [CLIPBOARD] chip at line 0
+        if clip_entries and line_y < h:
+            item_idx, (kind, label, path, badge, access, _is_remote) = clip_entries[0]
+            clean_badge = clip(_single_line(badge) or "[CLIPBOARD]", 12).rstrip()
+            clean_target = _single_line(path or label)
+            is_sel = item_idx == cur_idx
+            self._row_paths.append((line_y, path, access))
+            self._row_kinds.append((line_y, item_idx, kind, path, access))
+            if access != "ok":
+                lock_tag = " LOCKED" if access == "denied" else " OFFLINE"
+                rem = w - len(clean_badge) - len(lock_tag)
+                if rem >= 5:
+                    chip_txt = f"{clean_badge} {tail_clip(clean_target, rem - 1)}{lock_tag}"
+                else:
+                    chip_txt = clip(f"{clean_badge}{lock_tag}", w).rstrip()
+                out.append(chip_txt, style=locked_fg)
+            elif is_sel:
+                sel_bg = pal["selected"]
+                out.append("▸ ", style=f"bold {pal['accent']} on {sel_bg}")
+                out.append(clean_badge, style=f"bold {pal['ground']} on {pal['accent']}")
+                tail_budget = max(0, w - 2 - len(clean_badge) - 1)
+                if tail_budget > 0 and clean_target:
+                    out.append(
+                        f" {tail_clip(clean_target, tail_budget)}",
+                        style=f"bold {pal['ink']} on {sel_bg}",
+                    )
+            else:
+                out.append(clean_badge, style=f"bold {pal['ground']} on {pal['accent']}")
+                tail_budget = max(0, w - len(clean_badge) - 1)
+                if tail_budget > 0 and clean_target:
+                    out.append(f" {tail_clip(clean_target, tail_budget)}", style=str(pal["ink"]))
+            line_y += 1
+
+        # 2. Deterministic height budget reserving DRIVES & MOUNTS rows (F-3)
+        avail = max(0, h - line_y)
+        min_drive_rows = (
+            min(len(drive_entries), max(2, min(4, avail // 3))) if drive_entries else 0
+        )
+        drive_reserve = (min_drive_rows + 1) if drive_entries else 0
+        places_avail = max(0, avail - drive_reserve)
+
+        # 3. RECOMMENDED Smart Places section
+        if place_entries and places_avail >= 2 and line_y < h:
+            _next_line()
+            if self.has_focus:
+                if w >= 24:
+                    out.append("★ RECOMMENDED", style=f"bold {pal['accent']}")
+                    out.append(" (AUTO) p·x", style=str(pal["dim"]))
+                elif w >= 18:
+                    out.append("★ RECOMMENDED", style=f"bold {pal['accent']}")
+                    out.append(" p·x", style=str(pal["dim"]))
+                else:
+                    out.append(clip("★ RECOMMENDED", w).rstrip(), style=f"bold {pal['accent']}")
+            elif w >= 20:
+                out.append("★ RECOMMENDED", style=f"bold {pal['accent']}")
+                out.append(" (AUTO)", style=str(pal["dim"]))
+            else:
+                out.append(clip("★ RECOMMENDED", w).rstrip(), style=f"bold {pal['accent']}")
+            line_y += 1
+
+            place_cap = min(len(place_entries), places_avail - 1)
+            place_active_rel = next(
+                (rel for rel, (item_idx, _it) in enumerate(place_entries) if item_idx == cur_idx),
+                0,
+            )
+            p_start, p_end = _window_slice(len(place_entries), place_active_rel, place_cap)
+            for item_idx, (kind, label, path, badge, access, is_remote) in place_entries[p_start:p_end]:
+                if line_y >= h:
+                    break
+                _next_line()
+                self._row_paths.append((line_y, path, access))
+                self._row_kinds.append((line_y, item_idx, kind, path, access))
+                clean_badge = clip(_single_line(badge) or "[PL]", 8).rstrip()
+                clean_lbl = _single_line(label) or _single_line(Path(path).name or path)
+                is_sel = item_idx == cur_idx
+                if access != "ok":
+                    lock_tag = " LOCKED" if access == "denied" else " OFFLINE"
+                    prefix = f"× {clean_badge} "
+                    if w - len(prefix) - len(lock_tag) < 4:
+                        prefix = "× "
+                    nw = max(4, w - len(prefix) - len(lock_tag))
+                    name_str = clip(clean_lbl, nw).rstrip()
+                    out.append(f"{prefix}{name_str}{lock_tag}", style=locked_fg)
+                else:
+                    net_tag = " NET" if is_remote else ""
+                    nw = max(4, w - 2 - len(clean_badge) - 1 - len(net_tag))
+                    name_str = clip(clean_lbl, nw).rstrip()
+                    badge_style = _place_badge_style(pal, clean_badge)
+                    if is_sel:
+                        sel_bg = pal["selected"]
+                        out.append("▸ ", style=f"bold {pal['accent']} on {sel_bg}")
+                        out.append(clean_badge, style=f"{badge_style} on {sel_bg}")
+                        out.append(f" {name_str}", style=f"bold {pal['ink']} on {sel_bg}")
+                        if is_remote:
+                            out.append(" NET", style=f"bold {pal['warn']} on {sel_bg}")
+                    else:
+                        out.append("  ", style=str(pal["dim"]))
+                        out.append(clean_badge, style=badge_style)
+                        out.append(f" {name_str}", style=str(pal["ink"]))
+                        if is_remote:
+                            out.append(" NET", style=f"bold {pal['warn']}")
+                line_y += 1
+
+        # 4. DRIVES & MOUNTS section (always reserved inside h)
+        if drive_entries and line_y + 1 < h:
+            _next_line()
+            out.append(clip("DRIVES & MOUNTS", w).rstrip(), style=f"bold {pal['dim']}")
+            line_y += 1
+
+            drive_cap = max(0, h - line_y)
+            cur_key = _safe_norm_key(getattr(app, "explorer_dir", ""))
+            drive_active_rel = next(
+                (rel for rel, (item_idx, _it) in enumerate(drive_entries) if item_idx == cur_idx),
+                None,
+            )
+            if drive_active_rel is None:
+                drive_active_rel = next(
+                    (
+                        rel
+                        for rel, (_idx, it) in enumerate(drive_entries)
+                        if cur_key and _safe_norm_key(it[2]) == cur_key
+                    ),
+                    0,
+                )
+            d_start, d_end = _window_slice(len(drive_entries), drive_active_rel, drive_cap)
+            for item_idx, (kind, label, path, badge, access, is_remote) in drive_entries[d_start:d_end]:
+                if line_y >= h:
+                    break
+                _next_line()
+                self._row_paths.append((line_y, path, access))
+                self._row_kinds.append((line_y, item_idx, kind, path, access))
+                anc_lbl = _single_line(badge or label) or _single_line(path)
+                clean_path = _single_line(path)
+                is_sel = item_idx == cur_idx
+                is_cur = bool(cur_key) and _safe_norm_key(path) == cur_key
+                net_tag = " NET" if is_remote else ""
+                if access != "ok":
+                    lock_tag = " LOCKED" if access == "denied" else " OFFLINE"
+                    nw = max(4, w - 2 - len(net_tag) - len(lock_tag))
+                    lbl_str = clip(anc_lbl, nw).rstrip()
+                    out.append(f"× {lbl_str}{net_tag}{lock_tag}", style=locked_fg)
+                else:
+                    path_budget = max(6, w - len(anc_lbl) - len(net_tag) - 5)
+                    path_str = tail_clip(clean_path, path_budget)
+                    if is_sel or is_cur:
+                        sel_bg = pal["selected"]
+                        marker = "▸ " if is_sel else "• "
+                        out.append(marker, style=f"bold {pal['accent']} on {sel_bg}")
+                        out.append(anc_lbl, style=f"bold {pal['accent']} on {sel_bg}")
+                        if is_remote:
+                            out.append(" NET", style=f"bold {pal['warn']} on {sel_bg}")
+                        rest_budget = max(0, w - 2 - len(anc_lbl) - len(net_tag))
+                        if rest_budget > 0:
+                            rest = clip(f"  {path_str}", rest_budget).rstrip()
+                            if rest:
+                                out.append(rest, style=f"{pal['ink']} on {sel_bg}")
+                    else:
+                        out.append("  ", style=str(pal["dim"]))
+                        out.append(anc_lbl, style=str(pal["ink"]))
+                        if is_remote:
+                            out.append(" NET", style=f"bold {pal['warn']}")
+                        rest_budget = max(0, w - 2 - len(anc_lbl) - len(net_tag))
+                        if rest_budget > 0:
+                            rest = clip(f"  {path_str}", rest_budget).rstrip()
+                            if rest:
+                                out.append(rest, style=str(pal["dim"] if is_remote else pal["ink"]))
+                line_y += 1
+
+        if line_y == 0:
+            out.append("  (No places or drives)", style=str(pal["dim"]))
+        return out
+
     def render(self) -> Text:
         app: FolioApp = self.app  # type: ignore[assignment]
         pal = app.pal
@@ -159,6 +404,7 @@ class MillerParentPane(Static):
         h = max(6, self.content_size.height or 24)
         out = Text(no_wrap=True, overflow="crop")
         self._row_paths = []
+        self._row_kinds = []
 
         if app.explorer_finder_active:
             root_path = app.explorer_find_root or app.explorer_dir
@@ -184,6 +430,9 @@ class MillerParentPane(Static):
             if len(app.explorer_find_root_folders) > cap:
                 out.append(f"  +{len(app.explorer_find_root_folders) - cap} more", style=str(pal["dim"]))
             return out
+
+        if self._places_rail_active(app):
+            return self._render_places_rail(app, w, h, locked_fg)
 
         # Browse mode: at filesystem root show system anchors, otherwise sibling folders of explorer_dir
         if app.explorer_parent_dir is None:
