@@ -25,7 +25,7 @@
 1. **Workbench Mode** — inspect a project folder with proportional size bars, grouped bookmarks, live file previews, content search, and pre-flight file operations.
 2. **Explorer Mode** — crawl drives and nested folders lazily with a 3-column Miller browser, sort folders and files independently, pin folders into groups, and search under any root folder with an anti-hang Root Finder.
 
-`folio` targets **Windows first** (Win32 UTF-16 clipboard, Win32 Recycle Bin, `\\?\` extended paths, `explorer.exe /select`, `wt.exe -d`, Windows PowerShell `$PROFILE` aliases, and 1-cell Windows Terminal glyphs) with full **Linux / POSIX** support (`wl-copy`/`xclip`/`xsel`, `gio`/XDG Trash, `xdg-open`, `$TERMINAL`).
+`folio` targets **Windows first** (Git Bash & WSL auto-detection, Win32 UTF-16 clipboard, Win32 Recycle Bin, `\\?\` extended paths, safe SMB/UNC network probing, Windows Quick Access / OneDrive discovery, `explorer.exe /select`, `wt.exe -d`, PowerShell `$PROFILE` aliases, and 1-cell Windows Terminal glyphs) with full **Linux / POSIX** support (native `bash`, `wl-copy`/`xclip`/`xsel`, `gio`/XDG Trash, `xdg-open`, `$TERMINAL`).
 
 > **Writing convention:** Procedures in this document follow **ASD-STE100** structural rules (active voice, short imperative steps, one term per concept) while retaining standard CLI and software technical terms (`toggle`, `pin`, `fuzzy`, `symlink`, `CLI`, `TUI`, `PowerShell`).
 
@@ -53,6 +53,20 @@
 
 ![folio Stacked Dual-Folder Split showing Pane A active over Pane B target with marked items, live Dossier preview, and Copy->B auto-targeting](docs/assets/dual-folder-split.png)
 
+### Smart Places & Path Jump (`Ctrl+L` · `J` · `Alt+V`)
+
+![folio Path Jump Modal showing fuzzy Smart Places, pins, clipboard path chip, and Tab completion](docs/assets/path-jump.png)
+
+![folio Explorer Places Rail showing Smart Places recommendations, Drives, and single-line Miller columns](docs/assets/places-rail.png)
+
+### Unified Search 2.0 (`/` · `Ctrl+F` · `Alt+R` · `Alt+E` · `F3`)
+
+![folio Unified Search 2.0 showing CONTENT bar with ext: and regex pills, Regex Quick-Cheat strip, shaded RG Match Drawer, and Match-Centered Dossier](docs/assets/search-v2.png)
+
+### Built-in Slide-Up Bash Terminal Drawer (`` ` `` · `Ctrl+T` · `Alt+!` · `Alt+B`)
+
+![folio Slide-Up Bottom Bash Terminal Drawer showing BASH and :BASH badges, synced cwd, truecolor ANSI streaming, tucked Cockpit, and Bash KeyLegendBar](docs/assets/bash-drawer.png)
+
 ---
 
 ## Core Terminology
@@ -63,10 +77,12 @@
 |---|---|
 | **Workbench** | The default 3-pane workspace (`QuickDock` + recursive `FolioTree` + `Dossier`) for deep inspection and file actions. |
 | **Explorer** | The 3-column Miller browser (`Parent` + `Current Folders` + `Live Files`) for lazy disk traversal and folder curation. Press `f` to toggle. |
-| **QuickDock** | The left rail in Workbench that holds `[1]`–`[9]` pinned folders for the active group, other groups, recent roots, and the `Marked Queue`. |
-| **Dossier** | The right pane in Workbench that shows quick-action chips, format-profile bars, `.zip` manifests, and bounded file previews. |
+| **QuickDock** | The left rail in Workbench that holds `[1]`–`[9]` pinned folders for the active group, other groups, recent roots, the `Marked Queue`, and a compact bottom **Drives** strip. |
+| **Smart Places** | Zero-config recommended folders discovered automatically (pins, Windows Quick Access, OneDrive, Git repos, frecency folders, and valid clipboard paths) surfaced in `Ctrl+L` Path Jump, `J` Explorer Places rail, and `Ctrl+O` Workspace Hub. |
+| **Dossier** | The right pane in Workbench (and right column on wide-screen Explorer) that shows quick-action chips, format-profile bars, `.zip` manifests, bounded file previews, and Match-Centered Search 2.0 excerpts. |
 | **Marked Queue** | A cross-folder staging list of items marked with `Space`. Marked items stay queued when you switch folders or modes. |
-| **Root Finder** | The cancellable breadth-first search bar (`/`) inside Explorer that searches under the current root folder. |
+| **Root Finder & Match Drawer** | The unified search bar (`/` for filenames, `Ctrl+F` for inside-file content) supporting `ext:` extension tokens and `Alt+R` regex mode with a shaded streaming results drawer in Explorer. |
+| **Bash Drawer** | The Option A full-width slide-up bottom terminal drawer (`` ` `` / `Ctrl+T`) backed by Git Bash → WSL → Linux Bash, synced to your active folder with ANSI streaming, `↑↓` history, and safe POSIX `{path}`/`{dir}`/`{marked}` placeholders. |
 | **Group** | A named collection of up to 9 pinned folders (`[1]`–`[9]`). All folders start in `General` until you create or assign a group with `Ctrl+G`. |
 | **Cockpit Mode** | The wide-screen (`≥ 145` cols) layout that opens a 4-pane Explorer with `Live Dossier`, a 3-pane Root Finder, `ultra` Workbench columns, and a docked 7-row `CockpitConsole` (toggle `w` / collapse `l`). |
 | **Dual-Folder Split** | The stacked top/bottom split (`S`) that keeps two folders open at once (**Pane A** on top, **Pane B** on bottom) with bidirectional Copy/Move/Zip auto-targeting (`\` or `Alt+↑/↓` switches panes). |
@@ -108,16 +124,38 @@ folio --layout compact          # Override Big-Screen auto-activation (auto | bi
 ### 3. Essential First-Minute Flow
 
 1. Press `f` to toggle between **Workbench** and **Explorer**.
-2. In **Explorer**, press `d` to cycle drives or root anchors (`~`, `C:`, `D:`, `/`).
-3. Press `↑`/`↓` to highlight a folder and inspect its files immediately in the right pane.
-4. Press `→` to drill into a folder (or enter the right Files pane on a leaf folder) and `←` to step back up.
-5. Press `p` to pin the highlighted folder into the active group, or `Ctrl+G` to assign it to a named group.
-6. Press `/` to search under the current root folder, then press `g` to reveal a hit in Miller or `Enter` to open it in **Workbench**.
-7. Press `?` at any time to open the color-coded **Keymap Reference**.
+2. Press `Ctrl+L` to fuzzy-jump via **Smart Places** (or press `Alt+V` to jump directly to a path on your clipboard).
+3. In **Explorer**, press `J` to toggle the **Places Rail**, press `d` to cycle drives (`~`, `C:`, `D:`, `/`), and glide with `↑`/`↓`/`←`/`→` (inaccessible/locked folders dim gray and skip automatically).
+4. Press `p` to pin the highlighted folder into the active group, or `Ctrl+G` to assign it to a named group.
+5. Press `/` to filter filenames or `Ctrl+F` to search inside files (combine `ext:a2l,c` and `Alt+R` regex); press `F3` to cycle matches, `g` to reveal a hit in Miller, or `Enter` to open it in **Workbench**.
+6. Press `` ` `` or `Ctrl+T` to open the built-in **Bash Terminal Drawer** synced to your current folder (`Ctrl+C` cancels a command, `Alt+!` opens fullscreen Bash, `Esc` closes).
+7. Press `?` for the color-coded **Keymap Reference** or `Ctrl+P` for the **Command Palette**.
 
 ---
 
 ## Key Capabilities
+
+### Safe Network Drives & Restricted Folder Protection
+
+- **Non-Blocking Access Probing (`fs_safe.py`):** Checks directory accessibility asynchronously with a TTL `PathHealthCache` so slow or unreachable SMB/UNC shares (`\\server\share`) and reparse points never hang or crash `folio`.
+- **Dimmed & Unselectable Locked Folders:** Restricted or offline folders render in contrast-safe dimmed gray (`LOCKED` / `OFFLINE`) and are automatically skipped during arrow navigation, drill-in, and activation.
+- **Visual Delimitation ("No Soup of Letters"):** Dense tabular panes (`FolioTree`, Explorer Files, Finder/Match Drawer, and Dual Pane B) pair `elevated` column headers with `panel`-shaded metadata columns so filenames and metadata never visually blur together.
+- **Drives Strip & Offline Pin Recovery:** `QuickDock` docks a compact bottom **Drives** strip tagging network roots (`NET`) and offline paths (`!`). Open **Workspace Hub** (`Ctrl+O`) to archive or relink moved/offline pins cleanly while preserving group membership.
+
+### Smart Places, Path Jump (`Ctrl+L`) & Navigation History
+
+- **Zero-Config Smart Places (`places.py`):** Discovers pins, Windows Quick Access / OneDrive folders, nearby Git repositories, frecency roots, and valid clipboard paths asynchronously without touching offline network paths.
+- **Path Jump Modal (`Ctrl+L`):** Fuzzy-filter Smart Places, click or select the auto-detected `[CLIPBOARD]` chip, or press `Tab` for live filesystem path completion.
+- **Explorer Places Rail (`J`) & Clipboard Jump (`Alt+V`):** Toggle the left Explorer column into a live Smart Places + Drives rail (`Enter` jump, `p` promote to pin, `x` dismiss — restorable via `Ctrl+P`), or press `Alt+V` anywhere to jump straight to a copied path.
+- **Per-Pane History (`Alt+←` / `Alt+→`):** Step backward and forward independently in Workbench, Explorer, and Dual Pane B.
+
+### Unified Search 2.0 (`/` · `Ctrl+F` · `Alt+R` · `Alt+E` · `F3`)
+
+- **One Unified Bar for Name & Content:** Press `/` for **`NAME`** mode (instant Workbench tree filtering or Explorer Root Finder) or `Ctrl+F` for **`CONTENT`** mode (inside-file text search in Workbench and Explorer).
+- **Extension Filters (`Alt+E` / `ext:`):** Scope any name or content search with `ext:a2l,c`, `ext:py,md`, `ext:pdf`, or `ext:docx` (works in both Workbench and Explorer).
+- **Regex Mode (`Alt+R`) & Live Quick-Cheat Strip:** Toggle regex matching (`.*` pill) with a static nested-quantifier ReDoS safety guard and a conditional 1-row cheat strip displaying live `VALID` or syntax error feedback.
+- **`ripgrep` Fast-Path + Bounded Document/Binary Fallback:** Explorer content search streams via `rg` (with `--no-config --no-follow --max-filesize 16M`) into a shaded `[RG]` Match Drawer and automatically uses bounded Python / `pdftotext` extraction for text fallback, `.pdf`, `.docx`/`.xlsx`/`.pptx` OOXML, and binary strings (`ext:pdf`, `ext:docx`, `ext:bin`).
+- **Match-Centered Dossier (`F3` / `Shift+F3` / `n` / `N`):** Previews jump straight to the matching line with highlighted spans; cycle through hits without losing context.
 
 ### Explorer Mode & Anti-Hang Root Finder
 
@@ -138,9 +176,9 @@ folio --layout compact          # Override Big-Screen auto-activation (auto | bi
 
 - **Grouped Bookmarks (`[` / `]`, `1`–`9`, `p`, `Ctrl+G`):** Keep up to 9 quick-jump pins per named group. Switch groups with `[` and `]` or interact directly with `QuickDock` via keyboard (`Shift+Tab`, `↑`/`↓`, `Enter`, `←`/`→`) or mouse click.
 - **Frecency Workspace Hub (`Ctrl+O`):** Fuzzy-search across all pinned, recent, and archived folders. Filter by `#group`, `offline`, or `archived`. Press `Alt+A` to archive/restore, `Alt+L` to relink moved or offline (`!`) folders, `Alt+R` to rename a group, or `Alt+G` to change a folder's group.
-- **Instant Filter (`/`) & Background Content Search (`Ctrl+F`):**
-  - `/` filters file and folder names in real time and auto-expands matching branches.
-  - `Ctrl+F` searches text/source/S19/HEX files, binary ASCII & UTF-16LE strings, and stdlib OOXML documents (`.docx`, `.xlsx`, `.pptx`) in a background thread, surfacing match excerpts inline.
+- **Unified Filter (`/`) & Background Content Search (`Ctrl+F`):**
+  - `/` filters file and folder names in real time (with `ext:` extension tokens and `Alt+R` regex mode) and auto-expands matching branches.
+  - `Ctrl+F` searches text/source/S19/HEX files, binary ASCII & UTF-16LE strings, `.pdf` text, and stdlib OOXML documents (`.docx`, `.xlsx`, `.pptx`) in a background thread, surfacing Match-Centered Dossier excerpts inline (`F3` / `Shift+F3`).
 - **Live Dossier Previews:** Bounded streaming head/tail text previews (16 KiB head + 8 KiB tail; expanded to 32 KiB / 32+ lines and 16-byte classic hex dumps in Big-Screen Cockpit Mode), binary hex + printable strings sample, `.zip` archive manifest listing, and honest status indicators for symlinks and encrypted PDFs.
 
 ### Big-Screen 1440p Cockpit Mode (`w` / `l`)
@@ -173,19 +211,28 @@ Work across two folders simultaneously inside a single `folio` window without la
 
 ---
 
-## Custom Tools & Windows PowerShell Integration (`s` / `:`)
+## Built-in Bash Terminal Drawer, Colon Bar & Custom Tools (`` ` `` / `Ctrl+T` / `:` / `s`)
 
-`folio` integrates directly with Windows PowerShell scripts, `$PROFILE` aliases, and external CLI/GUI tools without shell-injection risk (all PowerShell path arguments use single-quoted literal escaping).
+`folio` gives you a built-in Bash terminal and Bash-first command bar across Windows and Linux, with one-key PowerShell `$PROFILE` switching and full external tool support (zero shell-injection risk via single-pass POSIX/PowerShell single-quoted literal escaping).
 
-### Run an Ad-Hoc PowerShell Command (`:`)
+### Slide-Up Bash Terminal Drawer (`` ` `` or `Ctrl+T`)
+
+- **Cross-Platform Backend Detection (`bash_runner.py`):** On Windows, automatically prefers **Git Bash** (`ProgramFiles\Git\bin\bash.exe`, skipping System32/WindowsApps stubs) ahead of **WSL** (`wsl.exe --cd`), and uses native `bash` on Linux/macOS.
+- **Hidden by Default, Zero Idle Chrome:** Press `` ` `` (outside inputs) or `Ctrl+T` (anywhere, including while typing) to slide up the responsive full-width drawer. CockpitConsole and expanded EventLog tuck cleanly while the drawer is open and restore automatically on `Esc` or `Ctrl+T`.
+- **Synced Working Directory:** Seeds from your active pane directory and tracks `cd` via an `EXIT`-trap framed sentinel (`cd sub` automatically syncs Explorer or active Dual Pane B without stealing prompt focus).
+- **Safe Placeholders, ANSI Streaming & Process Safety:**
+  - Supports single-pass POSIX-quoted `{path}`, `{dir}`, `{name}`, `{stem}`, `{marked}`, `{marked[i]}` (WSL-path aware on WSL backends).
+  - Streams SGR-sanitized truecolor ANSI output (stripping OSC 52, DCS, 8-bit CSI, and control escapes; `markup=False`) with bounded scrollback and batched UI updates.
+  - Press `↑`/`↓` to browse persisted MRU command history (preserving unsent drafts), `Ctrl+C` to terminate the active process group cleanly (`taskkill /F /T` on Windows, `killpg` `SIGTERM→SIGKILL` on POSIX — never quits `folio`), `Alt+Y` to copy plain output, and `Alt+!` to suspend `folio` into fullscreen interactive Bash.
+
+### Run an Ad-Hoc Command (`:`) & Switch Bash ↔ PowerShell (`Alt+B`)
 
 1. Select a file, folder, or mark multiple items with `Space`.
-2. Press `:` to open the ad-hoc PowerShell bar (`> `).
-3. Type a `$PROFILE` alias or inline command:
-   - Bare alias: `my-s19-tool` (automatically appends single-quoted selected or marked paths).
-   - Inline placeholders: `Get-FileHash {path} -Algorithm SHA256` or `my-script -Out {dir} {marked}`.
-4. Press `Alt+M` to toggle **`CAPTURE`** (view output in `CommandOutputModal`, copy with `Alt+Y`) vs. **`INTERACTIVE`** (suspend `folio` and run in the terminal).
-5. Press `Alt+S` to promote any command from the 12-item MRU history into `tools.json`.
+2. Press `:` to open the ad-hoc command bar (`> `).
+3. **Bash by default (`:BASH`):** When Bash is installed on the host, ad-hoc colon commands execute through Bash automatically (falling back cleanly to PowerShell on hosts without Bash).
+4. Press **`Alt+B`** (or invoke **`Toggle command shell Bash / PowerShell`** via `Ctrl+P`) to switch persistently between **Bash** and **PowerShell (`$PROFILE`)** (`command_shell` in `bookmarks.json`).
+5. Type a bare command/alias (`cat`, `my-s19-tool`) or inline placeholders (`grep -n RPM {path}`, `Get-FileHash {path} -Algorithm SHA256`).
+6. Press `Alt+M` to toggle **`CAPTURE`** (view output in `CommandOutputModal`, copy with `Alt+Y`) vs. **`INTERACTIVE`** (suspend `folio` and run in the terminal), or `Alt+S` to save to `tools.json`.
 
 Supported placeholders: `{path}`, `{dir}`, `{name}`, `{stem}`, `{marked}`, `{marked[0]}`, `{marked[1]}`.
 
@@ -193,7 +240,7 @@ Supported placeholders: `{path}`, `{dir}`, `{name}`, `{stem}`, `{marked}`, `{mar
 
 1. Press `s` to open the Tool Launcher modal.
 2. Press `Alt+E` to create and open `%LOCALAPPDATA%\folio\tools.json` (or `~/.config/folio/tools.json` on Linux).
-3. Add entries using `kind`: `"pwsh_alias"`, `"ps1"`, or `"argv"`, and `mode`: `"capture"`, `"interactive"`, or `"detached"`.
+3. Add entries using `kind`: `"bash"`, `"pwsh_alias"`, `"ps1"`, or `"argv"`, and `mode`: `"capture"`, `"interactive"`, or `"detached"`.
 
 ```json
 {
@@ -268,22 +315,25 @@ ff() {
 | Category | Key | Action |
 |---|---|---|
 | **Modes** | `f` | Toggle **Workbench** and **Explorer** |
+| **Smart Places** | `Ctrl+L` · `J` · `Alt+V` | Path Jump modal · Toggle Explorer Places rail · Jump to clipboard path |
+| **History** | `Alt+←` / `Alt+→` · `Bksp` / `u` | Per-pane navigation Back / Forward · Go up to parent folder |
 | **Dual Split** | `S` · `\` / `Alt+↑↓` | Toggle stacked Dual-Folder split · Switch active Pane A / Pane B |
 | **Explorer** | `d` | Cycle drives and root anchors (`~`, `C:`, `D:`, `/`) |
 | **Explorer** | `←` / `→` (`h` / `l`) | Glide up to parent / drill into folder (or into Files on a leaf) |
 | **Explorer** | `Enter` | Open highlighted folder (or file's parent) in **Workbench** |
-| **Root Finder** | `/` · `Esc` | Start Root Finder under current root · Clear Finder |
-| **Root Finder** | `Alt+F` · `Alt+D` · `Alt+H` | Toggle scope (`All`/`Dirs`) · Toggle `Fast`/`Deep` · Toggle hidden |
-| **Root Finder** | `g` | Reveal highlighted Finder hit in Miller columns |
+| **Search 2.0** | `/` · `Ctrl+F` · `Esc` | Unified Name filter / Root Finder · Inside-file Content search · Clear |
+| **Search 2.0** | `Alt+R` · `Alt+E` · `F3` / `Shift+F3` | Toggle Regex mode + cheat strip · Insert `ext:` filter · Next / Prev match |
+| **Root Finder** | `Alt+F` · `Alt+D` · `Alt+H` · `g` | Scope (`All`/`Dirs`) · `Fast`/`Deep` · Hidden · Reveal hit in Miller |
+| **Bash Drawer** | `` ` `` · `Ctrl+T` · `Ctrl+C` | Toggle Bash Drawer · Cancel running Bash command (never quits app) |
+| **Bash & Shell** | `Alt+Y` · `Alt+!` · `Alt+B` | Copy Bash output · Fullscreen interactive Bash · Toggle `:` Bash ↔ PowerShell |
 | **Sorting** | `o` / `Shift+O` | Cycle sort for focused pane / opposite pane (Explorer) or tree |
 | **Groups** | `[` / `]` · `1`–`9` · `p` · `Ctrl+G` | Switch group · Jump to pin · Pin/unpin · Assign group |
-| **Navigation** | `Ctrl+O` · `a` · `Bksp` / `u` · `Tab` | Workspace Hub · Open path · Parent folder · Cycle panes |
-| **Search** | `/` · `Ctrl+F` | Instant filename filter (Workbench) · Content search |
-| **Quick Actions** | `y` · `e` · `x` · `!` · `s` · `:` | Copy path(s) · Open OS app · Reveal in FM · Terminal · Tools · PS cmd |
+| **Navigation** | `Ctrl+O` · `a` · `Tab` | Workspace Hub (Smart Places & relink) · Open path · Cycle panes |
+| **Quick Actions** | `y` · `e` · `x` · `!` · `s` · `:` | Copy path(s) · Open OS app · Reveal in FM · External shell · Tools · Ad-hoc cmd |
 | **Multi-Select** | `Space` · `Shift+↑↓` · `v` · `Ctrl+A` · `X` | Mark+next · Range select · Visual mode · Select all · Clear queue (`Ctrl`/`Shift+Click` supported) |
 | **File Ops** | `c` · `m` · `z` · `D` / `Del` · `R` · `n` · `N` | Copy · Move · Zip/Extract · Trash (`f` / `↵` confirm) · Rename · New file (exact ext) · New folder |
 | **Appearance** | `t` · `b` · `w` · `l` · `r` | Cycle palette (`Corgi`/`Darkside`/`Ledger`) · Bar style · Layout mode · Cockpit/Log · Rescan |
-| **System** | `Ctrl+P` · `?` · `Q` · `q` | Command palette · Keymap help · Quit & `cd` · Quit |
+| **System** | `Ctrl+P` · `?` · `Q` · `q` | Command palette (portable fallback for Alt chords) · Keymap help · Quit & `cd` · Quit |
 
 ---
 
@@ -297,8 +347,8 @@ ff() {
 
 | File | Contents |
 |---|---|
-| `bookmarks.json` | Schema v2 store: grouped `[1]`–`[9]` pins, recent roots, frecency counts, archive state, recent Copy/Move destinations, MRU PowerShell history, and UI preferences (`palette`, `bar_form`, `sort_mode`, `active_group`, `explorer_folder_sort`, `explorer_file_sort`, `layout_mode`, `dual_pane_b_path`, `dual_pane_b_sort`). |
-| `tools.json` | Optional user-defined PowerShell aliases, `.ps1` scripts, and external CLI/GUI tools. |
+| `bookmarks.json` | Schema v2 store: grouped `[1]`–`[9]` pins, recent roots, frecency counts, dismissed Smart Places, archive state, recent Copy/Move destinations, MRU command history, and UI preferences (`palette`, `bar_form`, `sort_mode`, `active_group`, `explorer_folder_sort`, `explorer_file_sort`, `layout_mode`, `dual_pane_b_path`, `dual_pane_b_sort`, `command_shell`). |
+| `tools.json` | Optional user-defined Bash commands (`kind: "bash"`), PowerShell aliases, `.ps1` scripts, and external CLI/GUI tools. |
 
 `folio` makes **zero network calls** and collects **zero telemetry**.
 
@@ -309,18 +359,21 @@ ff() {
 ```text
 src/folio/
 ├── models.py            # Entry tree model, instant filter, sibling sort, MarkedQueue
-├── bookmarks.py         # Atomic schema v2 JSON persistence for groups, hub & preferences
+├── fs_safe.py           # Non-blocking access probing, TTL PathHealthCache & UNC/reparse guards
+├── places.py            # Zero-config Smart Places discovery (Quick Access, OneDrive, Git, clipboard)
+├── bookmarks.py         # Atomic schema v2 JSON persistence for groups, hub, relink & preferences
 ├── scanner.py           # Symlink/reparse-safe background MetadataScanner with branch priority
 ├── explorer.py          # Lazy O(1)-dir Miller crawler, drive anchors & anti-hang BFS Root Finder
-├── explorer_widgets.py  # Option 3 MillerParentPane, MillerCurrentPane & ExplorerFilesFinderPane
+├── explorer_widgets.py  # MillerParentPane (with Places rail), MillerCurrentPane & ExplorerFilesFinderPane (with [RG] Match Drawer)
 ├── preview.py           # Bounded text head/tail, binary hex/strings & .zip manifest previewer
-├── search.py            # Background streaming content search (text, binary ASCII/UTF-16LE, OOXML)
+├── search.py            # Unified Search 2.0 (ext:, ReDoS-safe regex, rg fast-path, PDF/OOXML/hex & Match-Centered previews)
+├── bash_runner.py       # Git Bash/WSL/POSIX detection, single-pass POSIX quoting, CWE-150 ANSI filter & EXIT-trap streaming runner
 ├── actions.py           # Cross-platform clipboard & argv-list-only OS handoff seams
 ├── fileops.py           # Pre-flight Copy/Move/Zip/Extract/Trash/Rename/Mkdir planner & worker
-├── tools.py             # Windows PowerShell $PROFILE alias, .ps1 script & CLI tool runner
+├── tools.py             # Bash-first & Windows PowerShell $PROFILE alias, .ps1 script & CLI tool runner
 ├── themes.py            # Corgi (default), Darkside, and Ledger semantic palettes & bar styles
-├── widgets.py           # QuickDock, FolioTree, SecondaryFolderPane, DossierInspector, CockpitConsole, EventLog & KeyLegendBar
-├── op_modals.py         # Review modals, Workspace Hub, Tool Launcher, Output Viewer & HelpModal
+├── widgets.py           # QuickDock (with Drives strip), FolioTree, SecondaryFolderPane, DossierInspector, CockpitConsole, BashDrawer, EventLog & KeyLegendBar
+├── op_modals.py         # PathJumpModal, Review modals, Workspace Hub, Tool Launcher, Output Viewer & HelpModal
 └── app.py               # FolioApp controller, keybindings, Command Palette & CLI entry point
 ```
 
@@ -328,7 +381,7 @@ src/folio/
 
 ## Development & Testing
 
-Install development dependencies and run the full test suite (113 unit and Textual Pilot integration tests):
+Install development dependencies and run the full test suite (442 unit and Textual Pilot integration tests across 26 files):
 
 ```bash
 pip install -e ".[dev]"
