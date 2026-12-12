@@ -10,11 +10,13 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Callable, Sequence
 
 from folio.bash_runner import (
     BashBackend,
+    _PLACEHOLDER_RE as _BASH_PLACEHOLDER_RE,
+    _looks_windows_path,
     build_bash_command_argv,
     detect_bash_backend,
     expand_bash_placeholders,
@@ -204,6 +206,72 @@ def _expand_pwsh_command_inline(command: str, target: ToolTarget) -> str:
     return out
 
 
+def _expand_bash_tool_args(
+    args: Sequence[str],
+    target: ToolTarget,
+    backend_kind: str,
+) -> list[str]:
+    """Single-pass POSIX-quoted expansion for `kind='bash'` trailing `spec.args` (WSL-aware)."""
+    items = target.effective_items
+    if "\0" in target.path or "\0" in target.directory or any("\0" in p for p in items):
+        raise ToolError("Bash tool path cannot contain a NUL character")
+
+    if not target.path:
+        name_val, stem_val = "", ""
+    elif backend_kind in {"git-bash", "wsl"} or _looks_windows_path(target.path):
+        wp = PureWindowsPath(target.path)
+        name_val = wp.name or target.path
+        stem_val = wp.stem or name_val
+    else:
+        pp = PurePosixPath(target.path)
+        name_val = pp.name or target.path
+        stem_val = pp.stem or name_val
+
+    def _prep(value: str) -> str:
+        if backend_kind == "wsl" and value:
+            translated = to_wsl_path(value)
+            if translated:
+                return translated
+        return value
+
+    def _replace_raw(match: re.Match[str]) -> str:
+        tok = match.group(0)
+        if tok == "{path}":
+            return _prep(target.path)
+        if tok == "{dir}":
+            return _prep(target.directory)
+        if tok == "{name}":
+            return name_val
+        if tok == "{stem}":
+            return stem_val
+        if tok == "{marked}":
+            if not items:
+                raise ToolError("No files or folders selected or marked")
+            return " ".join(_prep(p) for p in items)
+        raw_idx = match.group(1)
+        if raw_idx is None or not raw_idx.isascii() or not raw_idx.isdigit():
+            raise ToolError(f"Invalid marked index placeholder: {tok}")
+        idx = int(raw_idx)
+        if idx < 0 or idx >= len(items):
+            raise ToolError(f"Not enough marked items for this tool ({tok})")
+        return _prep(items[idx])
+
+    quoted: list[str] = []
+    for arg in args:
+        if "\0" in arg:
+            raise ToolError("Bash tool argument cannot contain a NUL character")
+        if arg == "{marked}":
+            if not items:
+                raise ToolError("No files or folders selected or marked")
+            quoted.extend(shlex.quote(_prep(p)) for p in items)
+        else:
+            expanded = _BASH_PLACEHOLDER_RE.sub(_replace_raw, arg)
+            if "\0" in expanded:
+                raise ToolError("Expanded argument contains an invalid NUL character")
+            quoted.append(shlex.quote(expanded))
+    return quoted
+
+
 def build_tool_argv(
     spec: ToolSpec,
     target: ToolTarget,
@@ -244,16 +312,10 @@ def build_tool_argv(
             )
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
-        expanded_args = _expand_tokens(spec.args, target) if spec.args else []
-        quoted_parts: list[str] = []
-        for arg in expanded_args:
-            if "\0" in arg:
-                raise ToolError("Bash tool argument cannot contain a NUL character")
-            val = to_wsl_path(arg) if backend.kind == "wsl" else ""
-            quoted_parts.append(shlex.quote(val or arg))
+        quoted_parts = _expand_bash_tool_args(spec.args, target, backend.kind) if spec.args else []
         bash_expr = f"{cmd_part} {' '.join(quoted_parts)}".strip()
         if spec.mode == "interactive" and spec.pause_on_exit:
-            bash_expr += "; printf '\\nPress Enter to return to folio...'; read -r _"
+            bash_expr += "\n__folio_ec=$?; printf '\\nPress Enter to return to folio...'; read -r _ || true; exit $__folio_ec"
         try:
             argv = build_bash_command_argv(backend, bash_expr, cwd=cwd)
         except ValueError as exc:

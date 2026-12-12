@@ -1172,3 +1172,132 @@ def test_build_tool_argv_preserves_argv_pwsh_alias_and_ps1_with_bash_backend_kwa
     # 4. Unsupported kind still raises ToolError
     with pytest.raises(ToolError, match="Unsupported tool kind"):
         build_tool_argv(ToolSpec("bad", "Bad", "fish", "capture", command="ls"), target, bash_backend=None)
+
+
+def test_build_tool_argv_bash_args_single_pass_wsl_composite_and_pause_newline(tmp_path: Path):
+    """F-12 & F-16: Single-pass Bash spec.args avoids double expansion, translates composite WSL args, and separates interactive pause with newline."""
+    from folio.bash_runner import BashBackend, detect_bash_backend
+    from folio.tools import ToolSpec, ToolTarget, build_adhoc_bash_spec, build_tool_argv, run_tool_capture
+
+    # F-12: path containing literal `{dir}` must not be re-expanded in spec.args
+    tricky_dir = tmp_path / "dir_{dir}"
+    tricky_dir.mkdir()
+    note = tricky_dir / "note.txt"
+    note.write_text("SAFE_CONTENT\n", encoding="utf-8")
+    target = ToolTarget(path=str(note), kind="file", directory=str(tricky_dir), marked=(str(note),))
+    backend = detect_bash_backend()
+    assert backend is not None
+
+    spec_cat = build_adhoc_bash_spec("cat", mode="capture")
+    argv_cat, cwd_cat = build_tool_argv(spec_cat, target, bash_backend=backend)
+    res_cat = run_tool_capture(spec_cat.label, argv_cat, cwd_cat)
+    assert res_cat.returncode == 0
+    assert res_cat.stdout == "SAFE_CONTENT\n"
+
+    # F-12: composite WSL arg `--file={path}` translates Windows drive path cleanly (and quotes spaces)
+    wsl_backend = BashBackend(kind="wsl", executable=r"C:\Windows\System32\wsl.exe", label="WSL")
+    win_target = ToolTarget(
+        path=r"C:\Users\dev\my file.txt",
+        kind="file",
+        directory=r"C:\Users\dev",
+        marked=(r"C:\Users\dev\my file.txt",),
+    )
+    spec_wsl = ToolSpec("wsl-tool", "WSL Tool", "bash", "capture", command="tool", args=("--file={path}", "--name={name}"))
+    argv_wsl, _ = build_tool_argv(spec_wsl, win_target, bash_backend=wsl_backend)
+    assert "'--file=/mnt/c/Users/dev/my file.txt'" in argv_wsl[-1]
+    assert "'--name=my file.txt'" in argv_wsl[-1]
+
+    # F-16: interactive pause_on_exit works with trailing `;` and `# comment`
+    for cmd_str in ("echo ok;", "echo ok # trailing comment"):
+        spec_int = ToolSpec("pause-test", "Pause", "bash", "interactive", command=cmd_str, args=(), pause_on_exit=True)
+        argv_int, cwd_int = build_tool_argv(spec_int, target, bash_backend=backend)
+        res_int = run_tool_capture(spec_int.label, argv_int, cwd_int)
+        assert res_int.returncode == 0
+        assert "ok" in res_int.stdout
+        assert "Press Enter to return to folio" in res_int.stdout
+
+
+def test_bash_runner_prespawn_on_finish_no_deadlock_sigterm_trapped_child_and_path_hygiene(tmp_path: Path):
+    """F-13, F-14, F-19: Pre-spawn on_finish releases lock, SIGTERM-trapped child is SIGKILLed, and path/sentinel edge cases hold."""
+    from folio.bash_runner import BashRunner, detect_bash_backend, from_wsl_path, to_wsl_path
+
+    backend = detect_bash_backend()
+    assert backend is not None
+
+    # F-19: to_wsl_path rejects //server/share; from_wsl_path uses \Z and ignores CR/LF
+    assert to_wsl_path("//server/share") == ""
+    assert from_wsl_path("/mnt/c\n") == "/mnt/c\n"
+    assert from_wsl_path("/mnt/c/foo\n") == "/mnt/c/foo\n"
+
+    # F-19: multiline directory name does not leak sentinel text
+    nl_dir = tmp_path / "dir_a\ndir_b"
+    nl_dir.mkdir()
+    r_nl = BashRunner()
+    nl_chunks: list[str] = []
+    res_nl = r_nl.run_command(
+        backend,
+        f"cd {shlex.quote(str(nl_dir))} && echo inside",
+        str(tmp_path),
+        generation=1,
+        on_output=lambda _g, c: nl_chunks.append(c),
+    )
+    assert res_nl.returncode == 0
+    assert res_nl.cwd == str(tmp_path)
+    assert "__FOLIO_CWD_" not in "\n".join(nl_chunks)
+    assert "__FOLIO_CWD_" not in r_nl.plain_history_text()
+
+    # F-13: on_finish calling plain_history_text() on pre-spawn cancelled gen never deadlocks
+    r_lock = BashRunner()
+    r_lock.cancel(up_to_generation=5)
+    lock_done = threading.Event()
+
+    def _reentrant_finish(res):
+        assert res.cancelled is True
+        _ = r_lock.plain_history_text()
+        lock_done.set()
+
+    t_lock = threading.Thread(
+        target=lambda: r_lock.run_command(backend, "echo nope", str(tmp_path), generation=5, on_finish=_reentrant_finish),
+        daemon=True,
+    )
+    t_lock.start()
+    assert lock_done.wait(timeout=2.0), "Pre-spawn on_finish deadlocked on BashRunner._lock"
+    t_lock.join(timeout=2.0)
+    assert not t_lock.is_alive()
+
+    # F-14: descendant trapping SIGTERM is escalated to SIGKILL cleanly without pipe hang
+    r_trap = BashRunner()
+    pid_file = tmp_path / "trapped.pid"
+    trap_done = threading.Event()
+    trap_res: list[object] = []
+
+    def _run_trapped():
+        res = r_trap.run_command(
+            backend,
+            f"(trap '' TERM; sleep 15 & echo $! > {shlex.quote(str(pid_file))}; wait)",
+            str(tmp_path),
+            generation=1,
+        )
+        trap_res.append(res)
+        trap_done.set()
+
+    t_trap = threading.Thread(target=_run_trapped, daemon=True)
+    t_trap.start()
+    deadline = time.monotonic() + 3.0
+    while time.monotonic() < deadline and not (pid_file.exists() and pid_file.read_text(encoding="utf-8").strip()):
+        time.sleep(0.03)
+    child_pid = int(pid_file.read_text(encoding="utf-8").strip())
+    assert r_trap.cancel() is True
+    assert trap_done.wait(timeout=3.0), "SIGKILL escalation failed on SIGTERM-trapped descendant"
+    t_trap.join(timeout=1.0)
+    # Verify trapped grandchild is dead (allow brief kernel reap)
+    reap_deadline = time.monotonic() + 1.0
+    alive = True
+    while time.monotonic() < reap_deadline:
+        try:
+            os.kill(child_pid, 0)
+            time.sleep(0.03)
+        except ProcessLookupError:
+            alive = False
+            break
+    assert not alive, f"Trapped grandchild PID {child_pid} survived BashRunner.cancel()"

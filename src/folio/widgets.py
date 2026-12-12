@@ -2406,11 +2406,11 @@ class BashDrawer(Vertical):
         elif delta > 0:
             if self._history_index == -1:
                 return
-            if self._history_index == 0:
+            if not history or self._history_index <= 0:
                 self._history_index = -1
                 new_val = self._history_draft
             else:
-                self._history_index -= 1
+                self._history_index = min(len(history) - 1, self._history_index - 1)
                 new_val = history[self._history_index]
         else:
             return

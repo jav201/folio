@@ -109,8 +109,8 @@ class BashRunResult:
     - Resolves `backend = bash_backend if bash_backend is not None else detect_bash_backend(platform_name=platform_name, which=which)`; raises `ToolError` if None.
     - Rejects empty/NUL `spec.command`.
     - Expands `spec.command` via `expand_bash_placeholders(..., path=target.path, dir_path=target.directory, marked=target.effective_items, backend_kind=backend.kind)` (catching `ValueError` -> `ToolError`).
-    - For non-empty `spec.args`: expands via `_expand_tokens(spec.args, target)`, translates Windows drive paths via `to_wsl_path` when `backend.kind == "wsl"`, quotes each with `shlex.quote`, and joins onto `cmd_part`.
-    - If `spec.mode == "interactive" and spec.pause_on_exit`: appends `; printf '\nPress Enter to return to folio...'; read -r _`.
+    - For non-empty `spec.args`: performs single-pass POSIX/WSL placeholder expansion (`_expand_bash_tool_args`) so paths containing `{dir}`/`{path}` are never double-expanded and composite WSL args like `--file={path}` translate cleanly, quoting each arg via `shlex.quote`.
+    - If `spec.mode == "interactive" and spec.pause_on_exit`: appends `\nprintf '\nPress Enter to return to folio...'; read -r _` (newline-separated so trailing `;` or `# comment` never breaks syntax).
     - Builds argv via `build_bash_command_argv(backend, bash_expr, cwd=cwd)` (catching `ValueError` -> `ToolError`).
   - Preserves 100% existing `argv`/`pwsh_alias`/`ps1` behavior.
 
@@ -188,7 +188,7 @@ class BashRunResult:
   - Echoes `$ <cleaned>` into drawer, cancels previous runner generation, bumps `self.bash_generation += 1`, sets `self.bash_running = True`, records `start_cwd = self.bash_cwd or self._active_bash_dir()`, refreshes header, spawns daemon worker thread running `self.bash_runner.run_command(...)` posting `BashOutputMessage` & `BashFinishedMessage` via `call_from_thread`.
 - `on_bash_output_message` / `on_bash_finished_message`:
   - Discard stale `message.generation != self.bash_generation`.
-  - On finish: sets `self.bash_running = False`, `self.bash_last_exit = result.returncode`. If `result.error`, appends error line to drawer and logs error. Updates `self.bash_cwd = result.cwd or self.bash_cwd`. Syncs Explorer via `_explorer_load_dir(new_cwd)` ONLY when `self.view_mode == "explorer"`, `_safe_norm_key(new_cwd) != _safe_norm_key(result.start_cwd)`, `_safe_norm_key(new_cwd) != _safe_norm_key(self.explorer_dir)`, `safe_is_dir(new_cwd)`, and `self.health_cache.get(new_cwd) not in {"denied", "offline"}` — preserving `#bash-input` focus!
+  - On finish: sets `self.bash_running = False`, `self.bash_last_exit = result.returncode`. If `result.error`, appends error line to drawer and logs error. Updates `self.bash_cwd = result.cwd or self.bash_cwd`. When `_safe_norm_key(new_cwd) != _safe_norm_key(result.start_cwd)` and `safe_is_dir(new_cwd)` and `self.health_cache.get(new_cwd) not in {"denied", "offline"}`: syncs `pane_b_load_dir(new_cwd)` if `self._is_pane_b_active()` (when different from `pane_b_dir`), else syncs `_explorer_load_dir(new_cwd)` if `self.view_mode == "explorer"` (when different from `explorer_dir`) — preserving `#bash-input` focus!
 - `action_bash_cancel(self) -> None`:
   - Guards `if isinstance(self.screen, ModalScreen): return`.
   - If `self.bash_running`: bumps `self.bash_generation` / cancels `self.bash_runner.cancel(up_to_generation=self.bash_generation)`, sets `self.bash_running = False`, appends `^C [cancelled]` to drawer, logs warning, refreshes header. Never quits `FolioApp`!
@@ -199,7 +199,7 @@ class BashRunResult:
 - `action_open_fullscreen_bash(self) -> None`:
   - Guards `if isinstance(self.screen, ModalScreen): return`.
   - Checks `self.bash_backend` (logs honest warning if missing).
-  - Resolves healthy `cwd` via `safe_is_dir` (skipping cached offline/denied paths, falling back to `_safe_cwd()` or logging warning before `suspend()`).
+  - Resolves healthy `cwd` from `self.bash_cwd` when `self.bash_drawer_open` is `True`, else from `self._active_bash_dir()` (validated via `safe_is_dir`, skipping cached offline/denied paths, falling back to `_safe_cwd()` or logging warning before `suspend()`).
   - Calls `with self.suspend(): subprocess.run(argv, cwd=launch_cwd, check=False)`, catching `(SuspendNotSupported, OSError, ValueError)` cleanly and logging honest warning without crashing (`F-6`). Rescans on clean return.
 - `action_toggle_command_shell(self) -> None`:
   - Guards `if isinstance(self.screen, ModalScreen): return`.

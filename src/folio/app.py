@@ -6517,16 +6517,22 @@ class FolioApp(App[None]):
             self.bash_cwd = new_cwd
 
         if (
-            self.view_mode == "explorer"
-            and new_cwd
+            new_cwd
             and _safe_norm_key(new_cwd) != _safe_norm_key(res.start_cwd)
-            and _safe_norm_key(new_cwd) != _safe_norm_key(self.explorer_dir)
             and self.health_cache.get(new_cwd) not in {"denied", "offline"}
             and safe_is_dir(new_cwd)
         ):
             had_bash_focus = getattr(self.focused, "id", "") == "bash-input"
-            self._explorer_load_dir(new_cwd, refresh=True)
-            if had_bash_focus:
+            synced = False
+            if self._is_pane_b_active():
+                if _safe_norm_key(new_cwd) != _safe_norm_key(self.pane_b_dir):
+                    self.pane_b_load_dir(new_cwd, refresh=True)
+                    synced = True
+            elif self.view_mode == "explorer":
+                if _safe_norm_key(new_cwd) != _safe_norm_key(self.explorer_dir):
+                    self._explorer_load_dir(new_cwd, refresh=True)
+                    synced = True
+            if synced and had_bash_focus:
                 try:
                     self.query_one("#bash-input", Input).focus()
                 except Exception:
@@ -6594,7 +6600,7 @@ class FolioApp(App[None]):
                 severity="warning",
             )
             return
-        cand = self.bash_cwd or self._active_bash_dir()
+        cand = self.bash_cwd if (self.bash_drawer_open and self.bash_cwd) else self._active_bash_dir()
         launch_cwd = ""
         if cand and self.health_cache.get(cand) not in {"denied", "offline"} and safe_is_dir(cand):
             launch_cwd = cand

@@ -1429,3 +1429,81 @@ async def test_command_palette_registers_bash_actions_and_keeps_adhoc_pwsh(tmp_p
                 assert any(hasattr(cls, f"action_{action_name}") for cls in owners), (
                     f"Phantom keymap entry in '{section_title}': {key_lbl!r} -> action_{action_name}"
                 )
+
+
+@pytest.mark.asyncio
+async def test_e5_regressions_alt_bang_active_dir_pane_b_cd_sync_and_shrunk_history(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """F-15, F-17, F-18: Alt+! uses active dir when drawer closed, Dual Split Pane B cd syncs Pane B not Pane A, and step_history guards shrunk history."""
+    ws = _build_bash_workspace(tmp_path)
+    app = _make_app(tmp_path, ws, explore=True)
+    launched_cwds: list[str] = []
+
+    async with app.run_test(size=(120, 34), notifications=False) as pilot:
+        await _wait_for_scan(app, pilot)
+        drawer = app.query_one("#bash-drawer", widgets_mod.BashDrawer)
+        inp = drawer.query_one("#bash-input", Input)
+
+        # F-18: step_history(+1, []) after stepping up must not raise IndexError and must restore draft
+        await pilot.press("grave_accent")
+        await pilot.pause()
+        inp.value = "my_draft"
+        await pilot.pause()
+        drawer.step_history(-1, ["cmd_new", "cmd_old"])
+        assert inp.value == "cmd_new"
+        drawer.step_history(-1, ["cmd_new", "cmd_old"])
+        assert inp.value == "cmd_old"
+        drawer.step_history(+1, [])
+        assert inp.value == "my_draft"
+
+        # Run cd sub, close drawer, navigate Explorer to `other`, then verify Alt+! uses `other` (F-15)
+        inp.value = "cd sub"
+        await pilot.press("enter")
+        await _wait_for_bash(app, pilot, timeout=5.0)
+        assert Path(app.bash_cwd).resolve() == (ws / "sub").resolve()
+        await pilot.press("escape")
+        await pilot.pause()
+        assert app.bash_drawer_open is False
+
+        app._explorer_load_dir(str(ws / "other"), refresh=True)
+        await pilot.pause()
+        assert Path(app.explorer_dir).resolve() == (ws / "other").resolve()
+
+        from contextlib import contextmanager
+
+        @contextmanager
+        def _fake_suspend():
+            yield
+
+        def _fake_run(argv, cwd=None, **_kw):
+            launched_cwds.append(str(cwd))
+            return SimpleNamespace(returncode=0)
+
+        monkeypatch.setattr(app, "suspend", _fake_suspend)
+        monkeypatch.setattr(app_mod.subprocess, "run", _fake_run)
+        monkeypatch.setattr(app, "action_rescan", lambda: None)
+
+        await pilot.press("alt+!")
+        await pilot.pause()
+        assert launched_cwds == [str((ws / "other").resolve())]
+
+        # F-17: Dual Split Pane B active in Explorer -> cd sub syncs Pane B without overwriting Pane A (`other`)
+        pane_b = await _open_dual_split_and_focus_pane_b(app, pilot)
+        app.pane_b_load_dir(str(ws), refresh=True)
+        pane_b.focus()
+        await pilot.pause()
+        assert app._is_pane_b_active() is True
+        assert Path(app.explorer_dir).resolve() == (ws / "other").resolve()
+        assert Path(app.pane_b_dir).resolve() == ws.resolve()
+
+        await pilot.press("grave_accent")
+        await pilot.pause()
+        assert Path(app.bash_cwd).resolve() == ws.resolve()
+        inp.value = "cd sub"
+        await pilot.press("enter")
+        await _wait_for_bash(app, pilot, timeout=5.0)
+        assert Path(app.pane_b_dir).resolve() == (ws / "sub").resolve()
+        assert Path(app.explorer_dir).resolve() == (ws / "other").resolve()
+        assert app.focused is inp

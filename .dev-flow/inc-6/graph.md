@@ -208,10 +208,10 @@ FolioApp.on_bash_finished_message
 req: R-BASH-007
 in: FolioApp self; BashFinishedMessage message
 out: None
-func: discards stale-generation finished results, updates bash_running and last_exit, syncs bash_cwd, and loads Explorer directory only when cwd actually changed from start_cwd to a healthy directory preserving #bash-input focus
+func: discards stale-generation finished results, updates bash_running and last_exit, syncs bash_cwd, and loads active Pane B or Explorer directory only when cwd actually changed from start_cwd to a healthy directory preserving #bash-input focus
 module: src/folio/app.py
 modify: [Data: FolioApp.bash_running] (replace); [Data: FolioApp.bash_cwd] (replace)
-examples: (T-201) finished `cd sub` result -> updates `bash_cwd` and syncs Explorer without stealing focus; plain `echo hi` leaves Explorer unchanged
+examples: (T-201) finished `cd sub` result -> updates `bash_cwd` and syncs active Pane B or Explorer without stealing focus; plain `echo hi` leaves panes unchanged
 
 FolioApp.action_bash_cancel
 req: R-BASH-007

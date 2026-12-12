@@ -53,7 +53,7 @@
 ### R-BASH-007 Live Bash drawer submission, streaming, Ctrl+C cancellation, Alt+Y copy, and unmount cleanup
 
 - **Story:** US-8
-- **Statement:** When the operator submits a command in the Bash drawer input, requests cancellation with Ctrl+C, copies output with Alt+Y outside modal screens, or unmounts the application, the system shall route input submission to asynchronous streaming with generation guards, sync Explorer only on real working directory changes to healthy folders, stop the active process group or clear idle input without quitting the application, copy plain output text safely, and terminate running child processes on unmount.
+- **Statement:** When the operator submits a command in the Bash drawer input, requests cancellation with Ctrl+C, copies output with Alt+Y outside modal screens, or unmounts the application, the system shall route input submission to asynchronous streaming with generation guards, sync active Pane B or Explorer only on real working directory changes to healthy folders, stop the active process group or clear idle input without quitting the application, copy plain output text safely, and terminate running child processes on unmount.
 - **Pass threshold:** 5/5 live drawer execution, cancel, copy, and unmount invariants
 - **Negative control:** a mutant that skips stopping the active Bash runner on Ctrl+C or skips process termination on unmount
 

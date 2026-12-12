@@ -27,7 +27,7 @@ OUTPUT_BATCH_INTERVAL_S = 0.04
 
 _WIN_STUB_MARKERS = ("\\system32\\", "\\syswow64\\", "\\sysnative\\", "\\windowsapps\\")
 _WIN_DRIVE_RE = re.compile(r"^(?:\\\\\?\\)?([A-Za-z]):(?:[\\/](.*))?$")
-_WSL_MNT_RE = re.compile(r"^/mnt/([A-Za-z])(?:/(.*))?$")
+_WSL_MNT_RE = re.compile(r"^/mnt/([A-Za-z])(?:/(.*))?\Z")
 _PLACEHOLDER_RE = re.compile(r"\{(?:path|dir|name|stem|marked|marked\[([^\]]*)\])\}")
 
 # Multi-stage CWE-150 ANSI sanitization regexes (linear-time, no catastrophic backtracking)
@@ -177,6 +177,8 @@ def to_wsl_path(win_path: str) -> str:
         return ""
     if "\x00" in win_path or "\r" in win_path or "\n" in win_path:
         return ""
+    if win_path.startswith("//"):
+        return ""
     if win_path.startswith("/"):
         return win_path
     m = _WIN_DRIVE_RE.match(win_path)
@@ -194,7 +196,7 @@ def to_wsl_path(win_path: str) -> str:
 
 def from_wsl_path(wsl_path: str) -> str:
     """Translate single-letter /mnt/<drive>/... paths back to <DRIVE>:\\...; leave other paths untouched."""
-    if not wsl_path:
+    if not wsl_path or "\x00" in wsl_path or "\r" in wsl_path or "\n" in wsl_path:
         return wsl_path
     m = _WSL_MNT_RE.match(wsl_path)
     if not m:
@@ -342,21 +344,61 @@ def _terminate_process_tree(proc: subprocess.Popen[bytes]) -> bool:
         return True
 
     # POSIX: signal entire process group created via start_new_session=True
+    pgid: int | None = None
     try:
         pgid = os.getpgid(proc.pid)
-        os.killpg(pgid, signal.SIGTERM)
     except (ProcessLookupError, PermissionError, OSError):
+        pgid = None
+
+    if pgid is not None:
+        try:
+            os.killpg(pgid, signal.SIGTERM)
+        except (ProcessLookupError, PermissionError, OSError):
+            try:
+                proc.terminate()
+            except OSError:
+                pass
+    else:
         try:
             proc.terminate()
         except OSError:
             pass
+
+    deadline = time.monotonic() + 0.25
     try:
         proc.wait(timeout=0.25)
     except subprocess.TimeoutExpired:
-        try:
-            pgid = os.getpgid(proc.pid)
-            os.killpg(pgid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError, OSError):
+        pass
+
+    # If the parent shell exited quickly on SIGTERM, check whether any descendant
+    # in the process group trapped/ignored SIGTERM and is still holding stdout open.
+    group_alive = False
+    if pgid is not None:
+        while True:
+            try:
+                os.killpg(pgid, 0)
+            except ProcessLookupError:
+                group_alive = False
+                break
+            except PermissionError:
+                group_alive = False
+                break
+            except OSError:
+                group_alive = False
+                break
+            group_alive = True
+            rem = deadline - time.monotonic()
+            if rem <= 0:
+                break
+            time.sleep(min(0.02, rem))
+
+    if proc.poll() is None or group_alive:
+        if pgid is not None:
+            try:
+                os.killpg(pgid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError, OSError):
+                pass
+        if proc.poll() is None:
             try:
                 proc.kill()
             except OSError:
@@ -402,9 +444,10 @@ class BashRunner:
     ) -> BashRunResult:
         """Execute `command` via argv-list Popen, streaming sanitized output and tracking cwd via EXIT trap."""
         start_cwd = cwd or ""
+        cancelled_early: BashRunResult | None = None
         with self._lock:
             if generation <= self._cancel_before_gen:
-                res = BashRunResult(
+                cancelled_early = BashRunResult(
                     generation=generation,
                     command=command,
                     returncode=-1,
@@ -412,15 +455,18 @@ class BashRunner:
                     start_cwd=start_cwd,
                     cancelled=True,
                 )
-                if on_finish is not None:
-                    on_finish(res)
-                return res
-            self._active_gen = max(self._active_gen, generation)
+            else:
+                self._active_gen = max(self._active_gen, generation)
+        if cancelled_early is not None:
+            if on_finish is not None:
+                on_finish(cancelled_early)
+            return cancelled_early
 
         sentinel = f"__FOLIO_CWD_{secrets.token_hex(8)}__"
         sentinel_re = re.compile(re.escape(sentinel) + r":([^\r\n]*):" + re.escape(sentinel))
         wrapped = (
-            f"__folio_emit_cwd() {{ local __ec=$?; builtin printf '\\n%s:%s:%s\\n' '{sentinel}' \"$PWD\" '{sentinel}'; exit $__ec; }}\n"
+            f"__folio_emit_cwd() {{ local __ec=$?; case \"$PWD\" in *$'\\n'*|*$'\r'*) ;; *) "
+            f"builtin printf '\\n%s:%s:%s\\n' '{sentinel}' \"$PWD\" '{sentinel}';; esac; exit $__ec; }}\n"
             f"trap __folio_emit_cwd EXIT\n"
             f"{command}\n"
         )
