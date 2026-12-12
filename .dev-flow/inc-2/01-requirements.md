@@ -25,16 +25,16 @@
 ### R-FO-001 Safe file operation planning on network and restricted paths
 
 - **Story:** US-3
-- **Statement:** If copy, move, zip, or extract planning encounters a permission, runtime, or operating-system error during path probing or resolution, then the system shall raise a structured file-operation error instead of an unhandled system exception.
+- **Statement:** If copy, move, zip, or extract planning encounters an empty, NUL-containing, symlink-loop, permission, runtime, or operating-system error during path probing or resolution, then the system shall return an uncommittable structured plan with an error reason instead of raising an unhandled exception.
 - **Pass threshold:** 4/4 planning operations
 - **Negative control:** a mutant that lets raw path resolution errors escape transfer planning unhandled
 
 ### R-FO-002 Safe single-item mutations and trash on restricted paths
 
 - **Story:** US-3
-- **Statement:** If rename, create folder, create file, or trash receives an empty, NUL-containing, or permission-failing path, then the system shall reject the operation cleanly with a structured file-operation error without crashing.
+- **Statement:** If rename, create folder, create file, or trash receives an empty, NUL-containing, or permission-failing path, then the system shall reject rename and creation with a structured file-operation error and record trash failures cleanly without raising or touching the working directory.
 - **Pass threshold:** 4/4 mutation operations
-- **Negative control:** a mutant that lets permission errors escape folder creation unhandled
+- **Negative control:** a mutant that lets permission errors escape folder creation unhandled or trashes the working directory on an empty path
 
 ### R-QD-001 Non-blocking QuickDock pin availability rendering
 
@@ -108,6 +108,7 @@
 | safe_create_file | src/folio/fileops.py | R-FO-002 |
 | send_to_trash | src/folio/fileops.py | R-FO-002 |
 | QuickDock | src/folio/widgets.py | R-QD-001, R-QD-002 |
+| QuickDock.action_activate_item | src/folio/widgets.py | R-QD-001 |
 | FolioTree | src/folio/widgets.py | R-WB-001, R-WB-002 |
 | SecondaryFolderPane | src/folio/widgets.py | R-PB-001, R-PB-002 |
 | FolioApp | src/folio/app.py | R-QD-002, R-QD-003, R-PB-003 |
