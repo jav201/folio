@@ -812,7 +812,15 @@ def _is_safe_zip_member(dest_resolved: Path, member_name: str, *, is_dir: bool =
         return (True, dest_resolved) if is_dir else (False, dest_resolved)
     try:
         dest_real = dest_resolved.resolve()
-        candidate = (dest_real.joinpath(*parts)).resolve()
+        cur = dest_real
+        for part in parts:
+            cur = cur / part
+            cur_st = safe_stat(cur, follow_symlinks=False)
+            if cur_st is not None and (
+                stat.S_ISLNK(cur_st.st_mode) or bool(getattr(cur_st, "st_reparse_tag", 0))
+            ):
+                return (False, dest_resolved)
+        candidate = cur.resolve()
         dest_key = norm_key(str(dest_real))
         cand_key = norm_key(str(candidate))
         common = os.path.commonpath((dest_key, cand_key))

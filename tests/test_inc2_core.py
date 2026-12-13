@@ -264,12 +264,17 @@ def test_r_bk_001_relink_with_deleted_cwd_and_relative_old_path_does_not_crash(
     )
     store = BookmarkStore(storage_path=store_file)
 
-    ephemeral = tmp_path / "ephemeral_cwd"
-    with _deleted_cwd(ephemeral):
-        # Deleted cwd with relative old_path must raise ValueError (not FileNotFoundError)
+    if os.name != "nt":
+        ephemeral = tmp_path / "ephemeral_cwd"
+        with _deleted_cwd(ephemeral):
+            # Deleted cwd with relative old_path must raise ValueError (not FileNotFoundError)
+            with pytest.raises(ValueError):
+                store.relink_path("rel_old_path", str(valid_resolved))
+            # Relinking an existing absolute pin while a stored relative pin exists must succeed cleanly
+            summary = store.relink_path(str(old_abs_offline), str(valid_resolved))
+    else:
         with pytest.raises(ValueError):
             store.relink_path("rel_old_path", str(valid_resolved))
-        # Relinking an existing absolute pin while a stored relative pin exists must succeed cleanly
         summary = store.relink_path(str(old_abs_offline), str(valid_resolved))
 
     assert summary.offline is False

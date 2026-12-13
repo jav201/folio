@@ -480,9 +480,14 @@ class BashRunner:
 
         sentinel = f"__FOLIO_CWD_{secrets.token_hex(8)}__"
         sentinel_re = re.compile(re.escape(sentinel) + r":([^\r\n]*):" + re.escape(sentinel))
+        if backend.kind == "git-bash":
+            pwd_expr = '__p="$(builtin pwd -W 2>/dev/null || builtin printf \'%s\' "$PWD")"'
+        else:
+            pwd_expr = '__p="$PWD"'
         wrapped = (
-            f"__folio_emit_cwd() {{ local __ec=$?; case \"$PWD\" in *$'\\n'*|*$'\r'*) ;; *) "
-            f"builtin printf '\\n%s:%s:%s\\n' '{sentinel}' \"$PWD\" '{sentinel}';; esac; exit $__ec; }}\n"
+            f"__folio_emit_cwd() {{ local __ec=$?; local __p; {pwd_expr}; "
+            f"case \"$__p\" in *$'\\n'*|*$'\\r'*) ;; *) "
+            f"builtin printf '\\n%s:%s:%s\\n' '{sentinel}' \"$__p\" '{sentinel}';; esac; exit $__ec; }}\n"
             f"trap __folio_emit_cwd EXIT\n"
             f"{command}\n"
         )
@@ -648,7 +653,7 @@ class BashRunner:
             if backend.kind == "wsl" and (_looks_windows_path(start_cwd) or os.name == "nt"):
                 cand = from_wsl_path(cand)
             elif backend.kind == "git-bash" and (_looks_windows_path(start_cwd) or os.name == "nt"):
-                cand = from_msys_path(cand)
+                cand = os.path.normpath(from_msys_path(cand))
             if safe_is_dir(cand):
                 resolved_cwd = cand
 

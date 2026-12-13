@@ -538,7 +538,10 @@ def test_r_pl_002_parse_lnk_target_rejects_truncated_corrupt_and_force_no_link_i
     assert places.parse_lnk_target(b"\xde\xad\xbe\xef" * 30) is None
 
 
-def test_r_pl_002_discover_quick_access_local_lnk_filtering_and_bounds(tmp_path: Path) -> None:
+def test_r_pl_002_discover_quick_access_local_lnk_filtering_and_bounds(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     places = _places()
     recent = tmp_path / "Recent"
     recent.mkdir()
@@ -566,6 +569,18 @@ def test_r_pl_002_discover_quick_access_local_lnk_filtering_and_bounds(tmp_path:
 
     if _is_non_root():
         os.chmod(locked_dir, 0o000)
+    else:
+        locked_key = norm_key(str(locked_dir))
+        orig_scandir = os.scandir
+
+        def _deny_locked(target: Any = "."):
+            raw = str(os.fspath(target))
+            stripped = ("\\\\" + raw[8:]) if raw.startswith("\\\\?\\UNC\\") else (raw[4:] if raw.startswith("\\\\?\\") else raw)
+            if norm_key(stripped) == locked_key:
+                raise PermissionError(errno.EACCES, "Permission denied", raw)
+            return orig_scandir(target)
+
+        monkeypatch.setattr(os, "scandir", _deny_locked)
     try:
         found = places.discover_quick_access_places(recent_dir=recent, platform_name="win32")
     finally:
@@ -1707,15 +1722,16 @@ def test_r_bk_003_dismiss_and_is_dismissed_guard_empty_nul_and_deleted_cwd(tmp_p
     finally:
         os.chdir(orig_cwd)
 
-    # T-95: deleted cwd with relative path returns False without raising FileNotFoundError
-    ephemeral = tmp_path / "ephemeral_dismiss_cwd"
-    with _deleted_cwd(ephemeral):
-        assert store.is_dismissed("rel_path") is False
-        assert store.is_dismissed("") is False
-        assert store.is_dismissed("bad\x00path") is False
-        assert store.dismiss_place("rel_path") is False
-        assert store.dismiss_place("") is False
-        assert store.dismiss_place("bad\x00path") is False
+    # T-95: deleted cwd with relative path returns False without raising FileNotFoundError (POSIX only; Windows locks active cwd)
+    if os.name != "nt":
+        ephemeral = tmp_path / "ephemeral_dismiss_cwd"
+        with _deleted_cwd(ephemeral):
+            assert store.is_dismissed("rel_path") is False
+            assert store.is_dismissed("") is False
+            assert store.is_dismissed("bad\x00path") is False
+            assert store.dismiss_place("rel_path") is False
+            assert store.dismiss_place("") is False
+            assert store.dismiss_place("bad\x00path") is False
 
 
 def test_r_bk_003_v2_backward_compat_and_restore_dismissed_places(tmp_path: Path) -> None:

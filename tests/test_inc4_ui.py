@@ -2092,7 +2092,7 @@ async def test_e5_f10_f11_f12_f13_f14_f16_f17_and_drive_activation(
             def _ro_save() -> None:
                 raise BookmarkStorageError("Simulated read-only bookmarks directory on Windows")
 
-            monkeypatch.setattr(app_ro.bookmarks, "save", _ro_save)
+            monkeypatch.setattr(app_ro.bookmarks, "_save", _ro_save)
         async with app_ro.run_test(size=(120, 34), notifications=False) as pilot:
             await _wait_workers(app_ro, pilot)
             assert app_ro.dismiss_smart_place(str(p2)) is False
