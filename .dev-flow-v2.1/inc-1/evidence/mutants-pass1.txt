@@ -1,0 +1,49 @@
+mutant-run: 16 mutant(s)
+R-WATCH-001: KILLED
+    1 failed in 0.34s
+
+R-WATCH-002: SURVIVED
+    57 passed in 22.23s
+
+R-WATCH-003: KILLED
+    AssertionError: Unexpected os.stat(PosixPath('/tmp/pytest-of-javiergranados'))
+
+R-WATCH-004: KILLED
+    1 failed, 14 passed in 0.34s
+
+R-WATCH-005: KILLED
+    1 failed, 16 passed in 0.35s
+
+R-DIR-001: KILLED
+    1 failed, 23 passed in 1.38s
+
+R-DIR-002: KILLED
+    1 failed, 25 passed in 2.07s
+
+R-DIR-003: KILLED
+    1 failed, 29 passed in 4.39s
+
+R-DIR-004: KILLED
+    1 failed, 33 passed in 8.02s
+
+R-DIR-005: KILLED
+    1 failed, 34 passed in 10.11s
+
+R-REF-001: KILLED
+    1 failed, 26 passed in 2.49s
+
+R-REF-002: KILLED
+    1 failed, 33 passed in 8.34s
+
+R-REF-003: KILLED
+    1 failed, 47 passed in 17.01s
+
+R-REF-004: KILLED
+    1 failed, 48 passed in 22.95s
+
+R-REF-005: SURVIVED
+    57 passed in 24.51s
+
+R-REF-006: KILLED
+    1 failed, 55 passed in 21.98s
+

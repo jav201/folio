@@ -776,15 +776,31 @@ class MillerCurrentPane(Static):
             return out
 
         if not folders:
-            out.append("  (No subfolders here)\n", style=str(pal["dim"]))
+            out.append(_clip_cells("  (No subfolders here)", w) + "\n", style=str(pal["dim"]))
             n_files = len(app.explorer_center_listing.files)
             if n_files:
-                out.append(f"  → / Tab inspect {n_files} file(s) on right\n", style=str(pal["source"]))
-            out.append("  ← parent · ↵ Open in Workbench\n", style=str(pal["dim"]))
-            out.append("\n  p", style=f"bold {pal['accent']}")
-            out.append(f" pin -> {_single_line(app.active_group)}\n", style=str(pal["dim"]))
+                file_hint = (
+                    f"  → / Tab {n_files} file(s)"
+                    if w < 36
+                    else f"  → / Tab inspect {n_files} file(s) on right"
+                )
+                out.append(_clip_cells(file_hint, w) + "\n", style=str(pal["source"]))
+            nav_hint = "  ← parent · ↵ Workbench" if w < 32 else "  ← parent · ↵ Open in Workbench"
+            out.append(_clip_cells(nav_hint, w) + "\n", style=str(pal["dim"]))
+            out.append("\n  N", style=f"bold {pal['accent']}")
+            out.append(_clip_cells(" New dir · ", max(0, w - 3)), style=str(pal["dim"]))
+            if w >= 20:
+                out.append("n", style=f"bold {pal['accent']}")
+                out.append(" File", style=str(pal["dim"]))
+            out.append("\n  r / F5", style=f"bold {pal['accent']}")
+            out.append(_clip_cells(" Refresh", max(0, w - 8)) + "\n", style=str(pal["dim"]))
+            out.append("  p", style=f"bold {pal['accent']}")
+            out.append(
+                _clip_cells(f" pin -> {_single_line(app.active_group)}", max(0, w - 3)) + "\n",
+                style=str(pal["dim"]),
+            )
             out.append("  ^G", style=f"bold {pal['accent']}")
-            out.append(" assign group", style=str(pal["dim"]))
+            out.append(_clip_cells(" assign group", max(0, w - 4)), style=str(pal["dim"]))
             return out
 
         # All-locked guard: never clamp negative cursor back to 0

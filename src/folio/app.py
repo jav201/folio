@@ -4,19 +4,23 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import stat
 import subprocess
 import threading
+import time
+from collections import Counter
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from types import MappingProxyType
 
+from rich.cells import cell_len
 from rich.text import Text
 from textual.app import App, ComposeResult, SuspendNotSupported
 from textual.binding import Binding
 from textual.command import DiscoveryHit, Hit, Hits, Provider
 from textual.containers import Horizontal, Vertical
-from textual.events import Key, Resize
+from textual.events import AppFocus, Key, Resize
 from textual.message import Message
 from textual.screen import ModalScreen
 from textual.theme import Theme
@@ -65,7 +69,7 @@ from folio.explorer import (
     probe_folder_access_map,
     sort_find_hits,
 )
-from folio.explorer_widgets import ExplorerFilesFinderPane, MillerCurrentPane, MillerParentPane
+from folio.explorer_widgets import ExplorerFilesFinderPane, MillerCurrentPane, MillerParentPane, _clip_cells
 from folio.fs_safe import (
     AccessState,
     PathHealthCache,
@@ -75,6 +79,16 @@ from folio.fs_safe import (
     safe_is_dir,
     safe_resolve,
     safe_stat,
+)
+from folio.fs_watch import (
+    DEFAULT_WATCH_MAX_ENTRIES,
+    DEFAULT_WATCH_POLL_SECONDS,
+    MAX_WATCH_SNAPSHOT_CACHE,
+    MAX_WATCHED_DIRS,
+    DirectoryWatchSnapshot,
+    capture_many_snapshots,
+    detect_changed_dirs,
+    is_watchable_local_dir,
 )
 from folio.fileops import (
     ExtractOutcome,
@@ -86,7 +100,7 @@ from folio.fileops import (
     safe_create_folder,
     safe_rename,
 )
-from folio.models import SORT_LABELS, SORT_MODES, Entry, MarkedQueue, clip, fmt_bytes, norm_key
+from folio.models import SORT_LABELS, SORT_MODES, Entry, MarkedQueue, classify_suffix, clip, fmt_bytes, norm_key
 from folio.op_modals import (
     CommandOutputModal,
     FuzzyWorkspaceHubModal,
@@ -119,11 +133,13 @@ from folio.preview import (
 )
 from folio.scanner import (
     DirectoryMetadata,
+    EntryMetadata,
     MetadataScanner,
     ScanFinished,
     ScanUpdate,
     apply_directory_update,
     finalize_scan_tree,
+    native_path,
 )
 from folio.search import (
     REGEX_CHEAT_COMPACT,
@@ -163,6 +179,7 @@ from folio.widgets import (
     KeyLegendBar,
     QuickDock,
     SecondaryFolderPane,
+    TopBar,
     _single_line,
 )
 
@@ -306,6 +323,24 @@ class BashFinishedMessage(Message):
 BashFinishedMessage.handler_name = "on_bash_finished_message"
 
 
+class FsWatchChangeMessage(Message):
+    def __init__(
+        self,
+        generation: int,
+        reason: str,
+        snapshots: dict[str, DirectoryWatchSnapshot],
+        changed_dirs: tuple[str, ...],
+    ) -> None:
+        super().__init__()
+        self.generation = generation
+        self.reason = reason
+        self.snapshots = snapshots
+        self.changed_dirs = changed_dirs
+
+
+FsWatchChangeMessage.handler_name = "on_fs_watch_change_message"
+
+
 class _SearchFolioTree(FolioTree):
     """FolioTree subclass delegating Workbench filtering to Search 2.0 `filter_tree_rows`."""
 
@@ -360,6 +395,19 @@ def _safe_norm_key(path: str) -> str:
         return norm_key(path)
     except (OSError, ValueError):
         return ""
+
+
+def _paths_overlap(a: str, b: str) -> bool:
+    """True if normalized paths `a` and `b` are equal or one is an ancestor of the other (boundary-safe)."""
+    ka = _safe_norm_key(a)
+    kb = _safe_norm_key(b)
+    if not ka or not kb:
+        return False
+    try:
+        common = os.path.commonpath((ka, kb))
+    except (ValueError, OSError):
+        return False
+    return common == ka or common == kb
 
 
 def _first_accessible_folder_index(folders: Sequence[FolderItem]) -> int:
@@ -624,8 +672,8 @@ class FolioCommands(Provider):
             ("Delete / Move to OS Trash (D / Del)", "Reversible OS Recycle Bin / Trash · confirm with f / y / Enter", app.action_trash_op),
             ("Rename selected item (R)", "Safely rename file or folder in place", app.action_rename_item),
             ("New file — exact literal extension (n)", "Create empty file using exact typed name/extension", app.action_new_file),
-            ("New folder (N)", "Create a new subfolder in active location", app.action_new_folder),
-            ("Rescan current folder (r)", "Refresh filesystem metadata", app.action_rescan),
+            ("New folder (N)", "Create a new subfolder in active location", lambda: app.action_new_folder(force_create=True)),
+            ("Refresh / Rescan current folder (r / F5 / Ctrl+R)", "Refresh filesystem metadata & caches", lambda: app.action_rescan(force=True)),
             ("Cycle sort order (o)", f"Current: {SORT_LABELS.get(app.sort_mode, 'NAME A-Z')}", app.action_cycle_sort),
             ("Cycle bar style (b)", f"Current: {app.bar_form.upper()} (block/braille/line)", app.action_cycle_bars),
             ("Cycle palette (t)", f"Current: {PALETTES[app.palette_name].label}", app.action_cycle_palette),
@@ -806,6 +854,8 @@ class FolioApp(App[None]):
         Binding("right_square_bracket", "next_group", "Next grp", show=False),
         Binding("ctrl+g", "assign_group", "Group", show=False),
         Binding("r", "rescan", "Rescan", show=False),
+        Binding("f5", "rescan", "Refresh", show=False),
+        Binding("ctrl+r", "rescan", "Refresh", show=False),
         Binding("o", "cycle_sort", "Order", show=False),
         Binding("O", "cycle_other_explorer_sort", "Sort other pane", show=False),
         Binding("b", "cycle_bars", "Bars", show=False),
@@ -841,6 +891,7 @@ class FolioApp(App[None]):
         cd_file: str | Path | None = None,
         explore: bool = False,
         layout_mode: str | None = None,
+        fs_watch_enabled: bool = True,
     ) -> None:
         super().__init__()
         if palette_name is not None and palette_name not in PALETTES:
@@ -1005,6 +1056,14 @@ class FolioApp(App[None]):
         self.bash_cwd: str = ""
         self._bash_prev_focus_id: str = ""
 
+        # Local filesystem auto-detection watcher state (v2.1 inc-1)
+        self.fs_watch_enabled: bool = bool(fs_watch_enabled)
+        self._fs_watch_snapshots: dict[str, DirectoryWatchSnapshot] = {}
+        self._fs_watch_generation: int = 0
+        self._fs_watch_cancel: threading.Event | None = None
+        self._fs_watch_in_flight: bool = False
+        self._fs_watch_timer: Timer | None = None
+
         for p in PALETTES.values():
             t = p.tokens
             self.register_theme(Theme(
@@ -1053,7 +1112,7 @@ class FolioApp(App[None]):
         return dict(PALETTES["corgi"].tokens)
 
     def compose(self) -> ComposeResult:
-        yield Static(id="top-bar")
+        yield TopBar(id="top-bar")
         with Horizontal(id="filter-row"):
             yield Static(id="search-mode-pill")
             yield Input(placeholder="/ filter files & folders · Esc clears", id="filter-input")
@@ -1103,6 +1162,12 @@ class FolioApp(App[None]):
                 self.log_event("No folder open · press a to add a folder")
         self._dispatch_pin_health_refresh()
         self._dispatch_places_refresh()
+        self._dispatch_fs_watch_poll(reason="seed")
+        if self.fs_watch_enabled:
+            self._fs_watch_timer = self.set_interval(
+                DEFAULT_WATCH_POLL_SECONDS,
+                self._on_fs_watch_tick,
+            )
         self.call_after_refresh(self._after_mount_ready)
 
     def _after_mount_ready(self) -> None:
@@ -1137,6 +1202,7 @@ class FolioApp(App[None]):
         return cwd if cwd else None
 
     def on_unmount(self) -> None:
+        self._stop_fs_watch()
         self._cancel_explorer_preview()
         self._cancel_explorer_nav_workers()
         self._cancel_pin_health_worker()
@@ -1151,6 +1217,378 @@ class FolioApp(App[None]):
         if self._explorer_content_cancel is not None:
             self._explorer_content_cancel.set()
         self.bash_runner.cancel()
+
+    def on_app_focus(self, _event: AppFocus) -> None:
+        self._dispatch_fs_watch_poll(reason="focus")
+
+    def _on_fs_watch_tick(self) -> None:
+        self._dispatch_fs_watch_poll(reason="timer")
+
+    def _cancel_fs_watch_worker(self) -> None:
+        if self._fs_watch_cancel is not None:
+            self._fs_watch_cancel.set()
+        self._fs_watch_generation += 1
+        self._fs_watch_in_flight = False
+
+    def _stop_fs_watch(self) -> None:
+        timer = self._fs_watch_timer
+        self._fs_watch_timer = None
+        if timer is not None:
+            try:
+                timer.stop()
+            except Exception:
+                pass
+        self._cancel_fs_watch_worker()
+
+    def _collect_watched_local_dirs(self, extra_paths: Sequence[str] = ()) -> tuple[str, ...]:
+        candidates: list[str] = []
+        for p in extra_paths:
+            if p:
+                candidates.append(p)
+        if self.view_mode == "explorer":
+            if self.explorer_dir:
+                candidates.append(self.explorer_dir)
+            if self.explorer_right_listing.path:
+                candidates.append(self.explorer_right_listing.path)
+            if self.dual_open and self.pane_b_dir:
+                candidates.append(self.pane_b_dir)
+            if self.explorer_parent_dir:
+                candidates.append(self.explorer_parent_dir)
+        else:
+            if self.root is not None and self.root.path:
+                candidates.append(self.root.path)
+            if self.dual_open and self.pane_b_dir:
+                candidates.append(self.pane_b_dir)
+            for exp_key in sorted(self.expanded):
+                node = self.nodes_by_key.get(exp_key)
+                if node is not None and node.kind == "folder" and node.path:
+                    candidates.append(node.path)
+
+        result: list[str] = []
+        seen: set[str] = set()
+        for raw in candidates:
+            if len(result) >= MAX_WATCHED_DIRS:
+                break
+            k = _safe_norm_key(raw)
+            if not k or k in seen:
+                continue
+            if not is_watchable_local_dir(raw, health_cache=self.health_cache):
+                continue
+            seen.add(k)
+            result.append(raw)
+        return tuple(result)
+
+    def _dispatch_fs_watch_poll(
+        self,
+        *,
+        reason: str = "timer",
+        force_paths: Sequence[str] = (),
+    ) -> int:
+        if not self.is_running:
+            return 0
+        if reason in {"timer", "focus"} and isinstance(self.screen, ModalScreen):
+            return 0
+        if reason == "timer":
+            if not self.fs_watch_enabled:
+                return 0
+            if self._fs_watch_in_flight:
+                return 0
+            if self.view_mode != "explorer" and self.scan_running:
+                return 0
+        else:
+            self._cancel_fs_watch_worker()
+
+        watchable_force: list[str] = []
+        seen_force: set[str] = set()
+        for fp in force_paths:
+            fk = _safe_norm_key(fp)
+            if fk and fk not in seen_force and is_watchable_local_dir(fp, health_cache=self.health_cache):
+                seen_force.add(fk)
+                watchable_force.append(fp)
+
+        dirs = self._collect_watched_local_dirs(extra_paths=watchable_force)
+        if not dirs:
+            return 0
+
+        self._fs_watch_generation += 1
+        gen = self._fs_watch_generation
+        cancel_ev = threading.Event()
+        self._fs_watch_cancel = cancel_ev
+        self._fs_watch_in_flight = True
+        prev_copy = dict(self._fs_watch_snapshots)
+        hcache = self.health_cache
+        force_keys = frozenset(seen_force)
+        watched_keys = frozenset(_safe_norm_key(d) for d in dirs if _safe_norm_key(d))
+
+        def _worker() -> None:
+            if cancel_ev.is_set():
+                return
+            curr = capture_many_snapshots(
+                dirs,
+                max_entries=DEFAULT_WATCH_MAX_ENTRIES,
+                max_dirs=MAX_WATCHED_DIRS,
+                health_cache=hcache,
+                cancel_event=cancel_ev,
+            )
+            if cancel_ev.is_set():
+                return
+            if reason == "seed":
+                changed_tuple: tuple[str, ...] = ()
+            else:
+                changed_map: dict[str, str] = {}
+                for p in detect_changed_dirs(prev_copy, curr):
+                    ck = _safe_norm_key(p)
+                    if ck:
+                        changed_map[ck] = p
+                if reason == "bash":
+                    for fk in force_keys:
+                        if fk in curr and fk not in prev_copy and fk not in changed_map:
+                            changed_map[fk] = curr[fk].path
+                elif reason == "focus":
+                    for wk in watched_keys:
+                        if wk in curr and wk not in prev_copy and wk not in changed_map:
+                            changed_map[wk] = curr[wk].path
+                changed_tuple = tuple(sorted(changed_map.values()))
+            try:
+                self.post_message(FsWatchChangeMessage(gen, reason, curr, changed_tuple))
+            except RuntimeError:
+                pass
+
+        threading.Thread(target=_worker, name=f"folio-fswatch-{gen}", daemon=True).start()
+        return gen
+
+    def on_fs_watch_change_message(self, message: FsWatchChangeMessage) -> None:
+        if message.generation != self._fs_watch_generation:
+            return
+        self._fs_watch_in_flight = False
+        if message.snapshots:
+            self._fs_watch_snapshots.update(message.snapshots)
+            if len(self._fs_watch_snapshots) > MAX_WATCH_SNAPSHOT_CACHE:
+                active_keys = {_safe_norm_key(p) for p in self._collect_watched_local_dirs()} - {""}
+                for stale_key in list(self._fs_watch_snapshots.keys()):
+                    if len(self._fs_watch_snapshots) <= MAX_WATCH_SNAPSHOT_CACHE:
+                        break
+                    if stale_key not in active_keys:
+                        self._fs_watch_snapshots.pop(stale_key, None)
+                while len(self._fs_watch_snapshots) > MAX_WATCH_SNAPSHOT_CACHE:
+                    oldest_key = next(iter(self._fs_watch_snapshots))
+                    self._fs_watch_snapshots.pop(oldest_key, None)
+        if message.changed_dirs and (not self.is_running or not isinstance(self.screen, ModalScreen)):
+            self._apply_quiet_fs_changes(message.changed_dirs, reason=message.reason)
+
+    def _scan_single_dir_metadata(self, path: str) -> DirectoryMetadata | None:
+        """Fast targeted 1-level os.scandir snapshot as DirectoryMetadata without following symlinks."""
+        native = native_path(path)
+        entries: list[EntryMetadata] = []
+        child_dirs = 0
+        direct_files = 0
+        direct_bytes = 0
+        entry_issues = 0
+        buckets: Counter[str] = Counter()
+        try:
+            with os.scandir(native) as iterator:
+                for item in iterator:
+                    entry_path = os.path.join(path, item.name)
+                    error: str | None = None
+                    meta = None
+                    try:
+                        is_link = item.is_symlink()
+                        is_dir = item.is_dir(follow_symlinks=False) and not is_link
+                        meta = item.stat(follow_symlinks=False)
+                        reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+                        reparse = bool(getattr(meta, "st_file_attributes", 0) & reparse_flag)
+                        is_link = is_link or reparse
+                        is_dir = is_dir and not reparse
+                    except PermissionError as exc:
+                        error = f"Access denied: {exc}"
+                        is_dir = False
+                        is_link = False
+                    except OSError as exc:
+                        error = f"Metadata unavailable: {exc}"
+                        is_dir = False
+                        is_link = False
+                    if is_dir:
+                        child_dirs += 1
+                    else:
+                        direct_files += 1
+                        if meta is not None:
+                            direct_bytes += meta.st_size
+                        _, bucket = classify_suffix(item.name, is_dir=False, is_link=is_link)
+                        buckets[bucket] += 1
+                        if error:
+                            entry_issues += 1
+                    entries.append(
+                        EntryMetadata(
+                            path=entry_path,
+                            name=item.name,
+                            is_dir=is_dir,
+                            size=(meta.st_size if meta is not None and not is_dir else (0 if is_dir else None)),
+                            modified=meta.st_mtime if meta is not None else None,
+                            created=meta.st_ctime if meta is not None else None,
+                            error=error,
+                            is_link=is_link,
+                        )
+                    )
+        except (PermissionError, OSError):
+            return None
+        return DirectoryMetadata(
+            path=path,
+            entries=tuple(entries),
+            direct_files=direct_files,
+            direct_bytes=direct_bytes,
+            direct_buckets=tuple(sorted(buckets.items())),
+            discovered_directories=1 + child_dirs,
+            scanned_directories=1,
+            issues=entry_issues,
+            scanned_at=time.time(),
+        )
+
+    def _apply_quiet_fs_changes(self, changed_dirs: Sequence[str], *, reason: str = "timer") -> bool:
+        changed_by_key: dict[str, str] = {}
+        for d in changed_dirs:
+            k = _safe_norm_key(d)
+            if k:
+                changed_by_key[k] = d
+        if not changed_by_key:
+            return False
+
+        try:
+            prev_focused = self.focused
+        except Exception:
+            prev_focused = None
+
+        updated = False
+
+        if self.view_mode == "explorer":
+            for k in changed_by_key:
+                self._explorer_folder_cache.pop(k, None)
+            self._explorer_dossier_sig = None
+
+            pkeys = self._explorer_pinned_keys()
+            exp_key = _safe_norm_key(self.explorer_dir) if self.explorer_dir else ""
+            parent_key = _safe_norm_key(self.explorer_parent_dir) if self.explorer_parent_dir else ""
+            right_key = _safe_norm_key(self.explorer_right_listing.path) if self.explorer_right_listing.path else ""
+
+            cur_fl = self._explorer_highlighted_file()
+            keep_file = cur_fl.path if cur_fl is not None else ""  # type: ignore[attr-defined]
+            center_updated = False
+
+            if exp_key and exp_key in changed_by_key and safe_is_dir(self.explorer_dir):
+                prev_sub = self._explorer_highlighted_folder()
+                keep_sub_key = _safe_norm_key(prev_sub.path) if prev_sub is not None else ""
+                self.explorer_center_listing = list_directory_split(
+                    self.explorer_dir,
+                    show_hidden=self.explorer_show_hidden,
+                    folder_sort=self.explorer_folder_sort,
+                    file_sort=self.explorer_file_sort,
+                    pinned_keys=pkeys,
+                    health_cache=self.health_cache,
+                )
+                folders = self.explorer_center_listing.folders
+                if not folders:
+                    self.explorer_folder_cursor = 0
+                else:
+                    found_idx = -1
+                    if keep_sub_key:
+                        for idx, item in enumerate(folders):
+                            if _safe_norm_key(item.path) == keep_sub_key and item.access == "ok":
+                                found_idx = idx
+                                break
+                    if found_idx < 0:
+                        found_idx = _first_accessible_folder_index(folders)
+                    self.explorer_folder_cursor = found_idx
+                center_updated = True
+                updated = True
+
+            if (
+                parent_key
+                and parent_key in changed_by_key
+                and self.explorer_parent_dir
+                and safe_is_dir(self.explorer_parent_dir)
+            ):
+                self.explorer_parent_folders = list_directory_split(
+                    self.explorer_parent_dir,
+                    show_hidden=self.explorer_show_hidden,
+                    folder_sort=self.explorer_folder_sort,
+                    pinned_keys=pkeys,
+                    health_cache=self.health_cache,
+                ).folders
+                updated = True
+
+            if not self.explorer_drawer_active:
+                expected_right = self._explorer_expected_right_target()
+                expected_right_key = _safe_norm_key(expected_right) if expected_right else ""
+                if (
+                    center_updated
+                    or (right_key and right_key in changed_by_key)
+                    or (expected_right_key and expected_right_key in changed_by_key)
+                ):
+                    if expected_right:
+                        self._explorer_folder_cache.pop(expected_right_key, None)
+                        if expected_right_key == exp_key and center_updated:
+                            self.explorer_right_listing = self.explorer_center_listing
+                            if keep_file and self.explorer_right_listing.files:
+                                want = _safe_norm_key(keep_file)
+                                self.explorer_right_cursor = next(
+                                    (
+                                        i
+                                        for i, fl in enumerate(self.explorer_right_listing.files)
+                                        if _safe_norm_key(fl.path) == want
+                                    ),
+                                    0,
+                                )
+                            else:
+                                self.explorer_right_cursor = 0
+                        self._explorer_dispatch_right_listing(expected_right, preserve_file=keep_file)
+                    updated = True
+
+        if self.view_mode != "explorer" and self.root is not None:
+            root_key = _safe_norm_key(self.root.path)
+            wb_updated = False
+            for k, raw_dir in changed_by_key.items():
+                node = self.root if k == root_key else self.nodes_by_key.get(k)
+                if node is None or node.kind != "folder":
+                    continue
+                target_path = node.path or raw_dir
+                meta = self._scan_single_dir_metadata(target_path)
+                if meta is None:
+                    continue
+                stamp = datetime.fromtimestamp(meta.scanned_at).strftime("%H:%M:%S")
+                apply_directory_update(
+                    self.root,
+                    self.nodes_by_key,
+                    self.parents_by_key,
+                    meta,
+                    self.scan_generation,
+                    stamp,
+                )
+                wb_updated = True
+            if wb_updated:
+                try:
+                    self.query_one("#tree", FolioTree).rebuild(preserve=True)
+                except Exception:
+                    pass
+                updated = True
+
+        if self.dual_open and self.pane_b_dir:
+            pb_key = _safe_norm_key(self.pane_b_dir)
+            if pb_key and pb_key in changed_by_key:
+                for k in changed_by_key:
+                    self._pane_b_folder_cache.pop(k, None)
+                cur_b = self._pane_b_selected_entry()
+                keep_b = cur_b.path if cur_b is not None else ""
+                self.pane_b_refresh(preserve_path=keep_b, refresh=False)
+                updated = True
+
+        if updated and self.is_running:
+            self.refresh_surfaces()
+            if prev_focused is not None and self.focused is not prev_focused:
+                try:
+                    if not prev_focused.has_class("hidden") and prev_focused.is_mounted:
+                        prev_focused.focus()
+                except Exception:
+                    pass
+        return updated
 
     def _cancel_pin_health_worker(self) -> None:
         if self._pin_health_cancel is not None:
@@ -2015,6 +2453,8 @@ class FolioApp(App[None]):
         self.refresh_surfaces()
         self.log_event(f"Scanning {resolved} · read-only metadata")
         self._start_scanner(resolved)
+        if self.is_running:
+            self._dispatch_fs_watch_poll(reason="seed")
 
     def _start_scanner(self, resolved: str) -> None:
         scanner = MetadataScanner(resolved, self.scan_generation, lambda u: self.post_message(ScanMessage(u)))
@@ -2342,6 +2782,8 @@ class FolioApp(App[None]):
         self._dispatch_pane_b_access_probe(resolved)
         if refresh and self.is_running:
             self.refresh_surfaces()
+        if self.is_running:
+            self._dispatch_fs_watch_poll(reason="seed")
         return True
 
     def pane_b_refresh(self, *, preserve_path: str = "", refresh: bool = True) -> None:
@@ -3052,7 +3494,15 @@ class FolioApp(App[None]):
         target = self._explorer_expected_right_target()
         self._explorer_dispatch_right_listing(target, preserve_file=preserve_file)
 
-    def _explorer_load_dir(self, path: str, *, select_child: str = "", refresh: bool = True) -> None:
+    def _explorer_load_dir(
+        self,
+        path: str,
+        *,
+        select_child: str = "",
+        refresh: bool = True,
+        preserve_file: str = "",
+        seed_watch: bool = True,
+    ) -> None:
         resolved = safe_resolve(path)
         if not resolved or not safe_is_dir(resolved):
             self.log_event(f"Explorer folder unavailable: {path}", severity="error")
@@ -3097,11 +3547,13 @@ class FolioApp(App[None]):
             selected_idx = _first_accessible_folder_index(folders)
         self.explorer_folder_cursor = selected_idx if folders else 0
         self.explorer_narrow_show_files = False
-        self._explorer_sync_right_listing()
+        self._explorer_sync_right_listing(preserve_file=preserve_file)
         probe_paths = [f.path for f in folders] + [f.path for f in self.explorer_parent_folders]
         self._explorer_dispatch_access_probe(resolved, pdir, probe_paths)
         if refresh and self.is_running:
             self.refresh_surfaces()
+        if seed_watch and self.is_running:
+            self._dispatch_fs_watch_poll(reason="seed")
 
     def explorer_cycle_folder_sort(self) -> None:
         idx = EXPLORER_FOLDER_SORTS.index(self.explorer_folder_sort) if self.explorer_folder_sort in EXPLORER_FOLDER_SORTS else -1
@@ -4734,6 +5186,132 @@ class FolioApp(App[None]):
     def _update_explorer_filter_badge(self, narrow_explorer: bool) -> None:
         self._refresh_search_chrome(80 if narrow_explorer else max(100, self.size.width or 120))
 
+    def _render_top_bar(
+        self,
+        w: int,
+        *,
+        big: bool,
+        cockpit_on: bool,
+        narrow_explorer: bool,
+    ) -> None:
+        pal = self.pal
+        top_bar = self.query_one("#top-bar", TopBar)
+        content_w = max(38, top_bar.content_size.width or (w - 2))
+        show_chips = w >= 96
+
+        top = Text(no_wrap=True, overflow="crop")
+        top.append("FOLIO ", style=f"bold {pal['accent']}")
+        if self.view_mode == "explorer":
+            top.append(" WORKBENCH ", style=f"{pal['dim']} on {pal['panel']}")
+            top.append(" ")
+            top.append(" f EXPLORER ", style=f"bold {pal['ground']} on {pal['accent']}")
+        else:
+            top.append(" WORKBENCH ", style=f"bold {pal['ground']} on {pal['accent']}")
+            top.append(" ")
+            top.append(" f EXPLORER ", style=f"{pal['dim']} on {pal['panel']}")
+        if big:
+            top.append(" ")
+            top.append(" COCKPIT " if cockpit_on else " BIG ", style=f"bold {pal['ready']} on {pal['panel']}")
+        elif w >= BIG_SCREEN_AUTO_WIDTH and self.layout_mode == "compact":
+            top.append(" ")
+            top.append(" COMPACT ", style=f"{pal['dim']} on {pal['panel']}")
+        if self.dual_open:
+            top.append(" ")
+            top.append(" DUAL ", style=f"bold {pal['ground']} on {pal['ready']}")
+
+        clean_grp = _single_line(self.active_group)
+        if self.view_mode == "explorer":
+            if self._is_pane_b_active():
+                cur_b = self._pane_b_selected_entry()
+                raw_crumb = cur_b.path if cur_b is not None else (self.pane_b_dir or "No folder")
+            else:
+                sub = self._explorer_highlighted_folder()
+                raw_crumb = sub.path if sub is not None else (self.explorer_dir or "No folder")
+            right_full = (
+                f"Grp: {clean_grp.upper()} · {self.marked.count} marked"
+                if not narrow_explorer
+                else _clip_cells(clean_grp, 8)
+            )
+            right_compact = f"{self.marked.count}m" if self.marked.count else ""
+        else:
+            cur = self.selected_entry()
+            if self._is_pane_b_active():
+                raw_crumb = cur.path if cur is not None else (self.pane_b_dir or "No folder open")
+            else:
+                raw_crumb = cur.path if cur is not None else (self.root.path if self.root is not None else "No folder open")
+            size_str = fmt_bytes(self.root.size, self.root.state) if self.root is not None else "—"
+            scan_chip = f" · scan {self.scan_dirs}/{self.scan_found}" if self.scan_running else ""
+            right_full = f"{size_str} · {self.marked.count} marked{scan_chip}"
+            right_compact = size_str
+
+        crumb = _single_line(raw_crumb)
+        dir_chip = " +Dir N "
+        ref_chip = " ↻ r "
+        chips_w = (cell_len(dir_chip) + 1 + cell_len(ref_chip)) if show_chips else 0
+
+        prefix_w = cell_len(top.plain)
+        avail_after_prefix = max(0, content_w - prefix_w)
+        min_crumb_w = 10
+
+        right_str = ""
+        req_full = (3 + cell_len(right_full) + chips_w) if show_chips else (1 + cell_len(right_full))
+        if right_full and avail_after_prefix >= min_crumb_w + req_full:
+            right_str = right_full
+        elif right_compact:
+            req_compact = (3 + cell_len(right_compact) + chips_w) if show_chips else (1 + cell_len(right_compact))
+            if avail_after_prefix >= min_crumb_w + req_compact:
+                right_str = right_compact
+
+        if show_chips and right_str:
+            tail_w = cell_len(right_str) + 1 + chips_w
+            min_gap = 2
+        elif show_chips:
+            tail_w = chips_w
+            min_gap = 1
+        elif right_str:
+            tail_w = cell_len(right_str)
+            min_gap = 1
+        else:
+            tail_w = 0
+            min_gap = 0
+
+        crumb_budget = max(0, content_w - prefix_w - tail_w - min_gap - 2)
+        if crumb_budget >= 2:
+            crumb_clipped = _clip_cells(crumb, crumb_budget).rstrip()
+            if crumb_clipped:
+                top.append(f"  {crumb_clipped}", style=str(pal["ink"]))
+
+        used_w = cell_len(top.plain)
+        action_spans: list[tuple[int, int, str]] = []
+        if show_chips:
+            pad = content_w - used_w - tail_w
+            if pad < min_gap and right_str:
+                right_str = ""
+                tail_w = chips_w
+                min_gap = 1
+                pad = content_w - used_w - tail_w
+            if pad >= 1:
+                top.append(" " * pad)
+                if right_str:
+                    top.append(right_str, style=str(pal["source"]))
+                    top.append(" ")
+                x0_dir = cell_len(top.plain)
+                top.append(dir_chip, style=f"bold {pal['ground']} on {pal['accent']}")
+                x1_dir = cell_len(top.plain)
+                action_spans.append((x0_dir, x1_dir, "new_folder"))
+                top.append(" ")
+                x0_ref = cell_len(top.plain)
+                top.append(ref_chip, style=f"bold {pal['accent']} on {pal['panel']}")
+                x1_ref = cell_len(top.plain)
+                action_spans.append((x0_ref, x1_ref, "refresh"))
+        elif right_str:
+            pad = content_w - used_w - cell_len(right_str)
+            if pad >= 1:
+                top.append(" " * pad)
+                top.append(right_str, style=str(pal["source"]))
+
+        top_bar.set_bar_content(top, action_spans)
+
     def refresh_surfaces(self) -> None:
         w = max(40, self.size.width)
         pal = self.pal
@@ -4849,39 +5427,10 @@ class FolioApp(App[None]):
                     shell_pref=self.command_shell_pref,
                 )
 
-        # Top mode + breadcrumb bar
-        top = Text(no_wrap=True, overflow="crop")
-        top.append("FOLIO ", style=f"bold {pal['accent']}")
-        if self.view_mode == "explorer":
-            top.append(" WORKBENCH ", style=f"{pal['dim']} on {pal['panel']}")
-            top.append(" ")
-            top.append(" f EXPLORER ", style=f"bold {pal['ground']} on {pal['accent']}")
-            if big:
-                top.append(" ")
-                top.append(" COCKPIT " if cockpit_on else " BIG ", style=f"bold {pal['ready']} on {pal['panel']}")
-            elif w >= BIG_SCREEN_AUTO_WIDTH and self.layout_mode == "compact":
-                top.append(" ")
-                top.append(" COMPACT ", style=f"{pal['dim']} on {pal['panel']}")
-            if self.dual_open:
-                top.append(" ")
-                top.append(" DUAL ", style=f"bold {pal['ground']} on {pal['ready']}")
-            if self._is_pane_b_active():
-                cur_b = self._pane_b_selected_entry()
-                crumb = cur_b.path if cur_b is not None else (self.pane_b_dir or "No folder")
-            else:
-                sub = self._explorer_highlighted_folder()
-                crumb = sub.path if sub is not None else (self.explorer_dir or "No folder")
-            right = (
-                f"  Grp: {self.active_group.upper()} · {self.marked.count} marked"
-                if not narrow_explorer
-                else f" {clip(self.active_group, 8).rstrip()}"
-            )
-            top.append(f"  {clip(crumb, max(10, w - len(top) - len(right) - 7)).rstrip()}", style=str(pal["ink"]))
-            if len(top) + len(right) < w - 1:
-                top.append(" " * max(1, w - len(top) - len(right) - 2))
-                top.append(right, style=str(pal["source"]))
-            self.query_one("#top-bar", Static).update(top)
+        # Top mode + breadcrumb bar (Option A clickable chips at w >= 96)
+        self._render_top_bar(w, big=big, cockpit_on=cockpit_on, narrow_explorer=narrow_explorer)
 
+        if self.view_mode == "explorer":
             inp = self.query_one("#filter-input", Input)
             root_lbl = _single_line(
                 Path(
@@ -4918,31 +5467,7 @@ class FolioApp(App[None]):
             self.refresh_key_legend()
             return
 
-        top.append(" WORKBENCH ", style=f"bold {pal['ground']} on {pal['accent']}")
-        top.append(" ")
-        top.append(" f EXPLORER ", style=f"{pal['dim']} on {pal['panel']}")
-        if big:
-            top.append(" ")
-            top.append(" COCKPIT " if cockpit_on else " BIG ", style=f"bold {pal['ready']} on {pal['panel']}")
-        elif w >= BIG_SCREEN_AUTO_WIDTH and self.layout_mode == "compact":
-            top.append(" ")
-            top.append(" COMPACT ", style=f"{pal['dim']} on {pal['panel']}")
-        if self.dual_open:
-            top.append(" ")
-            top.append(" DUAL ", style=f"bold {pal['ground']} on {pal['ready']}")
         cur = self.selected_entry()
-        if self._is_pane_b_active():
-            crumb = cur.path if cur is not None else (self.pane_b_dir or "No folder open")
-        else:
-            crumb = cur.path if cur is not None else (self.root.path if self.root is not None else "No folder open")
-        size_str = fmt_bytes(self.root.size, self.root.state) if self.root is not None else "—"
-        scan_chip = f" · scan {self.scan_dirs}/{self.scan_found}" if self.scan_running else ""
-        right = f"  {size_str} · {self.marked.count} marked{scan_chip}"
-        top.append(f"  {clip(crumb, max(10, w - len(top) - len(right) - 4)).rstrip()}", style=str(pal["ink"]))
-        if len(top) + len(right) < w:
-            top.append(" " * max(1, w - len(top) - len(right) - 2))
-            top.append(right, style=str(pal["source"]))
-        self.query_one("#top-bar", Static).update(top)
 
         # Unified Search 2.0 chrome (mode pill, width-capped badge, conditional regex cheat strip)
         self._refresh_search_chrome(w)
@@ -6148,8 +6673,93 @@ class FolioApp(App[None]):
             _on_name,
         )
 
-    def action_new_folder(self) -> None:
-        if self._has_active_content_matches_for_nav():
+    def _insert_workbench_created_entry(self, parent_dir: str, created: Path) -> bool:
+        if self.root is None:
+            return False
+        parent_key = _safe_norm_key(parent_dir)
+        created_str = str(created)
+        created_key = _safe_norm_key(created_str)
+        if not parent_key or not created_key:
+            return False
+        root_key = _safe_norm_key(self.root.path)
+        parent_node = self.root if parent_key == root_key else self.nodes_by_key.get(parent_key)
+        if parent_node is None or parent_node.kind != "folder":
+            return False
+
+        st = safe_stat(created_str, follow_symlinks=False)
+        existing = self.nodes_by_key.get(created_key)
+        if existing is not None and existing.kind == "folder":
+            entry = existing
+            entry.name = created.name
+            entry.path = created_str
+            entry.filetype = "Folder"
+            entry.state = "fresh"
+            entry.has_complete = True
+            if st is not None:
+                entry.modified = st.st_mtime
+                entry.created = st.st_ctime
+        else:
+            entry = Entry(
+                uid=created_key,
+                name=created.name,
+                kind="folder",
+                path=created_str,
+                files=0,
+                size=0,
+                modified=st.st_mtime if st is not None else None,
+                created=st.st_ctime if st is not None else None,
+                filetype="Folder",
+                state="fresh",
+                has_complete=True,
+                scan_generation=self.scan_generation,
+            )
+
+        self.nodes_by_key[created_key] = entry
+        self.parents_by_key[created_key] = parent_node.uid
+        if not any(_safe_norm_key(c.path) == created_key for c in parent_node.children):
+            parent_node.children.append(entry)
+
+        anc: str | None = parent_node.uid
+        while anc is not None:
+            self.expanded.add(anc)
+            anc = self.parents_by_key.get(anc)
+
+        self._pending_workbench_select_path = created_str
+        try:
+            tree = self.query_one("#tree", FolioTree)
+        except Exception:
+            return True
+        prev_uid = tree.current_entry().uid if tree.current_entry() is not None else None
+        tree.rebuild(preserve=False)
+        found_idx = next(
+            (
+                i
+                for i, (row_entry, _depth, _sib_max) in enumerate(tree.rows)
+                if _safe_norm_key(row_entry.path) == created_key
+            ),
+            None,
+        )
+        if found_idx is not None:
+            tree.cursor = found_idx
+        else:
+            if prev_uid is not None and tree.rows:
+                tree.cursor = next(
+                    (i for i, (row_entry, _depth, _sib_max) in enumerate(tree.rows) if row_entry.uid == prev_uid),
+                    min(tree.cursor, len(tree.rows) - 1),
+                )
+            if self.filter_query.strip() or self.content_search_active:
+                self.log_event(
+                    f"Created folder {created.name} (hidden by active filter/search · Esc to view)",
+                    severity="warning",
+                )
+        if self.is_running:
+            self.refresh_surfaces()
+        return True
+
+    def action_new_folder(self, force_create: bool = False) -> None:
+        if self.is_running and isinstance(self.screen, ModalScreen):
+            return
+        if (not force_create) and self._has_active_content_matches_for_nav():
             self.action_prev_content_match()
             return
         parent = self._target_parent_for_create(kind="folder")
@@ -6164,26 +6774,48 @@ class FolioApp(App[None]):
                 created = safe_create_folder(parent, folder_name)
             except FileOpError as exc:
                 self.log_event(str(exc), severity="error")
-            else:
-                self.log_event(f"Created folder {created.name}")
-                if self._is_pane_b_active():
-                    self.pane_b_refresh(preserve_path=str(created), refresh=True)
-                    pane_a = self._pane_a_dir()
-                    if pane_a and norm_key(parent).startswith(norm_key(pane_a)):
-                        self.action_rescan()
-                elif self.view_mode == "explorer":
-                    self._explorer_folder_cache.clear()
-                    self._explorer_dossier_sig = None
-                    if not self.explorer_drawer_active and self.explorer_dir and norm_key(parent) == norm_key(self.explorer_dir):
-                        if self.dual_open and self.pane_b_dir:
-                            self.pane_b_refresh(refresh=False)
-                        self._explorer_load_dir(self.explorer_dir, select_child=str(created))
-                    else:
-                        self.action_rescan()
+                return
+            self.log_event(f"Created folder {created.name}")
+            if self._is_pane_b_active():
+                self._pane_b_folder_cache.clear()
+                self.pane_b_refresh(preserve_path=str(created), refresh=True)
+                if self.view_mode == "explorer":
+                    pane_a_dirs = [
+                        p
+                        for p in (
+                            self.explorer_dir,
+                            self.explorer_parent_dir or "",
+                            self.explorer_right_listing.path,
+                        )
+                        if p
+                    ]
+                    if any(_paths_overlap(parent, p) for p in pane_a_dirs):
+                        self._explorer_folder_cache.clear()
+                        self._explorer_dossier_sig = None
+                        self._apply_quiet_fs_changes([parent], reason="create")
+                elif self.root is not None and _paths_overlap(parent, self.root.path):
+                    self._insert_workbench_created_entry(parent, created)
+                    self.action_rescan(force=True)
+            elif self.view_mode == "explorer":
+                self._explorer_folder_cache.clear()
+                self._explorer_dossier_sig = None
+                if self.dual_open and self.pane_b_dir:
+                    self._pane_b_folder_cache.clear()
+                    self.pane_b_refresh(refresh=False)
+                if not self.explorer_drawer_active:
+                    self._explorer_load_dir(parent, select_child=str(created), refresh=True)
+                    try:
+                        self.query_one("#explorer-center", MillerCurrentPane).focus()
+                    except Exception:
+                        pass
                 else:
-                    self.expanded.add(norm_key(parent))
+                    self.action_rescan(force=True)
+            else:
+                inserted = self._insert_workbench_created_entry(parent, created)
+                if not inserted:
+                    self.expanded.add(_safe_norm_key(parent))
                     self._pending_workbench_select_path = str(created)
-                    self.action_rescan()
+                self.action_rescan(force=True)
 
         self.push_screen(
             NamePromptModal(
@@ -6207,8 +6839,16 @@ class FolioApp(App[None]):
         self.log_event(f"Cleared {cleared} marked item(s)")
         self.refresh_surfaces()
 
-    def action_rescan(self) -> None:
+    def action_rescan(self, force: bool = True) -> None:
+        if self.is_running and isinstance(self.screen, ModalScreen):
+            return
+        self._cancel_fs_watch_worker()
+        self._fs_watch_snapshots.clear()
         self.health_cache.invalidate()
+        self._explorer_folder_cache.clear()
+        self._pane_b_folder_cache.clear()
+        self._preview_cache.clear()
+        self._explorer_dossier_sig = None
         self._dispatch_pin_health_refresh()
         self._dispatch_places_refresh()
         self._refresh_clipboard_jump_path()
@@ -6220,17 +6860,38 @@ class FolioApp(App[None]):
             if not self.explorer_dir:
                 if self.dual_open:
                     self.refresh_surfaces()
+                self._dispatch_fs_watch_poll(reason="seed")
                 return
-            self._explorer_folder_cache.clear()
-            self._preview_cache.clear()
-            self._explorer_dossier_sig = None
             prev_last_focus = self._explorer_last_focus_pane
             prev_right_idx = self.explorer_right_cursor
+            cur_fl = self._explorer_highlighted_file()
+            keep_file = cur_fl.path if cur_fl is not None else ""  # type: ignore[attr-defined]
             sub = self._explorer_highlighted_folder()
-            self._explorer_load_dir(self.explorer_dir, select_child=sub.path if sub else "", refresh=False)
+            self._explorer_load_dir(
+                self.explorer_dir,
+                select_child=sub.path if sub else "",
+                refresh=False,
+                preserve_file=keep_file,
+                seed_watch=False,
+            )
             self._explorer_last_focus_pane = prev_last_focus
             if not self.explorer_drawer_active and self.explorer_right_listing.files:
-                self.explorer_right_cursor = max(0, min(prev_right_idx, len(self.explorer_right_listing.files) - 1))
+                if keep_file:
+                    want = _safe_norm_key(keep_file)
+                    found_fl = next(
+                        (
+                            i
+                            for i, fl in enumerate(self.explorer_right_listing.files)
+                            if _safe_norm_key(fl.path) == want
+                        ),
+                        None,
+                    )
+                    if found_fl is not None:
+                        self.explorer_right_cursor = found_fl
+                    else:
+                        self.explorer_right_cursor = max(0, min(prev_right_idx, len(self.explorer_right_listing.files) - 1))
+                else:
+                    self.explorer_right_cursor = max(0, min(prev_right_idx, len(self.explorer_right_listing.files) - 1))
             self.refresh_surfaces()
             if self.explorer_content_active and self.explorer_content_query:
                 self._start_explorer_content_search(self.explorer_content_query)
@@ -6238,19 +6899,27 @@ class FolioApp(App[None]):
                 self._start_explorer_find(self.explorer_find_query)
             else:
                 self.log_event(f"Refreshed {self.explorer_dir}")
+            self._dispatch_fs_watch_poll(reason="seed")
             return
         if self.root is None:
             if self.dual_open:
                 self.refresh_surfaces()
+                self._dispatch_fs_watch_poll(reason="seed")
                 return
             self.log_event("Open a folder before rescanning", severity="warning")
             return
         if self.scan_running:
-            self.prioritize_selection()
-            if self.dual_open:
-                self.refresh_surfaces()
-            self.log_event("Scan running · prioritized current branch")
-            return
+            if not force:
+                self.prioritize_selection()
+                if self.dual_open:
+                    self.refresh_surfaces()
+                self.log_event("Scan running · prioritized current branch")
+                self._dispatch_fs_watch_poll(reason="seed")
+                return
+            if self.active_scanner is not None:
+                self.active_scanner.cancel()
+            self.active_scanner = None
+            self.scan_running = False
         self.scan_generation += 1
         self.scan_running = True
         self.scan_dirs = 0
@@ -6264,6 +6933,7 @@ class FolioApp(App[None]):
         self.refresh_surfaces()
         self.log_event("Rescanning folder · keeping previous totals until updated")
         self._start_scanner(self.root.path)
+        self._dispatch_fs_watch_poll(reason="seed")
 
     def action_cycle_sort(self) -> None:
         if self._is_pane_b_active():
@@ -6516,13 +7186,16 @@ class FolioApp(App[None]):
         if new_cwd:
             self.bash_cwd = new_cwd
 
+        try:
+            had_bash_focus = getattr(self.focused, "id", "") == "bash-input"
+        except Exception:
+            had_bash_focus = False
         if (
             new_cwd
             and _safe_norm_key(new_cwd) != _safe_norm_key(res.start_cwd)
             and self.health_cache.get(new_cwd) not in {"denied", "offline"}
             and safe_is_dir(new_cwd)
         ):
-            had_bash_focus = getattr(self.focused, "id", "") == "bash-input"
             synced = False
             if self._is_pane_b_active():
                 if _safe_norm_key(new_cwd) != _safe_norm_key(self.pane_b_dir):
@@ -6537,6 +7210,10 @@ class FolioApp(App[None]):
                     self.query_one("#bash-input", Input).focus()
                 except Exception:
                     pass
+
+        if not res.cancelled:
+            force_paths = [p for p in (res.start_cwd, new_cwd) if p]
+            self._dispatch_fs_watch_poll(reason="bash", force_paths=force_paths)
 
         if hasattr(self, "bash_drawer"):
             self.bash_drawer.refresh_header(

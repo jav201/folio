@@ -578,6 +578,43 @@ def _pack_chips(pairs: Sequence[tuple[str, str]], max_w: int) -> list[tuple[str,
     return packed
 
 
+class TopBar(Static):
+    """Clickable 1-row top navigation bar with non-focusing +Dir and Refresh action chips."""
+
+    can_focus = False
+
+    def __init__(self, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self._action_spans: list[tuple[int, int, str]] = []
+
+    def set_bar_content(
+        self,
+        text: Text,
+        action_spans: Sequence[tuple[int, int, str]] = (),
+    ) -> None:
+        self._action_spans = list(action_spans)
+        self.update(text)
+
+    def on_click(self, event: events.Click) -> None:
+        if getattr(event, "button", 1) != 1:
+            return
+        if hasattr(event, "get_content_offset"):
+            content_off = event.get_content_offset(self)
+            if content_off is None:
+                return
+            cx = content_off.x
+        else:
+            cx = event.x
+        app: FolioApp = self.app  # type: ignore[assignment]
+        for x0, x1, act in self._action_spans:
+            if x0 <= cx < x1:
+                if act == "new_folder":
+                    app.action_new_folder(force_create=True)
+                elif act == "refresh":
+                    app.action_rescan(force=True)
+                return
+
+
 class KeyLegendBar(Static):
     """Context-aware, width-tiered 1-row bottom key legend bar (replaces sparse default Footer)."""
 
@@ -586,7 +623,7 @@ class KeyLegendBar(Static):
     def render(self) -> Text:
         app: FolioApp = self.app  # type: ignore[assignment]
         pal = app.pal
-        w = max(40, self.size.width)
+        w = max(40, self.outer_size.width or self.size.width or app.size.width)
         content_w = max(38, self.content_size.width or (w - 2))
         out = Text(no_wrap=True, overflow="crop")
         try:
@@ -738,15 +775,17 @@ class KeyLegendBar(Static):
                     ("m", f"Move->{dual_other}"),
                     ("Del", "Trash"),
                     ("n/N", "New"),
-                    ("Spc", "Mark"),
-                    ("o", "Sort"),
+                    ("r", "Refr"),
                     ("?", "Keys"),
                     ("q", "Quit"),
                 ]
-                if w >= 145:
+                if w >= 120:
+                    pairs.insert(-2, ("o", "Sort"))
+                if w >= 132:
+                    pairs.insert(-2, ("Spc", "Mark"))
+                if w >= 148:
                     pairs.insert(-2, ("1-9", "Pins"))
                     pairs.insert(-2, ("s", "Tools"))
-                    pairs.insert(-2, (":", "PS"))
             elif w >= 92:
                 pairs = [
                     ("\\", f"Pane {dual_other}"),
@@ -839,20 +878,22 @@ class KeyLegendBar(Static):
                         ("S", "Split"),
                         ("J", "Places"),
                         ("^L", "Path"),
-                        ("/", "Find"),
+                        ("N", "+Dir"),
+                        ("r", "Refr"),
                         ("o", "Sort"),
-                        ("↵", "Open"),
                         ("?", "Keys"),
                         ("q", "Quit"),
                     ]
-                    if w >= 114:
-                        pairs.insert(-3, ("p", "Pin"))
-                    if w >= 126:
-                        pairs.insert(-2, ("Tab", "Pane"))
+                    if w >= 124:
+                        pairs.insert(-2, ("/", "Find"))
+                    if w >= 134:
+                        pairs.insert(-2, ("p", "Pin"))
                     if w >= 145:
+                        pairs.insert(-2, ("↵", "Open"))
+                        pairs.insert(-2, ("d", "Drives"))
+                    if w >= 162:
                         pairs.insert(-2, ("Spc", "Mark"))
                         pairs.insert(-2, ("Del", "Trash"))
-                        pairs.insert(-2, ("d", "Drives"))
                 else:
                     pairs = [
                         ("f", "Work"),
@@ -861,19 +902,22 @@ class KeyLegendBar(Static):
                         ("^L", "Path"),
                         ("o", "Sort"),
                         ("d", "Drives"),
-                        ("p", "Pin"),
-                        ("↵", "Open"),
+                        ("N", "+Dir"),
+                        ("r", "Refr"),
                         ("?", "Keys"),
                         ("q", "Quit"),
                     ]
-                    if w >= 116:
-                        pairs.insert(-2, ("Tab", "Pane"))
+                    if w >= 126:
+                        pairs.insert(-2, ("p", "Pin"))
+                        pairs.insert(-2, ("↵", "Open"))
                     if w >= 145:
-                        pairs.insert(-2, ("Spc", "Mark"))
-                        if w >= 148:
-                            pairs.insert(-2, ("S", "Split"))
                         pairs.insert(-2, ("w", "Mode"))
                         pairs.insert(-2, ("l", "Console"))
+                    if w >= 148:
+                        pairs.insert(-2, ("S", "Split"))
+                    if w >= 170:
+                        pairs.insert(-2, ("Tab", "Pane"))
+                        pairs.insert(-2, ("Spc", "Mark"))
             else:
                 if dual_open:
                     pairs = [
@@ -933,15 +977,17 @@ class KeyLegendBar(Static):
                     ("m", f"Move->{dual_other}"),
                     ("Del", "Trash"),
                     ("n/N", "New"),
-                    ("Spc", "Mark"),
-                    ("o", "Sort"),
+                    ("r", "Refr"),
                     ("?", "Keys"),
                     ("q", "Quit"),
                 ]
-                if w >= 145:
+                if w >= 120:
+                    pairs.insert(-2, ("o", "Sort"))
+                if w >= 132:
+                    pairs.insert(-2, ("Spc", "Mark"))
+                if w >= 148:
                     pairs.insert(-2, ("1-9", "Pins"))
                     pairs.insert(-2, ("s", "Tools"))
-                    pairs.insert(-2, (":", "PS"))
             elif w >= 92:
                 pairs = [
                     ("\\", f"Pane {dual_other}"),
@@ -967,24 +1013,28 @@ class KeyLegendBar(Static):
             pairs = [
                 ("f", "Expl"),
                 ("[/]", "Grp"),
-                ("1-9", "Pins"),
                 ("^O", "Hub"),
                 ("Bksp", "Up"),
                 ("/", "Filter"),
-                ("s", "Tools"),
-                (":", "PS"),
+                ("N", "+Dir"),
+                ("r", "Refr"),
                 ("?", "Keys"),
-                ("^P", "Cmds"),
                 ("q", "Quit"),
             ]
+            if w >= 120:
+                pairs.insert(-2, ("s", "Tools"))
+            if w >= 130:
+                pairs.insert(-2, (":", "PS"))
             if w >= 145:
-                pairs.insert(-3, ("Spc", "Mark"))
-                if w >= 148:
-                    pairs.insert(-3, ("S", "Split"))
-                if w >= 162:
-                    pairs.insert(-3, ("Del", "Trash"))
-                pairs.insert(-3, ("w", "Mode"))
-                pairs.insert(-3, ("l", "Console"))
+                pairs.insert(-2, ("w", "Mode"))
+                pairs.insert(-2, ("l", "Console"))
+            if w >= 148:
+                pairs.insert(-2, ("S", "Split"))
+            if w >= 168:
+                pairs.insert(-2, ("Spc", "Mark"))
+            if w >= 180:
+                pairs.insert(-2, ("1-9", "Pins"))
+                pairs.insert(-2, ("^P", "Cmds"))
         elif w >= 92:
             pairs = [
                 ("f", "Expl"),

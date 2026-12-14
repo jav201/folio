@@ -1,0 +1,18 @@
+{
+  "argv": [
+    "/home/javiergranados/miniforge3/envs/deskenv/bin/python",
+    "-m",
+    "pytest",
+    "tests/test_v21_inc1_core.py",
+    "tests/test_v21_inc1_ui.py",
+    "tests/test_app_pilot.py",
+    "tests/test_bigscreen.py",
+    "tests/test_explorer_ui.py",
+    "tests/test_dualfolder.py",
+    "tests/test_inc4_ui.py",
+    "tests/test_inc6_ui.py",
+    "-q"
+  ],
+  "form": "pytest",
+  "stream": "stdout"
+}

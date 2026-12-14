@@ -1,0 +1,235 @@
+folio.__file__: /home/javiergranados/Github/folio/src/folio/__init__.py
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/javiergranados/miniforge3/envs/deskenv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/javiergranados/Github/folio
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.9, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 35 items
+
+tests/test_v21_inc1_ui.py::test_r_dir_001_explorer_center_create_folder_and_pane_b_sync PASSED [  2%]
+tests/test_v21_inc1_ui.py::test_r_dir_001_explorer_right_pane_create_folder_drills_into_sub FAILED [  5%]
+tests/test_v21_inc1_ui.py::test_r_dir_001_explorer_empty_dir_create_folder PASSED [  8%]
+tests/test_v21_inc1_ui.py::test_r_dir_002_workbench_idle_create_folder_immediate_insert FAILED [ 11%]
+tests/test_v21_inc1_ui.py::test_r_dir_002_workbench_active_scan_create_folder FAILED [ 14%]
+tests/test_v21_inc1_ui.py::test_r_dir_002_workbench_file_selected_create_folder FAILED [ 17%]
+tests/test_v21_inc1_ui.py::test_r_dir_002_workbench_filtered_create_folder_logs_hidden_notice FAILED [ 20%]
+tests/test_v21_inc1_ui.py::test_r_dir_003_pane_b_create_folder_refreshes_and_selects PASSED [ 22%]
+tests/test_v21_inc1_ui.py::test_r_dir_003_pane_b_overlapping_explorer_sync_and_prefix_boundary FAILED [ 25%]
+tests/test_v21_inc1_ui.py::test_r_dir_003_pane_b_overlapping_workbench_sync PASSED [ 28%]
+tests/test_v21_inc1_ui.py::test_r_dir_004_keyboard_shift_n_steps_prev_content_match PASSED [ 31%]
+tests/test_v21_inc1_ui.py::test_r_dir_004_forced_create_topbar_and_palette_bypass_content_match FAILED [ 34%]
+tests/test_v21_inc1_ui.py::test_r_dir_005_invalid_folder_name_logs_error_and_preserves_state PASSED [ 37%]
+tests/test_v21_inc1_ui.py::test_r_dir_005_duplicate_folder_name_logs_error_and_preserves_state PASSED [ 40%]
+tests/test_v21_inc1_ui.py::test_r_dir_005_missing_parent_logs_error_and_preserves_state PASSED [ 42%]
+tests/test_v21_inc1_ui.py::test_r_ref_001_bindings_palette_and_zero_arg_compat FAILED [ 45%]
+tests/test_v21_inc1_ui.py::test_r_ref_001_f5_and_ctrl_r_invalidate_health_cache_before_pane_b FAILED [ 48%]
+tests/test_v21_inc1_ui.py::test_r_ref_001_explorer_refresh_preserves_right_pane_file_cursor FAILED [ 51%]
+tests/test_v21_inc1_ui.py::test_r_ref_001_workbench_active_scan_cancel_and_restart FAILED [ 54%]
+tests/test_v21_inc1_ui.py::test_r_ref_002_topbar_wide_and_96_cjk_dual_chips FAILED [ 57%]
+tests/test_v21_inc1_ui.py::test_r_ref_002_topbar_click_new_folder_and_ignore_padding FAILED [ 60%]
+tests/test_v21_inc1_ui.py::test_r_ref_002_topbar_click_refresh_triggers_rescan FAILED [ 62%]
+tests/test_v21_inc1_ui.py::test_r_ref_002_topbar_narrow_width_omits_chips FAILED [ 65%]
+tests/test_v21_inc1_ui.py::test_r_ref_003_key_legend_explorer_widths_and_cues FAILED [ 68%]
+tests/test_v21_inc1_ui.py::test_r_ref_003_key_legend_workbench_and_dual_widths FAILED [ 71%]
+tests/test_v21_inc1_ui.py::test_r_ref_003_empty_explorer_center_hints_fit_width FAILED [ 74%]
+tests/test_v21_inc1_ui.py::test_r_ref_004_explorer_external_mkdir_watch_and_focus_regain FAILED [ 77%]
+tests/test_v21_inc1_ui.py::test_r_ref_004_workbench_external_mkdir_quiet_tree_sync FAILED [ 80%]
+tests/test_v21_inc1_ui.py::test_r_ref_004_pane_b_external_mkdir_quiet_sync FAILED [ 82%]
+tests/test_v21_inc1_ui.py::test_r_ref_004_modal_suppression_and_stale_generation_discard FAILED [ 85%]
+tests/test_v21_inc1_ui.py::test_r_ref_004_remote_share_excluded_zero_probes FAILED [ 88%]
+tests/test_v21_inc1_ui.py::test_r_ref_005_bash_same_cwd_mkdir_syncs_explorer_keeps_focus FAILED [ 91%]
+tests/test_v21_inc1_ui.py::test_r_ref_005_bash_same_cwd_mkdir_syncs_workbench_keeps_focus FAILED [ 94%]
+tests/test_v21_inc1_ui.py::test_r_ref_006_unmount_stops_watch_timer_and_signals_cancel FAILED [ 97%]
+tests/test_v21_inc1_ui.py::test_r_ref_006_stop_fs_watch_is_idempotent FAILED [100%]
+
+=================================== FAILURES ===================================
+_______ test_r_dir_001_explorer_right_pane_create_folder_drills_into_sub _______
+tests/test_v21_inc1_ui.py:325: in test_r_dir_001_explorer_right_pane_create_folder_drills_into_sub
+    assert norm_key(app.explorer_dir) == norm_key(str(ws / "sub")), (
+E   AssertionError: Expected Explorer to navigate into created folder's parent /tmp/pytest-of-javiergranados/pytest-2147/test_r_dir_001_explorer_right_0/exp_right_ws/sub, still at /tmp/pytest-of-javiergranados/pytest-2147/test_r_dir_001_explorer_right_0/exp_right_ws
+E   assert '/tmp/pytest-.../exp_right_ws' == '/tmp/pytest-..._right_ws/sub'
+E     
+E     - /tmp/pytest-of-javiergranados/pytest-2147/test_r_dir_001_explorer_right_0/exp_right_ws/sub
+E     ?                                                                                       ----
+E     + /tmp/pytest-of-javiergranados/pytest-2147/test_r_dir_001_explorer_right_0/exp_right_ws
+_________ test_r_dir_002_workbench_idle_create_folder_immediate_insert _________
+tests/test_v21_inc1_ui.py:406: in test_r_dir_002_workbench_idle_create_folder_immediate_insert
+    assert "wb_fresh" in snap["tree_names"], (
+E   AssertionError: Expected wb_fresh inserted into #tree.rows before rescan; got ['wb_idle_ws', 'alpha', 'readme.txt']
+E   assert 'wb_fresh' in ['wb_idle_ws', 'alpha', 'readme.txt']
+______________ test_r_dir_002_workbench_active_scan_create_folder ______________
+tests/test_v21_inc1_ui.py:443: in test_r_dir_002_workbench_active_scan_create_folder
+    assert fake_scanner.cancelled is True, (
+E   AssertionError: Expected active Workbench scanner to be cancelled rather than returning early
+E   assert False is True
+E    +  where False = <test_v21_inc1_ui._FakeActiveScanner object at 0x79ea506ea240>.cancelled
+_____________ test_r_dir_002_workbench_file_selected_create_folder _____________
+tests/test_v21_inc1_ui.py:503: in test_r_dir_002_workbench_file_selected_create_folder
+    assert "sibling_dir" in snap["tree_names"], (
+E   AssertionError: Expected sibling_dir inserted under sub before rescan; got ['wb_file_sel_ws', 'root_file.txt', 'sub', 'item.txt']
+E   assert 'sibling_dir' in ['wb_file_sel_ws', 'root_file.txt', 'sub', 'item.txt']
+______ test_r_dir_002_workbench_filtered_create_folder_logs_hidden_notice ______
+tests/test_v21_inc1_ui.py:550: in test_r_dir_002_workbench_filtered_create_folder_logs_hidden_notice
+    assert any(
+E   AssertionError: Expected F-9 hidden-by-filter notice in event log; got ['Created folder filtered_out_dir', 'Rescanning folder · keeping previous totals until updated', 'Ready · 1 files · 7 B · 0 issues']
+E   assert False
+E    +  where False = any(<generator object test_r_dir_002_workbench_filtered_create_folder_logs_hidden_notice.<locals>.<genexpr> at 0x79ea50920ba0>)
+_____ test_r_dir_003_pane_b_overlapping_explorer_sync_and_prefix_boundary ______
+tests/test_v21_inc1_ui.py:608: in test_r_dir_003_pane_b_overlapping_explorer_sync_and_prefix_boundary
+    assert hasattr(app_mod, "_paths_overlap"), "Expected boundary-safe _paths_overlap helper in folio.app"
+E   AssertionError: Expected boundary-safe _paths_overlap helper in folio.app
+E   assert False
+E    +  where False = hasattr(app_mod, '_paths_overlap')
+_____ test_r_dir_004_forced_create_topbar_and_palette_bypass_content_match _____
+tests/test_v21_inc1_ui.py:796: in test_r_dir_004_forced_create_topbar_and_palette_bypass_content_match
+    assert hasattr(widgets_mod, "TopBar"), "Expected TopBar widget in folio.widgets"
+E   AssertionError: Expected TopBar widget in folio.widgets
+E   assert False
+E    +  where False = hasattr(widgets_mod, 'TopBar')
+_____________ test_r_ref_001_bindings_palette_and_zero_arg_compat ______________
+tests/test_v21_inc1_ui.py:976: in test_r_ref_001_bindings_palette_and_zero_arg_compat
+    assert bindings_by_key.get("f5") == "rescan", (
+E   AssertionError: Expected 'f5' bound to 'rescan' in FolioApp.BINDINGS; got None
+E   assert None == 'rescan'
+E    +  where None = <built-in method get of dict object at 0x79ea4ebc5800>('f5')
+E    +    where <built-in method get of dict object at 0x79ea4ebc5800> = {'f': 'toggle_explorer', 'J': 'toggle_explorer_places_rail', 'alt+v': 'jump_clipboard_path', 'S': 'toggle_dual_split', ...}.get
+______ test_r_ref_001_f5_and_ctrl_r_invalidate_health_cache_before_pane_b ______
+tests/test_v21_inc1_ui.py:1067: in test_r_ref_001_f5_and_ctrl_r_invalidate_health_cache_before_pane_b
+    assert "invalidate" in call_order and "pane_b_refresh" in call_order, (
+E   AssertionError: Expected health_cache.invalidate and pane_b_refresh on f5; got []
+E   assert ('invalidate' in [])
+_______ test_r_ref_001_explorer_refresh_preserves_right_pane_file_cursor _______
+tests/test_v21_inc1_ui.py:1111: in test_r_ref_001_explorer_refresh_preserves_right_pane_file_cursor
+    assert refreshed, (
+E   AssertionError: Expected F5 to refresh right pane files; got ['a_first.txt', 'b_second.txt', 'c_third.txt']
+E   assert False
+___________ test_r_ref_001_workbench_active_scan_cancel_and_restart ____________
+tests/test_v21_inc1_ui.py:1141: in test_r_ref_001_workbench_active_scan_cancel_and_restart
+    assert fake_scanner.cancelled is True, (
+E   AssertionError: Expected 'r' to cancel active Workbench scanner instead of returning early
+E   assert False is True
+E    +  where False = <test_v21_inc1_ui._FakeActiveScanner object at 0x79ea508109e0>.cancelled
+_______________ test_r_ref_002_topbar_wide_and_96_cjk_dual_chips _______________
+tests/test_v21_inc1_ui.py:1165: in test_r_ref_002_topbar_wide_and_96_cjk_dual_chips
+    assert hasattr(widgets_mod, "TopBar"), "Expected TopBar class in folio.widgets"
+E   AssertionError: Expected TopBar class in folio.widgets
+E   assert False
+E    +  where False = hasattr(widgets_mod, 'TopBar')
+__________ test_r_ref_002_topbar_click_new_folder_and_ignore_padding ___________
+tests/test_v21_inc1_ui.py:1225: in test_r_ref_002_topbar_click_new_folder_and_ignore_padding
+    assert hasattr(widgets_mod, "TopBar"), "Expected TopBar class in folio.widgets"
+E   AssertionError: Expected TopBar class in folio.widgets
+E   assert False
+E    +  where False = hasattr(widgets_mod, 'TopBar')
+_____________ test_r_ref_002_topbar_click_refresh_triggers_rescan ______________
+tests/test_v21_inc1_ui.py:1275: in test_r_ref_002_topbar_click_refresh_triggers_rescan
+    assert hasattr(widgets_mod, "TopBar"), "Expected TopBar class in folio.widgets"
+E   AssertionError: Expected TopBar class in folio.widgets
+E   assert False
+E    +  where False = hasattr(widgets_mod, 'TopBar')
+________________ test_r_ref_002_topbar_narrow_width_omits_chips ________________
+tests/test_v21_inc1_ui.py:1307: in test_r_ref_002_topbar_narrow_width_omits_chips
+    assert hasattr(widgets_mod, "TopBar"), "Expected TopBar class in folio.widgets"
+E   AssertionError: Expected TopBar class in folio.widgets
+E   assert False
+E    +  where False = hasattr(widgets_mod, 'TopBar')
+______________ test_r_ref_003_key_legend_explorer_widths_and_cues ______________
+tests/test_v21_inc1_ui.py:1343: in test_r_ref_003_key_legend_explorer_widths_and_cues
+    assert chip in norm_single, f"Missing {chip!r} in Explorer single legend at w={width}: {norm_single!r}"
+E   AssertionError: Missing 'N +Dir' in Explorer single legend at w=112: 'f Work / Find J Places ^L Path o Sort d Drives p Pin ↵ Open ? Keys q Quit'
+E   assert 'N +Dir' in 'f Work / Find J Places ^L Path o Sort d Drives p Pin ↵ Open ? Keys q Quit'
+_____________ test_r_ref_003_key_legend_workbench_and_dual_widths ______________
+tests/test_v21_inc1_ui.py:1395: in test_r_ref_003_key_legend_workbench_and_dual_widths
+    assert chip in norm_wb, f"Missing {chip!r} in Workbench legend at w={width}: {norm_wb!r}"
+E   AssertionError: Missing 'Bksp Up' in Workbench legend at w=112: 'f Expl [/] Grp ^O Hub / Filter s Tools : PS ? Keys q Quit'
+E   assert 'Bksp Up' in 'f Expl [/] Grp ^O Hub / Filter s Tools : PS ? Keys q Quit'
+_____________ test_r_ref_003_empty_explorer_center_hints_fit_width _____________
+tests/test_v21_inc1_ui.py:1438: in test_r_ref_003_empty_explorer_center_hints_fit_width
+    assert "N New dir" in plain, f"Missing 'N New dir' hint at {size}: {plain!r}"
+E   AssertionError: Missing 'N New dir' hint at (96, 24): 'ROOTS  ~   /  d cycle\nFOLDERS IN: empty… (0) o A-Z\n────────────────────────────\n  (No subfolders here)\n  ← parent · ↵ Open in Workbench\n\n  p pin -> General\n  ^G assign group'
+E   assert 'N New dir' in 'ROOTS  ~   /  d cycle\nFOLDERS IN: empty… (0) o A-Z\n────────────────────────────\n  (No subfolders here)\n  ← parent · ↵ Open in Workbench\n\n  p pin -> General\n  ^G assign group'
+________ test_r_ref_004_explorer_external_mkdir_watch_and_focus_regain _________
+tests/test_v21_inc1_ui.py:1464: in test_r_ref_004_explorer_external_mkdir_watch_and_focus_regain
+    app_off = _make_app(tmp_path, ws, explore=True, extra_kwargs={"fs_watch_enabled": False})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_v21_inc1_ui.py:93: in _make_app
+    return FolioApp(**kwargs)
+           ^^^^^^^^^^^^^^^^^^
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'fs_watch_enabled'
+___________ test_r_ref_004_workbench_external_mkdir_quiet_tree_sync ____________
+tests/test_v21_inc1_ui.py:1566: in test_r_ref_004_workbench_external_mkdir_quiet_tree_sync
+    assert hasattr(app, "_dispatch_fs_watch_poll"), "Expected _dispatch_fs_watch_poll on FolioApp"
+E   AssertionError: Expected _dispatch_fs_watch_poll on FolioApp
+E   assert False
+E    +  where False = hasattr(FolioApp(title='FolioApp', classes={'-dark-mode', '-theme-corgi'}, pseudo_classes={'focus', 'dark'}), '_dispatch_fs_watch_poll')
+_______________ test_r_ref_004_pane_b_external_mkdir_quiet_sync ________________
+tests/test_v21_inc1_ui.py:1645: in test_r_ref_004_pane_b_external_mkdir_quiet_sync
+    assert hasattr(app, "_dispatch_fs_watch_poll"), "Expected _dispatch_fs_watch_poll on FolioApp"
+E   AssertionError: Expected _dispatch_fs_watch_poll on FolioApp
+E   assert False
+E    +  where False = hasattr(FolioApp(title='FolioApp', classes={'-dark-mode', '-theme-corgi'}, pseudo_classes={'focus', 'dark'}), '_dispatch_fs_watch_poll')
+________ test_r_ref_004_modal_suppression_and_stale_generation_discard _________
+tests/test_v21_inc1_ui.py:1704: in test_r_ref_004_modal_suppression_and_stale_generation_discard
+    assert hasattr(app_mod, "FsWatchChangeMessage"), "Expected FsWatchChangeMessage in folio.app"
+E   AssertionError: Expected FsWatchChangeMessage in folio.app
+E   assert False
+E    +  where False = hasattr(app_mod, 'FsWatchChangeMessage')
+_______________ test_r_ref_004_remote_share_excluded_zero_probes _______________
+tests/test_v21_inc1_ui.py:1768: in test_r_ref_004_remote_share_excluded_zero_probes
+    assert hasattr(app, "_collect_watched_local_dirs"), (
+E   AssertionError: Expected _collect_watched_local_dirs on FolioApp
+E   assert False
+E    +  where False = hasattr(FolioApp(title='FolioApp', classes={'-dark-mode', '-theme-corgi'}, pseudo_classes={'focus', 'dark'}), '_collect_watched_local_dirs')
+________ test_r_ref_005_bash_same_cwd_mkdir_syncs_explorer_keeps_focus _________
+tests/test_v21_inc1_ui.py:1875: in test_r_ref_005_bash_same_cwd_mkdir_syncs_explorer_keeps_focus
+    assert appeared, (
+E   AssertionError: Expected 'from_bash_exp' to appear in Explorer after same-cwd Bash mkdir; got ['alpha']
+E   assert False
+________ test_r_ref_005_bash_same_cwd_mkdir_syncs_workbench_keeps_focus ________
+tests/test_v21_inc1_ui.py:1909: in test_r_ref_005_bash_same_cwd_mkdir_syncs_workbench_keeps_focus
+    assert appeared, (
+E   AssertionError: Expected 'from_bash_wb' to appear in Workbench #tree.rows after same-cwd Bash mkdir; got ['bash_sync_wb_ws', 'alpha']
+E   assert False
+_________ test_r_ref_006_unmount_stops_watch_timer_and_signals_cancel __________
+tests/test_v21_inc1_ui.py:1937: in test_r_ref_006_unmount_stops_watch_timer_and_signals_cancel
+    assert hasattr(app, "_stop_fs_watch"), "Expected _stop_fs_watch on FolioApp"
+E   AssertionError: Expected _stop_fs_watch on FolioApp
+E   assert False
+E    +  where False = hasattr(FolioApp(title='FolioApp', classes={'-dark-mode', '-theme-corgi'}, pseudo_classes={'focus', 'dark'}), '_stop_fs_watch')
+__________________ test_r_ref_006_stop_fs_watch_is_idempotent __________________
+tests/test_v21_inc1_ui.py:1973: in test_r_ref_006_stop_fs_watch_is_idempotent
+    assert hasattr(app, "_stop_fs_watch"), "Expected _stop_fs_watch on FolioApp"
+E   AssertionError: Expected _stop_fs_watch on FolioApp
+E   assert False
+E    +  where False = hasattr(FolioApp(title='FolioApp', classes={'-dark-mode', '-theme-corgi'}, pseudo_classes={'focus', 'dark'}), '_stop_fs_watch')
+=========================== short test summary info ============================
+FAILED tests/test_v21_inc1_ui.py::test_r_dir_001_explorer_right_pane_create_folder_drills_into_sub
+FAILED tests/test_v21_inc1_ui.py::test_r_dir_002_workbench_idle_create_folder_immediate_insert
+FAILED tests/test_v21_inc1_ui.py::test_r_dir_002_workbench_active_scan_create_folder
+FAILED tests/test_v21_inc1_ui.py::test_r_dir_002_workbench_file_selected_create_folder
+FAILED tests/test_v21_inc1_ui.py::test_r_dir_002_workbench_filtered_create_folder_logs_hidden_notice
+FAILED tests/test_v21_inc1_ui.py::test_r_dir_003_pane_b_overlapping_explorer_sync_and_prefix_boundary
+FAILED tests/test_v21_inc1_ui.py::test_r_dir_004_forced_create_topbar_and_palette_bypass_content_match
+FAILED tests/test_v21_inc1_ui.py::test_r_ref_001_bindings_palette_and_zero_arg_compat
+FAILED tests/test_v21_inc1_ui.py::test_r_ref_001_f5_and_ctrl_r_invalidate_health_cache_before_pane_b
+FAILED tests/test_v21_inc1_ui.py::test_r_ref_001_explorer_refresh_preserves_right_pane_file_cursor
+FAILED tests/test_v21_inc1_ui.py::test_r_ref_001_workbench_active_scan_cancel_and_restart
+FAILED tests/test_v21_inc1_ui.py::test_r_ref_002_topbar_wide_and_96_cjk_dual_chips
+FAILED tests/test_v21_inc1_ui.py::test_r_ref_002_topbar_click_new_folder_and_ignore_padding
+FAILED tests/test_v21_inc1_ui.py::test_r_ref_002_topbar_click_refresh_triggers_rescan
+FAILED tests/test_v21_inc1_ui.py::test_r_ref_002_topbar_narrow_width_omits_chips
+FAILED tests/test_v21_inc1_ui.py::test_r_ref_003_key_legend_explorer_widths_and_cues
+FAILED tests/test_v21_inc1_ui.py::test_r_ref_003_key_legend_workbench_and_dual_widths
+FAILED tests/test_v21_inc1_ui.py::test_r_ref_003_empty_explorer_center_hints_fit_width
+FAILED tests/test_v21_inc1_ui.py::test_r_ref_004_explorer_external_mkdir_watch_and_focus_regain
+FAILED tests/test_v21_inc1_ui.py::test_r_ref_004_workbench_external_mkdir_quiet_tree_sync
+FAILED tests/test_v21_inc1_ui.py::test_r_ref_004_pane_b_external_mkdir_quiet_sync
+FAILED tests/test_v21_inc1_ui.py::test_r_ref_004_modal_suppression_and_stale_generation_discard
+FAILED tests/test_v21_inc1_ui.py::test_r_ref_004_remote_share_excluded_zero_probes
+FAILED tests/test_v21_inc1_ui.py::test_r_ref_005_bash_same_cwd_mkdir_syncs_explorer_keeps_focus
+FAILED tests/test_v21_inc1_ui.py::test_r_ref_005_bash_same_cwd_mkdir_syncs_workbench_keeps_focus
+FAILED tests/test_v21_inc1_ui.py::test_r_ref_006_unmount_stops_watch_timer_and_signals_cancel
+FAILED tests/test_v21_inc1_ui.py::test_r_ref_006_stop_fs_watch_is_idempotent
+======================== 27 failed, 8 passed in 24.83s =========================
