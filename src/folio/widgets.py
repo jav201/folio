@@ -595,6 +595,18 @@ class TopBar(Static):
         self._action_spans = list(action_spans)
         self.update(text)
 
+    def on_resize(self, _event: events.Resize) -> None:
+        app: FolioApp = self.app  # type: ignore[assignment]
+        render_bar = getattr(app, "_render_top_bar", None)
+        if callable(render_bar) and app.is_running:
+            w = max(40, app.size.width or self.outer_size.width or self.size.width)
+            render_bar(
+                w,
+                big=app.is_big_screen,
+                cockpit_on=app.is_cockpit_open,
+                narrow_explorer=w < 96,
+            )
+
     def on_click(self, event: events.Click) -> None:
         if getattr(event, "button", 1) != 1:
             return

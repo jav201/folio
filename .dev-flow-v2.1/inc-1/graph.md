@@ -14,9 +14,9 @@ capture_dir_snapshot
 req: R-WATCH-001, R-WATCH-002, R-WATCH-003, R-WATCH-004
 in: str|Path path; int max_entries; PathHealthCache? health_cache; Callable? is_remote_fn
 out: DirectoryWatchSnapshot
-func: captures mtime_ns, bounded sorted direct child names and non-symlink/junction-following kinds for a watchable local directory, catching per-child errors, recording directory scandir failures into health_cache, and returning an empty snapshot on hostile, missing, reparse-point, remote, or unreadable paths
+func: captures mtime_ns, bounded sorted direct child names and non-symlink/junction-following kinds for a watchable local directory without calling lstat on POSIX DirEntry children, checking ancestor symlinks against Linux remote mounts, catching per-child errors, recording directory scandir failures into health_cache, and returning an empty snapshot on hostile, missing, reparse-point, remote, or unreadable paths
 module: src/folio/fs_watch.py
-examples: (T-202) local dir with `sub/`, `a.txt`, and symlink `lnk` -> `exists=True`, `entries=(("a.txt", "f"), ("lnk", "l"), ("sub", "d"))`, `truncated=False`; dir with 5 entries and `max_entries=3` -> `entry_count=3`, `truncated=True`; remote, missing, or unreadable path -> `exists=False`, `entries=()`
+examples: (T-202) local dir with `sub/`, `a.txt`, and symlink `lnk` -> `exists=True`, `entries=(("a.txt", "f"), ("lnk", "l"), ("sub", "d"))`, `truncated=False`; dir with 5 entries and `max_entries=3` -> `entry_count=3`, `truncated=True`; remote, symlink-ancestor-to-remote, missing, or unreadable path -> `exists=False`, `entries=()`
 
 capture_many_snapshots
 req: R-WATCH-001, R-WATCH-003, R-WATCH-005
@@ -102,9 +102,9 @@ FolioApp._render_top_bar
 req: R-REF-002
 in: FolioApp self; int w; bool big; bool cockpit_on; bool narrow_explorer
 out: None
-func: sanitizes crumb and group with _single_line, measures strictly with cell_len against content_w, reserves clickable +Dir N and refresh chips ahead of optional right metadata at w >= 96, and omits chips cleanly below 96 columns
+func: sanitizes crumb and group with _single_line, measures strictly with cell_len against live width w - 2 on resize, reserves clickable +Dir N and refresh chips ahead of optional right metadata at w >= 96, and omits chips cleanly below 96 columns
 module: src/folio/app.py
-examples: (T-213) `w=96` (including DUAL + CJK path) and `w=120` -> renders `+Dir N` and refresh chip unclipped with exact `cell_len` action spans; `w=95` and `w=80` -> omits both chips and passes empty `action_spans`
+examples: (T-213) `w=96` (including DUAL + CJK path, or resized `140 -> 96`) and `w=120` -> renders `+Dir N` and refresh chip unclipped with exact `cell_len` action spans; `w=95` and `w=80` -> omits both chips and passes empty `action_spans`
 
 FolioApp.refresh_surfaces
 req: R-REF-002
@@ -126,7 +126,7 @@ FolioApp.action_new_folder
 req: R-DIR-001, R-DIR-002, R-DIR-003, R-DIR-004, R-DIR-005
 in: FolioApp self; bool force_create
 out: None
-func: prompts for a new folder name honoring force_create during content search, creates the folder safely, makes it immediately visible and selected in Explorer center/right (syncing Pane B when dual), Workbench (even during active scan), or Pane B (syncing any overlapping Pane A dir via boundary-safe overlap), and logs errors cleanly on failure
+func: prompts for a new folder name honoring force_create during content search, creates the folder safely, makes it immediately visible and selected in Explorer center/right (syncing Pane B only on boundary-safe overlap), Workbench (even during active scan), or Pane B (syncing any overlapping Pane A dir via boundary-safe overlap), and logs errors cleanly on failure
 module: src/folio/app.py
 examples: (T-216) Explorer right-pane create inside child `sub` -> navigates into `sub`, selects new folder in `#explorer-center`, focuses `#explorer-center`; Pane B create in `explorer_dir` -> refreshes both Pane B and Pane A; duplicate name -> logs error without crash
 
@@ -158,17 +158,17 @@ FolioApp.on_fs_watch_change_message
 req: R-REF-004, R-REF-005
 in: FolioApp self; FsWatchChangeMessage message
 out: None
-func: drops stale generations without corrupting newer in-flight state, clears in-flight on matching generation, updates and prunes bounded _fs_watch_snapshots, and delegates detected external changes to _apply_quiet_fs_changes outside modal screens
+func: drops stale generations without corrupting newer in-flight state, clears in-flight on matching generation, preserves prior baseline for changed keys suppressed during a ModalScreen so changes are picked up after modal close, prunes bounded _fs_watch_snapshots, and delegates detected external changes to _apply_quiet_fs_changes outside modal screens
 module: src/folio/app.py
-examples: (T-220) stale generation message -> ignored; current generation with changed dir outside modal -> prunes snapshots and calls `_apply_quiet_fs_changes`
+examples: (T-220) stale generation message -> ignored; change arriving during ModalScreen -> suppressed without overwriting changed baseline so next poll applies it; current generation outside modal -> prunes snapshots and calls `_apply_quiet_fs_changes`
 
 FolioApp._apply_quiet_fs_changes
 req: R-REF-004, R-REF-005
 in: FolioApp self; Sequence[str] changed_dirs; str reason
 out: bool
-func: quietly syncs affected Explorer center/parent/right panes, Workbench changed directories via targeted 1-level apply_directory_update, and Pane B without calling health_cache.invalidate or pin/places probes while preserving focus, cursor target, visual mode, active filter, and marked paths
+func: quietly syncs affected Explorer center/parent/right panes, Workbench changed directories via entry-capped non-symlink-following 1-level apply_directory_update, and Pane B without calling health_cache.invalidate or pin/places probes while preserving focus, cursor target, visual mode, active filter, and marked paths
 module: src/folio/app.py
-examples: (T-221) external `mkdir ext_dir` while Bash input focused -> `ext_dir` appears in Explorer/Workbench/Pane B with `#bash-input` retaining focus and 0 remote health probes triggered
+examples: (T-221) external `mkdir ext_dir` while Bash input focused -> `ext_dir` appears in Explorer/Workbench/Pane B with `#bash-input` retaining focus and 0 remote health probes triggered; symlink or oversized >2000-entry dir skipped cleanly without UI freeze
 
 FolioApp._stop_fs_watch
 req: R-REF-006

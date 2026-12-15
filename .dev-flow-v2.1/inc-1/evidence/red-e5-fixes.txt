@@ -1,0 +1,336 @@
+folio.__file__: /home/javiergranados/Github/folio/src/folio/__init__.py
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/javiergranados/miniforge3/envs/deskenv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/javiergranados/Github/folio
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.9, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 24 items / 22 deselected / 2 selected
+
+tests/test_v21_inc1_core.py::test_r_watch_003_posix_child_dir_skips_lstat_on_real_direntry FAILED [ 50%]
+tests/test_v21_inc1_core.py::test_r_watch_003_symlink_ancestor_to_linux_remote_mount_excluded FAILED [100%]
+
+=================================== FAILURES ===================================
+________ test_r_watch_003_posix_child_dir_skips_lstat_on_real_direntry _________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-2191/test_r_watch_003_posix_child_d0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x76af60180d70>
+
+    def test_r_watch_003_posix_child_dir_skips_lstat_on_real_direntry(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """F-14: On POSIX, real os.DirEntry child directories must not invoke de.stat()."""
+        if os.name == "nt":
+            pytest.skip("POSIX-only DirEntry.stat avoidance check")
+        from folio import fs_watch
+    
+        parent = tmp_path / "mnt_parent"
+        child_local = parent / "local_dir"
+        child_remote = parent / "corp_smb"
+        child_local.mkdir(parents=True)
+        child_remote.mkdir(parents=True)
+    
+        # Patch _is_reparse_point to fail if called for real POSIX DirEntry children.
+        reparse_calls: list[object] = []
+        real_reparse = fs_watch._is_reparse_point
+    
+        def spy_reparse(st_obj: object) -> bool:
+            reparse_calls.append(st_obj)
+            return real_reparse(st_obj)
+    
+        monkeypatch.setattr(fs_watch, "_is_reparse_point", spy_reparse)
+        snap = fs_watch.capture_dir_snapshot(str(parent))
+        assert snap.exists is True
+        assert snap.entries == (("corp_smb", "d"), ("local_dir", "d"))
+        # Only the target directory itself (1 call) should be checked for reparse point; 0 for POSIX child entries.
+>       assert len(reparse_calls) == 1, f"Expected 1 target reparse check (0 child stat calls), got {len(reparse_calls)}"
+E       AssertionError: Expected 1 target reparse check (0 child stat calls), got 3
+E       assert 3 == 1
+E        +  where 3 = len([os.stat_result(st_mode=16893, st_ino=24148368, st_dev=44, st_nlink=4, st_uid=1000, st_gid=1000, st_size=80, st_atime=1797293304, st_mtime=1797293304, st_ctime=1797293304), os.stat_result(st_mode=16893, st_ino=24148370, st_dev=44, st_nlink=2, st_uid=1000, st_gid=1000, st_size=40, st_atime=1797293304, st_mtime=1797293304, st_ctime=1797293304), os.stat_result(st_mode=16893, st_ino=24148369, st_dev=44, st_nlink=2, st_uid=1000, st_gid=1000, st_size=40, st_atime=1797293304, st_mtime=1797293304, st_ctime=1797293304)])
+
+tests/test_v21_inc1_core.py:1196: AssertionError
+_______ test_r_watch_003_symlink_ancestor_to_linux_remote_mount_excluded _______
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-2191/test_r_watch_003_symlink_ances0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x76af60182210>
+
+    def test_r_watch_003_symlink_ancestor_to_linux_remote_mount_excluded(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """F-16: Symlink ancestor resolving into a Linux remote mount is excluded before scanning."""
+        if not sys.platform.startswith("linux"):
+            pytest.skip("Linux /proc/mounts symlink-ancestor check")
+        from folio import fs_watch
+    
+        remote_mount = tmp_path / "mnt_corp_smb"
+        remote_sub = remote_mount / "sub"
+        remote_sub.mkdir(parents=True)
+        (remote_sub / "secret.txt").write_text("remote", encoding="utf-8")
+    
+        local_link = tmp_path / "local_link_to_smb"
+        os.symlink(str(remote_mount), str(local_link))
+        via_link = local_link / "sub"
+    
+        mounts_file = tmp_path / "fake_proc_mounts"
+        mounts_file.write_text(f"//corp/share {remote_mount} cifs rw 0 0\n", encoding="utf-8")
+        monkeypatch.setattr(fs_watch, "_PROC_MOUNTS_PATH", str(mounts_file))
+        fs_watch._clear_linux_remote_mounts_cache()
+    
+        scandir_calls: list[str] = []
+        real_scandir = os.scandir
+    
+        def spy_scandir(path: Any = ".") -> Any:
+            scandir_calls.append(str(path))
+            return real_scandir(path)
+    
+        monkeypatch.setattr(os, "scandir", spy_scandir)
+        snap = fs_watch.capture_dir_snapshot(str(via_link))
+>       assert snap.exists is False
+E       AssertionError: assert True is False
+E        +  where True = DirectoryWatchSnapshot(path='/tmp/pytest-of-javiergranados/pytest-2191/test_r_watch_003_symlink_ances0/local_link_to_smb/sub', exists=True, mtime_ns=1797293304931234721, entry_count=1, entries=(('secret.txt', 'f'),), truncated=False).exists
+
+tests/test_v21_inc1_core.py:1231: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_v21_inc1_core.py::test_r_watch_003_posix_child_dir_skips_lstat_on_real_direntry
+FAILED tests/test_v21_inc1_core.py::test_r_watch_003_symlink_ancestor_to_linux_remote_mount_excluded
+======================= 2 failed, 22 deselected in 0.10s =======================
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/javiergranados/miniforge3/envs/deskenv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/javiergranados/Github/folio
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.9, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 40 items / 35 deselected / 5 selected
+
+tests/test_v21_inc1_ui.py::test_r_ref_001_action_rescan_works_programmatically_while_modal_open FAILED [ 20%]
+tests/test_v21_inc1_ui.py::test_r_ref_002_topbar_chips_recompute_cleanly_on_resize FAILED [ 40%]
+tests/test_v21_inc1_ui.py::test_r_ref_004_modal_suppression_preserves_baseline_for_post_modal_sync FAILED [ 60%]
+tests/test_v21_inc1_ui.py::test_r_ref_004_scan_single_dir_metadata_caps_entries_and_rejects_symlink_dir FAILED [ 80%]
+tests/test_v21_inc1_ui.py::test_r_dir_001_explorer_create_folder_skips_unrelated_pane_b_refresh FAILED [100%]
+
+=================================== FAILURES ===================================
+_____ test_r_ref_001_action_rescan_works_programmatically_while_modal_open _____
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-2192/test_r_ref_001_action_rescan_w0')
+
+    @pytest.mark.asyncio
+    async def test_r_ref_001_action_rescan_works_programmatically_while_modal_open(tmp_path: Path) -> None:
+        """F-11: Programmatic action_rescan() while a ModalScreen is open must still refresh Explorer."""
+        from folio.op_modals import HelpModal
+    
+        ws = tmp_path / "modal_rescan_ws"
+        (ws / "alpha").mkdir(parents=True)
+    
+        app = _make_app(tmp_path, ws, explore=True)
+        app.fs_watch_enabled = False
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await pilot.pause()
+            app.push_screen(HelpModal())
+            await pilot.pause()
+            assert isinstance(app.screen, ModalScreen)
+    
+            (ws / "created_during_modal").mkdir()
+            app.action_rescan()
+            await pilot.pause()
+    
+            names = [f.name for f in app.explorer_center_listing.folders]
+>           assert "created_during_modal" in names, (
+                f"Programmatic action_rescan() during ModalScreen must refresh Explorer; got {names}"
+            )
+E           AssertionError: Programmatic action_rescan() during ModalScreen must refresh Explorer; got ['alpha']
+E           assert 'created_during_modal' in ['alpha']
+
+tests/test_v21_inc1_ui.py:2035: AssertionError
+___________ test_r_ref_002_topbar_chips_recompute_cleanly_on_resize ____________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-2192/test_r_ref_002_topbar_chips_re0')
+
+    @pytest.mark.asyncio
+    async def test_r_ref_002_topbar_chips_recompute_cleanly_on_resize(tmp_path: Path) -> None:
+        """F-12: Shrinking 140->96 and growing 96->140 keeps +Dir N and refresh chips within live content_w."""
+        from folio.widgets import TopBar
+    
+        ws = tmp_path / "resize_topbar_ws"
+        (ws / "alpha").mkdir(parents=True)
+    
+        app = _make_app(tmp_path, ws, explore=True)
+        app.fs_watch_enabled = False
+        async with app.run_test(size=(140, 34), notifications=False) as pilot:
+            await pilot.pause()
+            tb = app.query_one("#top-bar", TopBar)
+    
+            # Shrink 140 -> 96: both chips must stay inside live 94-cell content width
+            await pilot.resize_terminal(96, 34)
+            await pilot.pause(0.1)
+            plain_96 = tb.render().plain
+            cw_96 = tb.content_size.width or 94
+>           assert cell_len(plain_96) <= cw_96, f"TopBar overflowed after 140->96 resize: {cell_len(plain_96)} > {cw_96}"
+E           AssertionError: TopBar overflowed after 140->96 resize: 138 > 94
+E           assert 138 <= 94
+E            +  where 138 = cell_len('FOLIO  WORKBENCH   f EXPLORER   /tmp/pytest-of-javiergranados/pytest-2192/test_r_ref_002_topbar_c…  Grp: GENERAL · 0 marked  +Dir N   ↻ r ')
+
+tests/test_v21_inc1_ui.py:2059: AssertionError
+___ test_r_ref_004_modal_suppression_preserves_baseline_for_post_modal_sync ____
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-2192/test_r_ref_004_modal_suppressi0')
+
+    @pytest.mark.asyncio
+    async def test_r_ref_004_modal_suppression_preserves_baseline_for_post_modal_sync(tmp_path: Path) -> None:
+        """F-13: External change arriving while ModalScreen is open must not be absorbed into baseline."""
+        from folio.app import FsWatchChangeMessage
+        from folio.fs_watch import capture_many_snapshots
+        from folio.op_modals import HelpModal
+    
+        ws = tmp_path / "modal_lost_update_ws"
+        (ws / "alpha").mkdir(parents=True)
+    
+        app = _make_app(tmp_path, ws, explore=True)
+        app.fs_watch_enabled = False
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await pilot.pause()
+            await _wait_for_watch(app, pilot)
+            assert norm_key(str(ws)) in app._fs_watch_snapshots
+    
+            app.push_screen(HelpModal())
+            await pilot.pause()
+            assert isinstance(app.screen, ModalScreen)
+    
+            # Create folder externally while modal is open and deliver realistic in-flight watch message
+            (ws / "arrived_during_modal").mkdir()
+            new_snaps = capture_many_snapshots([str(ws)])
+            app.on_fs_watch_change_message(
+                FsWatchChangeMessage(
+                    generation=app._fs_watch_generation,
+                    reason="timer",
+                    snapshots=new_snaps,
+                    changed_dirs=(str(ws),),
+                )
+            )
+            await pilot.pause()
+            assert "arrived_during_modal" not in [f.name for f in app.explorer_center_listing.folders]
+    
+            # Close modal -> next normal timer poll must STILL detect `arrived_during_modal`
+            await pilot.press("escape")
+            await pilot.pause()
+            assert not isinstance(app.screen, ModalScreen)
+    
+            app.fs_watch_enabled = True
+            app._dispatch_fs_watch_poll(reason="timer")
+            appeared = await _wait_until(
+                lambda: "arrived_during_modal" in [f.name for f in app.explorer_center_listing.folders],
+                pilot,
+                timeout=2.0,
+            )
+>           assert appeared, (
+                f"External folder created during ModalScreen was lost after modal closed; "
+                f"folders={[f.name for f in app.explorer_center_listing.folders]}"
+            )
+E           AssertionError: External folder created during ModalScreen was lost after modal closed; folders=['alpha']
+E           assert False
+
+tests/test_v21_inc1_ui.py:2123: AssertionError
+_ test_r_ref_004_scan_single_dir_metadata_caps_entries_and_rejects_symlink_dir _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-2192/test_r_ref_004_scan_single_dir0')
+
+    @pytest.mark.asyncio
+    async def test_r_ref_004_scan_single_dir_metadata_caps_entries_and_rejects_symlink_dir(tmp_path: Path) -> None:
+        """F-15: _scan_single_dir_metadata rejects symlink dirs and aborts safely above watch entry cap."""
+        from folio.fs_watch import DEFAULT_WATCH_MAX_ENTRIES
+    
+        ws = tmp_path / "single_dir_guard_ws"
+        real_dir = ws / "real_dir"
+        real_dir.mkdir(parents=True)
+        (real_dir / "ok.txt").write_text("hi", encoding="utf-8")
+    
+        link_dir = ws / "link_dir"
+        os.symlink(str(real_dir), str(link_dir))
+    
+        big_dir = ws / "big_dir"
+        big_dir.mkdir()
+        for i in range(DEFAULT_WATCH_MAX_ENTRIES + 50):
+            (big_dir / f"f_{i:04d}.txt").touch()
+    
+        app = _make_app(tmp_path, ws, explore=False)
+        app.fs_watch_enabled = False
+        async with app.run_test(size=(120, 34), notifications=False) as pilot:
+            await pilot.pause()
+            assert app._scan_single_dir_metadata(str(real_dir)) is not None
+>           assert app._scan_single_dir_metadata(str(link_dir)) is None, (
+                "_scan_single_dir_metadata must not follow a symlinked target directory"
+            )
+E           AssertionError: _scan_single_dir_metadata must not follow a symlinked target directory
+E           assert DirectoryMetadata(path='/tmp/pytest-of-javiergranados/pytest-2192/test_r_ref_004_scan_single_dir0/single_dir_guard_ws/link_dir', entries=(EntryMetadata(path='/tmp/pytest-of-javiergranados/pytest-2192/test_r_ref_004_scan_single_dir0/single_dir_guard_ws/link_dir/ok.txt', name='ok.txt', is_dir=False, size=2, modified=1797293309.8926976, created=1797293309.8926976, error=None, is_link=False),), direct_files=1, direct_bytes=2, direct_buckets=(('A2L / Source', 1),), discovered_directories=1, scanned_directories=1, issues=0, scanned_at=1797293310.0201738, error=None, error_state='fresh') is None
+E            +  where DirectoryMetadata(path='/tmp/pytest-of-javiergranados/pytest-2192/test_r_ref_004_scan_single_dir0/single_dir_guard_ws/link_dir', entries=(EntryMetadata(path='/tmp/pytest-of-javiergranados/pytest-2192/test_r_ref_004_scan_single_dir0/single_dir_guard_ws/link_dir/ok.txt', name='ok.txt', is_dir=False, size=2, modified=1797293309.8926976, created=1797293309.8926976, error=None, is_link=False),), direct_files=1, direct_bytes=2, direct_buckets=(('A2L / Source', 1),), discovered_directories=1, scanned_directories=1, issues=0, scanned_at=1797293310.0201738, error=None, error_state='fresh') = _scan_single_dir_metadata('/tmp/pytest-of-javiergranados/pytest-2192/test_r_ref_004_scan_single_dir0/single_dir_guard_ws/link_dir')
+E            +    where _scan_single_dir_metadata = FolioApp(title='FolioApp', classes={'-theme-corgi', '-dark-mode'}, pseudo_classes={'focus', 'dark'})._scan_single_dir_metadata
+E            +    and   '/tmp/pytest-of-javiergranados/pytest-2192/test_r_ref_004_scan_single_dir0/single_dir_guard_ws/link_dir' = str(PosixPath('/tmp/pytest-of-javiergranados/pytest-2192/test_r_ref_004_scan_single_dir0/single_dir_guard_ws/link_dir'))
+
+tests/test_v21_inc1_ui.py:2152: AssertionError
+_____ test_r_dir_001_explorer_create_folder_skips_unrelated_pane_b_refresh _____
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-2192/test_r_dir_001_explorer_create0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e7b7ac1b6b0>
+
+    @pytest.mark.asyncio
+    async def test_r_dir_001_explorer_create_folder_skips_unrelated_pane_b_refresh(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """F-17: Explorer Pane A folder create must not refresh unrelated or remote Pane B."""
+        ws = tmp_path / "pane_a_no_unrelated_b_ws"
+        dir_a = ws / "dir_a"
+        dir_b = ws / "dir_b"
+        dir_a.mkdir(parents=True)
+        dir_b.mkdir(parents=True)
+    
+        app = _make_app(tmp_path, dir_a, explore=True)
+        app.fs_watch_enabled = False
+        async with app.run_test(size=(140, 36), notifications=False) as pilot:
+            await pilot.pause()
+            await pilot.press("S")
+            await pilot.pause()
+            app.pane_b_load_dir(str(dir_b))
+            await pilot.pause()
+            app.query_one("#explorer-center", MillerCurrentPane).focus()
+            await pilot.pause()
+    
+            pane_b_calls: list[str] = []
+            orig_refresh = app.pane_b_refresh
+    
+            def _spy_pane_b(*args: Any, **kwargs: Any) -> Any:
+                pane_b_calls.append(app.pane_b_dir)
+                return orig_refresh(*args, **kwargs)
+    
+            monkeypatch.setattr(app, "pane_b_refresh", _spy_pane_b)
+    
+            await pilot.press("N")
+            await pilot.pause()
+            await _submit_name_prompt(app, pilot, "only_in_a")
+    
+            assert (dir_a / "only_in_a").is_dir()
+>           assert pane_b_calls == [], (
+                f"Explorer Pane A create in dir_a must not refresh unrelated Pane B (dir_b); got {pane_b_calls}"
+            )
+E           AssertionError: Explorer Pane A create in dir_a must not refresh unrelated Pane B (dir_b); got ['/tmp/pytest-of-javiergranados/pytest-2192/test_r_dir_001_explorer_create0/pane_a_no_unrelated_b_ws/dir_b']
+E           assert ['/tmp/pytest...d_b_ws/dir_b'] == []
+E             
+E             Left contains one more item: '/tmp/pytest-of-javiergranados/pytest-2192/test_r_dir_001_explorer_create0/pane_a_no_unrelated_b_ws/dir_b'
+E             
+E             Full diff: (-: missing in left side, +: extra in left side)
+E             - []
+E             + [
+E             +     '/tmp/pytest-of-javiergranados/pytest-2192/test_r_dir_001_explorer_create0/pane_a_no_unrelated_b_ws/dir_b',
+E             + ]
+
+tests/test_v21_inc1_ui.py:2197: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_v21_inc1_ui.py::test_r_ref_001_action_rescan_works_programmatically_while_modal_open
+FAILED tests/test_v21_inc1_ui.py::test_r_ref_002_topbar_chips_recompute_cleanly_on_resize
+FAILED tests/test_v21_inc1_ui.py::test_r_ref_004_modal_suppression_preserves_baseline_for_post_modal_sync
+FAILED tests/test_v21_inc1_ui.py::test_r_ref_004_scan_single_dir_metadata_caps_entries_and_rejects_symlink_dir
+FAILED tests/test_v21_inc1_ui.py::test_r_dir_001_explorer_create_folder_skips_unrelated_pane_b_refresh
+======================= 5 failed, 35 deselected in 5.48s =======================

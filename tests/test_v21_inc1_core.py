@@ -161,15 +161,22 @@ def _install_zero_io_spy(
         raise AssertionError(f"Unexpected os.scandir({path!r})")
 
     def spy_stat(path: Any, *args: Any, **kwargs: Any) -> Any:
-        if allow_proc_mounts and isinstance(path, (str, os.PathLike)):
-            if os.fspath(path) in _PROC_MOUNTS_PATHS:
+        if isinstance(path, (str, os.PathLike)):
+            pstr = os.fspath(path)
+            if allow_proc_mounts and pstr in _PROC_MOUNTS_PATHS:
+                return real_stat(path, *args, **kwargs)
+            # Never trip pytest's own internal cache/reporting paths on failure teardown (F-19)
+            if ".pytest_cache" in pstr or "pytest-of-" in pstr or "/_pytest/" in pstr:
                 return real_stat(path, *args, **kwargs)
         calls["stat"].append(str(path))
         raise AssertionError(f"Unexpected os.stat({path!r})")
 
     def spy_lstat(path: Any, *args: Any, **kwargs: Any) -> Any:
-        if allow_proc_mounts and isinstance(path, (str, os.PathLike)):
-            if os.fspath(path) in _PROC_MOUNTS_PATHS:
+        if isinstance(path, (str, os.PathLike)):
+            pstr = os.fspath(path)
+            if allow_proc_mounts and pstr in _PROC_MOUNTS_PATHS:
+                return real_lstat(path, *args, **kwargs)
+            if ".pytest_cache" in pstr or "pytest-of-" in pstr or "/_pytest/" in pstr:
                 return real_lstat(path, *args, **kwargs)
         calls["lstat"].append(str(path))
         raise AssertionError(f"Unexpected os.lstat({path!r})")
@@ -1150,3 +1157,77 @@ def test_r_watch_005_capture_many_dedup_max_dirs_and_cancel(
     res = fs_watch.capture_many_snapshots([sentinel_bad, str(dirs[0])])
     assert set(res.keys()) == {real_norm_key(str(dirs[0]))}
     assert res[real_norm_key(str(dirs[0]))].exists is True
+
+
+
+# ---------------------------------------------------------------------------
+# E5 Regression Tests — F-14 (POSIX child lstat) and F-16 (symlink ancestor)
+# ---------------------------------------------------------------------------
+
+
+def test_r_watch_003_posix_child_dir_skips_lstat_on_real_direntry(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """F-14: On POSIX, real os.DirEntry child directories must not invoke de.stat()."""
+    if os.name == "nt":
+        pytest.skip("POSIX-only DirEntry.stat avoidance check")
+    from folio import fs_watch
+
+    parent = tmp_path / "mnt_parent"
+    child_local = parent / "local_dir"
+    child_remote = parent / "corp_smb"
+    child_local.mkdir(parents=True)
+    child_remote.mkdir(parents=True)
+
+    # Patch _is_reparse_point to fail if called for real POSIX DirEntry children.
+    reparse_calls: list[object] = []
+    real_reparse = fs_watch._is_reparse_point
+
+    def spy_reparse(st_obj: object) -> bool:
+        reparse_calls.append(st_obj)
+        return real_reparse(st_obj)
+
+    monkeypatch.setattr(fs_watch, "_is_reparse_point", spy_reparse)
+    snap = fs_watch.capture_dir_snapshot(str(parent))
+    assert snap.exists is True
+    assert snap.entries == (("corp_smb", "d"), ("local_dir", "d"))
+    # Only the target directory itself (1 call) should be checked for reparse point; 0 for POSIX child entries.
+    assert len(reparse_calls) == 1, f"Expected 1 target reparse check (0 child stat calls), got {len(reparse_calls)}"
+
+
+def test_r_watch_003_symlink_ancestor_to_linux_remote_mount_excluded(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """F-16: Symlink ancestor resolving into a Linux remote mount is excluded before scanning."""
+    if not sys.platform.startswith("linux"):
+        pytest.skip("Linux /proc/mounts symlink-ancestor check")
+    from folio import fs_watch
+
+    remote_mount = tmp_path / "mnt_corp_smb"
+    remote_sub = remote_mount / "sub"
+    remote_sub.mkdir(parents=True)
+    (remote_sub / "secret.txt").write_text("remote", encoding="utf-8")
+
+    local_link = tmp_path / "local_link_to_smb"
+    os.symlink(str(remote_mount), str(local_link))
+    via_link = local_link / "sub"
+
+    mounts_file = tmp_path / "fake_proc_mounts"
+    mounts_file.write_text(f"//corp/share {remote_mount} cifs rw 0 0\n", encoding="utf-8")
+    monkeypatch.setattr(fs_watch, "_PROC_MOUNTS_PATH", str(mounts_file))
+    fs_watch._clear_linux_remote_mounts_cache()
+
+    scandir_calls: list[str] = []
+    real_scandir = os.scandir
+
+    def spy_scandir(path: Any = ".") -> Any:
+        scandir_calls.append(str(path))
+        return real_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", spy_scandir)
+    snap = fs_watch.capture_dir_snapshot(str(via_link))
+    assert snap.exists is False
+    assert snap.entries == ()
+    assert scandir_calls == [], f"Must not scan through symlink ancestor to remote mount; scanned {scandir_calls}"

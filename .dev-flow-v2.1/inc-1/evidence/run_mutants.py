@@ -129,7 +129,7 @@ ANCHORS = [
     (
         "R-REF-004",
         "app.py",
-        "        if message.changed_dirs and (not self.is_running or not isinstance(self.screen, ModalScreen)):\n            self._apply_quiet_fs_changes(message.changed_dirs, reason=message.reason)",
+        "        if message.changed_dirs and not modal_open:\n            self._apply_quiet_fs_changes(message.changed_dirs, reason=message.reason)",
         "        if False:\n            self._apply_quiet_fs_changes(message.changed_dirs, reason=message.reason)",
     ),
     (

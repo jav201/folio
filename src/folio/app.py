@@ -79,6 +79,7 @@ from folio.fs_safe import (
     safe_is_dir,
     safe_resolve,
     safe_stat,
+    to_native_path,
 )
 from folio.fs_watch import (
     DEFAULT_WATCH_MAX_ENTRIES,
@@ -139,7 +140,6 @@ from folio.scanner import (
     ScanUpdate,
     apply_directory_update,
     finalize_scan_tree,
-    native_path,
 )
 from folio.search import (
     REGEX_CHEAT_COMPACT,
@@ -1361,8 +1361,18 @@ class FolioApp(App[None]):
         if message.generation != self._fs_watch_generation:
             return
         self._fs_watch_in_flight = False
+        modal_open = self.is_running and isinstance(self.screen, ModalScreen)
+        suppressed_keys = (
+            {_safe_norm_key(d) for d in message.changed_dirs} - {""}
+            if (modal_open and message.changed_dirs)
+            else set()
+        )
         if message.snapshots:
-            self._fs_watch_snapshots.update(message.snapshots)
+            for snap_k, snap_val in message.snapshots.items():
+                # Never absorb changed directories into baseline while a modal suppresses UI sync (F-13)
+                if snap_k in suppressed_keys:
+                    continue
+                self._fs_watch_snapshots[snap_k] = snap_val
             if len(self._fs_watch_snapshots) > MAX_WATCH_SNAPSHOT_CACHE:
                 active_keys = {_safe_norm_key(p) for p in self._collect_watched_local_dirs()} - {""}
                 for stale_key in list(self._fs_watch_snapshots.keys()):
@@ -1373,12 +1383,21 @@ class FolioApp(App[None]):
                 while len(self._fs_watch_snapshots) > MAX_WATCH_SNAPSHOT_CACHE:
                     oldest_key = next(iter(self._fs_watch_snapshots))
                     self._fs_watch_snapshots.pop(oldest_key, None)
-        if message.changed_dirs and (not self.is_running or not isinstance(self.screen, ModalScreen)):
+        if message.changed_dirs and not modal_open:
             self._apply_quiet_fs_changes(message.changed_dirs, reason=message.reason)
 
     def _scan_single_dir_metadata(self, path: str) -> DirectoryMetadata | None:
-        """Fast targeted 1-level os.scandir snapshot as DirectoryMetadata without following symlinks."""
-        native = native_path(path)
+        """Fast bounded 1-level os.scandir snapshot as DirectoryMetadata without following symlinks (F-15)."""
+        if not is_watchable_local_dir(path, health_cache=self.health_cache):
+            return None
+        target_st = safe_stat(path, follow_symlinks=False)
+        if target_st is None or not stat.S_ISDIR(target_st.st_mode):
+            return None
+        if bool(getattr(target_st, "st_file_attributes", 0) & 0x0400):
+            return None
+        native = to_native_path(path)
+        if not native:
+            return None
         entries: list[EntryMetadata] = []
         child_dirs = 0
         direct_files = 0
@@ -1388,15 +1407,17 @@ class FolioApp(App[None]):
         try:
             with os.scandir(native) as iterator:
                 for item in iterator:
+                    if len(entries) >= DEFAULT_WATCH_MAX_ENTRIES:
+                        return None
                     entry_path = os.path.join(path, item.name)
                     error: str | None = None
                     meta = None
                     try:
-                        is_link = item.is_symlink()
+                        is_junction_fn = getattr(item, "is_junction", None)
+                        is_link = item.is_symlink() or (callable(is_junction_fn) and bool(is_junction_fn()))
                         is_dir = item.is_dir(follow_symlinks=False) and not is_link
                         meta = item.stat(follow_symlinks=False)
-                        reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
-                        reparse = bool(getattr(meta, "st_file_attributes", 0) & reparse_flag)
+                        reparse = bool(getattr(meta, "st_file_attributes", 0) & 0x0400)
                         is_link = is_link or reparse
                         is_dir = is_dir and not reparse
                     except PermissionError as exc:
@@ -1429,7 +1450,7 @@ class FolioApp(App[None]):
                             is_link=is_link,
                         )
                     )
-        except (PermissionError, OSError):
+        except (PermissionError, OSError, RuntimeError, ValueError):
             return None
         return DirectoryMetadata(
             path=path,
@@ -5196,7 +5217,12 @@ class FolioApp(App[None]):
     ) -> None:
         pal = self.pal
         top_bar = self.query_one("#top-bar", TopBar)
-        content_w = max(38, top_bar.content_size.width or (w - 2))
+        live_tb_cw = (
+            top_bar.content_size.width
+            if (top_bar.outer_size.width == w and top_bar.content_size.width > 0)
+            else (w - 2)
+        )
+        content_w = max(38, live_tb_cw)
         show_chips = w >= 96
 
         top = Text(no_wrap=True, overflow="crop")
@@ -6780,16 +6806,17 @@ class FolioApp(App[None]):
                 self._pane_b_folder_cache.clear()
                 self.pane_b_refresh(preserve_path=str(created), refresh=True)
                 if self.view_mode == "explorer":
-                    pane_a_dirs = [
-                        p
+                    parent_key = _safe_norm_key(parent)
+                    pane_a_keys = {
+                        _safe_norm_key(p)
                         for p in (
                             self.explorer_dir,
                             self.explorer_parent_dir or "",
                             self.explorer_right_listing.path,
                         )
                         if p
-                    ]
-                    if any(_paths_overlap(parent, p) for p in pane_a_dirs):
+                    } - {""}
+                    if parent_key and parent_key in pane_a_keys:
                         self._explorer_folder_cache.clear()
                         self._explorer_dossier_sig = None
                         self._apply_quiet_fs_changes([parent], reason="create")
@@ -6799,7 +6826,11 @@ class FolioApp(App[None]):
             elif self.view_mode == "explorer":
                 self._explorer_folder_cache.clear()
                 self._explorer_dossier_sig = None
-                if self.dual_open and self.pane_b_dir:
+                if (
+                    self.dual_open
+                    and self.pane_b_dir
+                    and _safe_norm_key(parent) == _safe_norm_key(self.pane_b_dir)
+                ):
                     self._pane_b_folder_cache.clear()
                     self.pane_b_refresh(refresh=False)
                 if not self.explorer_drawer_active:
@@ -6840,8 +6871,6 @@ class FolioApp(App[None]):
         self.refresh_surfaces()
 
     def action_rescan(self, force: bool = True) -> None:
-        if self.is_running and isinstance(self.screen, ModalScreen):
-            return
         self._cancel_fs_watch_worker()
         self._fs_watch_snapshots.clear()
         self.health_cache.invalidate()

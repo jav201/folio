@@ -177,6 +177,16 @@ def _read_linux_remote_mounts(mounts_path: str | Path | None = None) -> tuple[st
     return result
 
 
+def _path_under_mounts(candidate: str, remote_mounts: Sequence[str]) -> bool:
+    for mount in remote_mounts:
+        try:
+            if os.path.commonpath((candidate, mount)) == mount:
+                return True
+        except ValueError:
+            continue
+    return False
+
+
 def _is_linux_remote_mount(raw: str) -> bool:
     """Return True if raw lies at or under a Linux remote mount point (path-boundary safe)."""
     remote_mounts = _read_linux_remote_mounts()
@@ -186,13 +196,52 @@ def _is_linux_remote_mount(raw: str) -> bool:
         candidate = os.path.normpath(raw) if os.path.isabs(raw) else os.path.normpath(os.path.abspath(raw))
     except (OSError, ValueError):
         return True
-    for mount in remote_mounts:
-        try:
-            if os.path.commonpath((candidate, mount)) == mount:
+    return _path_under_mounts(candidate, remote_mounts)
+
+
+def _resolves_through_linux_remote_mount(raw: str, *, max_hops: int = 40) -> bool:
+    """Walk ancestor components step-by-step on Linux, stopping before touching any remote mount (F-16)."""
+    remote_mounts = _read_linux_remote_mounts()
+    if not remote_mounts:
+        return False
+    try:
+        candidate = os.path.normpath(raw) if os.path.isabs(raw) else os.path.normpath(os.path.abspath(raw))
+    except (OSError, ValueError):
+        return True
+    if _path_under_mounts(candidate, remote_mounts):
+        return True
+
+    parts = [p for p in candidate.split(os.sep) if p]
+    hops = 0
+    while True:
+        cur = os.sep
+        restarted = False
+        for idx, comp in enumerate(parts):
+            nxt = (os.sep + comp) if cur == os.sep else (cur + os.sep + comp)
+            if _path_under_mounts(nxt, remote_mounts):
                 return True
-        except ValueError:
-            continue
-    return False
+            try:
+                st = os.lstat(nxt)
+            except OSError:
+                return False
+            if stat.S_ISLNK(st.st_mode):
+                hops += 1
+                if hops > max_hops:
+                    return True
+                try:
+                    target = os.readlink(nxt)
+                except OSError:
+                    return False
+                resolved = os.path.normpath(target if os.path.isabs(target) else os.path.join(cur, target))
+                if _path_under_mounts(resolved, remote_mounts):
+                    return True
+                rem = parts[idx + 1 :]
+                parts = [p for p in resolved.split(os.sep) if p] + rem
+                restarted = True
+                break
+            cur = nxt
+        if not restarted:
+            return False
 
 
 def is_watchable_local_dir(
@@ -246,14 +295,17 @@ def _classify_dir_entry(de: os.DirEntry[str]) -> str:
         if callable(is_junction_fn) and is_junction_fn():
             return "l"
         if de.is_dir(follow_symlinks=False):
-            stat_fn = getattr(de, "stat", None)
-            if callable(stat_fn):
-                try:
-                    child_st = stat_fn(follow_symlinks=False)
-                except (PermissionError, OSError, ValueError):
-                    child_st = None
-                if child_st is not None and _is_reparse_point(child_st):
-                    return "l"
+            # On real POSIX os.DirEntry objects, skip de.stat() to avoid lstat() crossing
+            # into mounted remote filesystem children under local parents such as /mnt (F-14).
+            if os.name == "nt" or not isinstance(de, os.DirEntry):
+                stat_fn = getattr(de, "stat", None)
+                if callable(stat_fn):
+                    try:
+                        child_st = stat_fn(follow_symlinks=False)
+                    except (PermissionError, OSError, ValueError):
+                        child_st = None
+                    if child_st is not None and _is_reparse_point(child_st):
+                        return "l"
             return "d"
         if de.is_file(follow_symlinks=False):
             return "f"
@@ -281,6 +333,10 @@ def capture_dir_snapshot(
 
         if not is_watchable_local_dir(path, health_cache=health_cache, is_remote_fn=is_remote_fn):
             return _empty_snapshot(raw)
+
+        if is_remote_fn is None and sys.platform.startswith("linux"):
+            if _resolves_through_linux_remote_mount(raw):
+                return _empty_snapshot(raw)
 
         st = safe_stat(raw, follow_symlinks=False)
         if st is None:

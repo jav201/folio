@@ -624,13 +624,20 @@ async def test_r_dir_003_pane_b_overlapping_explorer_sync_and_prefix_boundary(
         await pilot.pause()
 
         explorer_reloads: list[str] = []
+        quiet_syncs: list[tuple[str, ...]] = []
         orig_load = app._explorer_load_dir
+        orig_quiet = app._apply_quiet_fs_changes
 
         def _spy_load(path: str, *args: Any, **kwargs: Any) -> Any:
             explorer_reloads.append(path)
             return orig_load(path, *args, **kwargs)
 
+        def _spy_quiet(changed_dirs: Any, *args: Any, **kwargs: Any) -> Any:
+            quiet_syncs.append(tuple(changed_dirs))
+            return orig_quiet(changed_dirs, *args, **kwargs)
+
         monkeypatch.setattr(app, "_explorer_load_dir", _spy_load)
+        monkeypatch.setattr(app, "_apply_quiet_fs_changes", _spy_quiet)
 
         await pilot.press("N")
         await pilot.pause()
@@ -640,6 +647,9 @@ async def test_r_dir_003_pane_b_overlapping_explorer_sync_and_prefix_boundary(
         assert "sibling_only" in [f.name for f in app.pane_b_listing.folders]
         assert explorer_reloads == [], (
             f"Pane B create in sibling app2 must not trigger Pane A reload for app; got {explorer_reloads}"
+        )
+        assert quiet_syncs == [], (
+            f"Pane B create in sibling app2 must not trigger Pane A quiet sync for app; got {quiet_syncs}"
         )
 
         # 2. Overlapping Explorer center dir `app` -> Pane B create MUST refresh both Pane B and Pane A
@@ -1993,3 +2003,197 @@ async def test_r_ref_006_stop_fs_watch_is_idempotent(tmp_path: Path) -> None:
         assert app._fs_watch_timer is None
         assert app._fs_watch_in_flight is False
         assert app._fs_watch_generation > gen_1
+
+
+
+# ===========================================================================
+# E5 Regression Tests — F-11, F-12, F-13, F-15, F-17
+# ===========================================================================
+
+
+@pytest.mark.asyncio
+async def test_r_ref_001_action_rescan_works_programmatically_while_modal_open(tmp_path: Path) -> None:
+    """F-11: Programmatic action_rescan() while a ModalScreen is open must still refresh Explorer."""
+    from folio.op_modals import HelpModal
+
+    ws = tmp_path / "modal_rescan_ws"
+    (ws / "alpha").mkdir(parents=True)
+
+    app = _make_app(tmp_path, ws, explore=True)
+    app.fs_watch_enabled = False
+    async with app.run_test(size=(120, 34), notifications=False) as pilot:
+        await pilot.pause()
+        app.push_screen(HelpModal())
+        await pilot.pause()
+        assert isinstance(app.screen, ModalScreen)
+
+        (ws / "created_during_modal").mkdir()
+        app.action_rescan()
+        await pilot.pause()
+
+        names = [f.name for f in app.explorer_center_listing.folders]
+        assert "created_during_modal" in names, (
+            f"Programmatic action_rescan() during ModalScreen must refresh Explorer; got {names}"
+        )
+
+
+@pytest.mark.asyncio
+async def test_r_ref_002_topbar_chips_recompute_cleanly_on_resize(tmp_path: Path) -> None:
+    """F-12: Shrinking 140->96 and growing 96->140 keeps +Dir N and refresh chips within live content_w."""
+    from folio.widgets import TopBar
+
+    ws = tmp_path / "resize_topbar_ws"
+    (ws / "alpha").mkdir(parents=True)
+
+    app = _make_app(tmp_path, ws, explore=True)
+    app.fs_watch_enabled = False
+    async with app.run_test(size=(140, 34), notifications=False) as pilot:
+        await pilot.pause()
+        tb = app.query_one("#top-bar", TopBar)
+
+        # Shrink 140 -> 96: both chips must stay inside live 94-cell content width
+        await pilot.resize_terminal(96, 34)
+        await pilot.pause(0.1)
+        plain_96 = tb.render().plain
+        cw_96 = tb.content_size.width or 94
+        assert cell_len(plain_96) <= cw_96, f"TopBar overflowed after 140->96 resize: {cell_len(plain_96)} > {cw_96}"
+        assert "+Dir N" in plain_96 and "↻ r" in plain_96
+        assert len(tb._action_spans) == 2
+        for x0, x1, _act in tb._action_spans:
+            assert 0 <= x0 < x1 <= cw_96, f"Chip span {(x0, x1)} outside live content_w={cw_96} after shrink"
+
+        # Grow 96 -> 140: chips must move right toward live 138-cell content width
+        await pilot.resize_terminal(140, 34)
+        await pilot.pause(0.1)
+        plain_140 = tb.render().plain
+        cw_140 = tb.content_size.width or 138
+        assert cell_len(plain_140) <= cw_140
+        assert len(tb._action_spans) == 2
+        last_x1 = max(x1 for _, x1, _ in tb._action_spans)
+        assert last_x1 > 100, f"Chips stranded at stale offset after 96->140 grow: spans={tb._action_spans}"
+
+
+@pytest.mark.asyncio
+async def test_r_ref_004_modal_suppression_preserves_baseline_for_post_modal_sync(tmp_path: Path) -> None:
+    """F-13: External change arriving while ModalScreen is open must not be absorbed into baseline."""
+    from folio.app import FsWatchChangeMessage
+    from folio.fs_watch import capture_many_snapshots
+    from folio.op_modals import HelpModal
+
+    ws = tmp_path / "modal_lost_update_ws"
+    (ws / "alpha").mkdir(parents=True)
+
+    app = _make_app(tmp_path, ws, explore=True)
+    app.fs_watch_enabled = False
+    async with app.run_test(size=(120, 34), notifications=False) as pilot:
+        await pilot.pause()
+        await _wait_for_watch(app, pilot)
+        assert norm_key(str(ws)) in app._fs_watch_snapshots
+
+        app.push_screen(HelpModal())
+        await pilot.pause()
+        assert isinstance(app.screen, ModalScreen)
+
+        # Create folder externally while modal is open and deliver realistic in-flight watch message
+        (ws / "arrived_during_modal").mkdir()
+        new_snaps = capture_many_snapshots([str(ws)])
+        app.on_fs_watch_change_message(
+            FsWatchChangeMessage(
+                generation=app._fs_watch_generation,
+                reason="timer",
+                snapshots=new_snaps,
+                changed_dirs=(str(ws),),
+            )
+        )
+        await pilot.pause()
+        assert "arrived_during_modal" not in [f.name for f in app.explorer_center_listing.folders]
+
+        # Close modal -> next normal timer poll must STILL detect `arrived_during_modal`
+        await pilot.press("escape")
+        await pilot.pause()
+        assert not isinstance(app.screen, ModalScreen)
+
+        app.fs_watch_enabled = True
+        app._dispatch_fs_watch_poll(reason="timer")
+        appeared = await _wait_until(
+            lambda: "arrived_during_modal" in [f.name for f in app.explorer_center_listing.folders],
+            pilot,
+            timeout=2.0,
+        )
+        assert appeared, (
+            f"External folder created during ModalScreen was lost after modal closed; "
+            f"folders={[f.name for f in app.explorer_center_listing.folders]}"
+        )
+
+
+@pytest.mark.asyncio
+async def test_r_ref_004_scan_single_dir_metadata_caps_entries_and_rejects_symlink_dir(tmp_path: Path) -> None:
+    """F-15: _scan_single_dir_metadata rejects symlink dirs and aborts safely above watch entry cap."""
+    from folio.fs_watch import DEFAULT_WATCH_MAX_ENTRIES
+
+    ws = tmp_path / "single_dir_guard_ws"
+    real_dir = ws / "real_dir"
+    real_dir.mkdir(parents=True)
+    (real_dir / "ok.txt").write_text("hi", encoding="utf-8")
+
+    link_dir = ws / "link_dir"
+    os.symlink(str(real_dir), str(link_dir))
+
+    big_dir = ws / "big_dir"
+    big_dir.mkdir()
+    for i in range(DEFAULT_WATCH_MAX_ENTRIES + 50):
+        (big_dir / f"f_{i:04d}.txt").touch()
+
+    app = _make_app(tmp_path, ws, explore=False)
+    app.fs_watch_enabled = False
+    async with app.run_test(size=(120, 34), notifications=False) as pilot:
+        await pilot.pause()
+        assert app._scan_single_dir_metadata(str(real_dir)) is not None
+        assert app._scan_single_dir_metadata(str(link_dir)) is None, (
+            "_scan_single_dir_metadata must not follow a symlinked target directory"
+        )
+        assert app._scan_single_dir_metadata(str(big_dir)) is None, (
+            "_scan_single_dir_metadata must abort cleanly when directory exceeds DEFAULT_WATCH_MAX_ENTRIES"
+        )
+
+
+@pytest.mark.asyncio
+async def test_r_dir_001_explorer_create_folder_skips_unrelated_pane_b_refresh(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """F-17: Explorer Pane A folder create must not refresh unrelated or remote Pane B."""
+    ws = tmp_path / "pane_a_no_unrelated_b_ws"
+    dir_a = ws / "dir_a"
+    dir_b = ws / "dir_b"
+    dir_a.mkdir(parents=True)
+    dir_b.mkdir(parents=True)
+
+    app = _make_app(tmp_path, dir_a, explore=True)
+    app.fs_watch_enabled = False
+    async with app.run_test(size=(140, 36), notifications=False) as pilot:
+        await pilot.pause()
+        await pilot.press("S")
+        await pilot.pause()
+        app.pane_b_load_dir(str(dir_b))
+        await pilot.pause()
+        app.query_one("#explorer-center", MillerCurrentPane).focus()
+        await pilot.pause()
+
+        pane_b_calls: list[str] = []
+        orig_refresh = app.pane_b_refresh
+
+        def _spy_pane_b(*args: Any, **kwargs: Any) -> Any:
+            pane_b_calls.append(app.pane_b_dir)
+            return orig_refresh(*args, **kwargs)
+
+        monkeypatch.setattr(app, "pane_b_refresh", _spy_pane_b)
+
+        await pilot.press("N")
+        await pilot.pause()
+        await _submit_name_prompt(app, pilot, "only_in_a")
+
+        assert (dir_a / "only_in_a").is_dir()
+        assert pane_b_calls == [], (
+            f"Explorer Pane A create in dir_a must not refresh unrelated Pane B (dir_b); got {pane_b_calls}"
+        )

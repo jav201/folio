@@ -9,6 +9,7 @@
     "tests/test_bigscreen.py",
     "tests/test_explorer_ui.py",
     "tests/test_dualfolder.py",
+    "tests/test_journeys.py",
     "tests/test_inc4_ui.py",
     "tests/test_inc6_ui.py",
     "-q"
