@@ -2158,6 +2158,58 @@ async def test_r_ref_004_scan_single_dir_metadata_caps_entries_and_rejects_symli
 
 
 @pytest.mark.asyncio
+async def test_on_scan_message_after_unmount_and_dom_teardown_never_raises_no_matches(
+    tmp_path: Path,
+) -> None:
+    """Regression: queued ScanMessage delivered during app shutdown must not crash with NoMatches('#tree')."""
+    from folio.app import ScanMessage
+    from folio.scanner import DirectoryMetadata, ScanFinished, ScanUpdate
+
+    ws = tmp_path / "scan_teardown_ws"
+    ws.mkdir()
+    (ws / "sample.txt").write_text("ok", encoding="utf-8")
+
+    app = _make_app(tmp_path, ws, explore=False)
+    app.fs_watch_enabled = False
+    async with app.run_test(size=(120, 34), notifications=False) as pilot:
+        await pilot.pause()
+        gen_before = app.scan_generation
+        meta = DirectoryMetadata(
+            path=str(ws),
+            entries=(),
+            direct_files=1,
+            direct_bytes=2,
+            direct_buckets=(),
+            discovered_directories=1,
+            scanned_directories=1,
+            issues=0,
+            scanned_at=0.0,
+        )
+        # Simulate #tree already removed during shutdown while generation still matches
+        await app.query_one("#tree").remove()
+        await pilot.pause()
+        app.on_scan_message(ScanMessage(ScanUpdate(generation=gen_before, event=meta)))
+        app.on_scan_message(
+            ScanMessage(
+                ScanUpdate(
+                    generation=gen_before,
+                    event=ScanFinished(
+                        path=str(ws),
+                        discovered_directories=1,
+                        scanned_directories=1,
+                        issues=0,
+                        finished_at=0.0,
+                        cancelled=True,
+                    ),
+                )
+            )
+        )
+        # Verify on_unmount also bumps scan_generation to discard stale in-flight messages
+        app.on_unmount()
+        assert app.scan_generation > gen_before
+
+
+@pytest.mark.asyncio
 async def test_r_dir_001_explorer_create_folder_skips_unrelated_pane_b_refresh(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

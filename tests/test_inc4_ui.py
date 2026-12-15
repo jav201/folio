@@ -98,6 +98,30 @@ async def _wait_workers(app: FolioApp, pilot) -> None:
         await pilot.pause()
 
 
+async def _wait_for_smart_place(
+    app: FolioApp,
+    pilot,
+    target: Path | str,
+    *,
+    timeout: float = 3.0,
+) -> bool:
+    """Wait for Smart Places discovery to surface `target` (resilient to busy CI VM stalls)."""
+    import time
+
+    want = norm_key(str(target))
+    deadline = time.monotonic() + timeout
+    retried = False
+    while time.monotonic() < deadline:
+        await _wait_workers(app, pilot)
+        if any(norm_key(p.path) == want for p in app.smart_places):
+            return True
+        if not retried:
+            retried = True
+            app._dispatch_places_refresh()
+        await pilot.pause(0.05)
+    return any(norm_key(p.path) == want for p in app.smart_places)
+
+
 def _plain_text(renderable: object) -> str:
     return renderable.plain if hasattr(renderable, "plain") else str(renderable)
 
@@ -776,8 +800,11 @@ async def test_r_rail_002_activate_chmod_000_target_refused_and_cached_denied(
     try:
         app = _make_app(tmp_path, initial_path=sub_a, explore=True)
         async with app.run_test(size=(120, 34), notifications=False) as pilot:
-            await _wait_workers(app, pilot)
-            assert any(norm_key(p.path) == norm_key(str(locked_target)) for p in app.smart_places)
+            found = await _wait_for_smart_place(app, pilot, locked_target)
+            assert found, (
+                f"Expected seeded Smart Place {locked_target} in app.smart_places; "
+                f"got {[p.path for p in app.smart_places]!r}"
+            )
 
             # Lock the discovered place AFTER discovery via real chmod 0o000
             _setup_denied_dir(locked_target, monkeypatch, cleanup)

@@ -20,6 +20,7 @@ from textual.app import App, ComposeResult, SuspendNotSupported
 from textual.binding import Binding
 from textual.command import DiscoveryHit, Hit, Hits, Provider
 from textual.containers import Horizontal, Vertical
+from textual.css.query import NoMatches
 from textual.events import AppFocus, Key, Resize
 from textual.message import Message
 from textual.screen import ModalScreen
@@ -1334,12 +1335,18 @@ class FolioApp(App[None]):
         self._cancel_pane_b_probe_worker()
         if self.active_scanner is not None:
             self.active_scanner.cancel()
+            self.active_scanner = None
+        self.scan_generation += 1
         if self._search_cancel is not None:
             self._search_cancel.set()
+        self.search_generation += 1
         if self._explorer_find_cancel is not None:
             self._explorer_find_cancel.set()
+        self.explorer_find_generation += 1
         if self._explorer_content_cancel is not None:
             self._explorer_content_cancel.set()
+        self.explorer_content_generation += 1
+        self.bash_generation += 1
         self.bash_runner.cancel()
 
     def on_app_focus(self, _event: AppFocus) -> None:
@@ -2608,7 +2615,13 @@ class FolioApp(App[None]):
 
     def on_scan_message(self, message: ScanMessage) -> None:
         update = message.update
+        if not self.is_running or not self.is_mounted:
+            return
         if update.generation != self.scan_generation or self.root is None:
+            return
+        try:
+            tree = self.query_one("#tree", FolioTree)
+        except NoMatches:
             return
         ev = update.event
         if isinstance(ev, DirectoryMetadata):
@@ -2617,7 +2630,7 @@ class FolioApp(App[None]):
             self.scan_dirs = ev.scanned_directories
             self.scan_found = ev.discovered_directories
             self.scan_issues = ev.issues
-            self.query_one("#tree", FolioTree).rebuild(preserve=True)
+            tree.rebuild(preserve=True)
             self.refresh_surfaces()
             return
         if isinstance(ev, ScanFinished):
@@ -2628,7 +2641,6 @@ class FolioApp(App[None]):
             self.scan_dirs = ev.scanned_directories
             self.scan_found = ev.discovered_directories
             self.scan_issues = ev.issues
-            tree = self.query_one("#tree", FolioTree)
             tree.rebuild(preserve=True)
             if self._pending_workbench_select_path:
                 want_key = norm_key(self._pending_workbench_select_path)
