@@ -567,12 +567,16 @@ async def test_pilot_colon_adhoc_pwsh_history_and_alt_s_promote(tmp_path: Path):
 def test_keymap_sections_every_entry_maps_to_real_live_action():
     """Guard against phantom keymap entries: every advertised action must exist on App, Tree, or Dock."""
     owners = (FolioApp, FolioTree, QuickDock)
+    seen_actions: set[str] = set()
     for section_title, _role, rows in KEYMAP_SECTIONS:
         for key_lbl, _desc, action_name in rows:
             method = f"action_{action_name}"
             assert any(hasattr(cls, method) for cls in owners), (
                 f"Phantom keymap entry in '{section_title}': {key_lbl!r} -> {method} not found"
             )
+            seen_actions.add(action_name)
+    for required in ("compare", "rescan", "toggle_bash_drawer"):
+        assert required in seen_actions, f"HelpModal KEYMAP_SECTIONS missing required v2.x action {required!r}"
 
 
 @pytest.mark.asyncio
@@ -668,6 +672,9 @@ async def test_pilot_help_hub_and_tools_visual_and_keyboard_integrity(tmp_path: 
         assert close_btn.region.right <= 80
         body_render = app_narrow.screen.query_one("#help-body").render()
         assert len(body_render.spans) >= 20
+        assert "Compare folders / files" in body_render.plain
+        assert "Refresh folder" in body_render.plain
+        assert "Bash terminal drawer" in body_render.plain
 
     # 2. Verify Hub & Tool modals at 120x34: esc Close fits inside width, ↑↓ moves list while typing, badges unstripped
     app = FolioApp(initial_path=proj_a, bookmarks_path=bm_file, tools_path=tools_file)

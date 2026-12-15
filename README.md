@@ -67,6 +67,14 @@
 
 ![folio Slide-Up Bottom Bash Terminal Drawer showing BASH and :BASH badges, synced cwd, truecolor ANSI streaming, tucked Cockpit, and Bash KeyLegendBar](docs/assets/bash-drawer.png)
 
+### Fast, Memory-Bounded, Exportable Compare Tool (`C` · `E` · `Ctrl+E`)
+
+![folio Compare Tool showing symmetric Left | Status | Right folder comparison table, status filters, mode cycling, and [E Export] chip](docs/assets/compare-folder.png)
+
+![folio Side-by-Side File & Hex Diff showing inline character diff highlights, hunk navigation, and Hex toggle](docs/assets/compare-file-diff.png)
+
+![folio Centered Export Report Modal supporting offline HTML Side-by-Side, Markdown, CSV, Unified .diff, and clipboard copy](docs/assets/compare-export-modal.png)
+
 ---
 
 ## Core Terminology
@@ -86,6 +94,8 @@
 | **Group** | A named collection of up to 9 pinned folders (`[1]`–`[9]`). All folders start in `General` until you create or assign a group with `Ctrl+G`. |
 | **Cockpit Mode** | The wide-screen (`≥ 145` cols) layout that opens a 4-pane Explorer with `Live Dossier`, a 3-pane Root Finder, `ultra` Workbench columns, and a docked 7-row `CockpitConsole` (toggle `w` / collapse `l`). |
 | **Dual-Folder Split** | The stacked top/bottom split (`S`) that keeps two folders open at once (**Pane A** on top, **Pane B** on bottom) with bidirectional Copy/Move/Zip auto-targeting (`\` or `Alt+↑/↓` switches panes). |
+| **Compare Tool** | The full-screen **Option A Classic Modal** folder/file/hex comparison screen (`C` or Command Palette `Compare…`) with progressive folder scanning (`fast` / `quick_hash` / `exact`), bounded text & `64 KiB` windowed hex diffs, safe row/hunk sync (`>`/`<`), and atomic 4-format report export (`E` / `Ctrl+E` / `[E Export]`). |
+| **Auto-Detect & Refresh** | Non-blocking local filesystem change detection (`fs_watch.py`) paired with manual refresh (`r`, `F5`, or TopBar `[↻ r]`) and TopBar `[+Dir N]` quick folder creation with immediate tree visibility. |
 
 ---
 
@@ -129,7 +139,9 @@ folio --layout compact          # Override Big-Screen auto-activation (auto | bi
 4. Press `p` to pin the highlighted folder into the active group, or `Ctrl+G` to assign it to a named group.
 5. Press `/` to filter filenames or `Ctrl+F` to search inside files (combine `ext:a2l,c` and `Alt+R` regex); press `F3` to cycle matches, `g` to reveal a hit in Miller, or `Enter` to open it in **Workbench**.
 6. Press `` ` `` or `Ctrl+T` to open the built-in **Bash Terminal Drawer** synced to your current folder (`Ctrl+C` cancels a command, `Alt+!` opens fullscreen Bash, `Esc` closes).
-7. Press `?` for the color-coded **Keymap Reference** or `Ctrl+P` for the **Command Palette**.
+7. Mark two folders or files with `Space` (or open Dual Split with `S`) and press `C` to launch the **Compare Tool**; press `E` or `Ctrl+E` inside Compare to export a standalone HTML, Markdown, CSV, or `.diff` report.
+8. Press `N` (or click `[+Dir N]`) to create a folder inside the current directory with immediate visibility, or press `r` / `F5` (or click `[↻ r]`) to refresh on demand alongside automatic local change detection.
+9. Press `?` for the color-coded **Keymap Reference** or `Ctrl+P` for the **Command Palette**.
 
 ---
 
@@ -198,6 +210,27 @@ Work across two folders simultaneously inside a single `folio` window without la
 - **Direct Pane Switching (`\` / `Alt+↑` / `Alt+↓` / Mouse Click):** Jump focus directly between Pane A and Pane B. Color-coded banners (`PANE A · ACTIVE` vs. `PANE B · → TARGET`), `[A]` / `[B]` pin tags in `QuickDock`, and the shared `Live Dossier` (`PANE B DOSSIER`) update immediately.
 - **Bidirectional Auto-Targeting & Live Dual Refresh:** When Dual Split is active, `c` Copy, `m` Move, and `z` Zip/Extract automatically pre-fill the **opposite pane's folder** as the destination (including the visible right-hand folder in Explorer mode) and refresh **both** panes when the operation completes.
 - **Full Active-Pane Routing:** `[1]`–`[9]` pins, `QuickDock`, `Ctrl+O` Workspace Hub, `a` Open Folder, `n` New File, `N` New Folder, `o` Sort, `p` Pin, `Ctrl+G` Group, `Backspace` Up, `Q` Quit & `cd`, and all 5 multi-select methods operate on whichever pane is active. Pane B's folder (`dual_pane_b_path`) and sort (`dual_pane_b_sort`) persist in `bookmarks.json`.
+
+### Fast, Memory-Bounded, Exportable Compare Tool (`C` · `E` · `Ctrl+E`)
+
+Compare folders, text files, and large binary files directly inside `folio` with zero external diff tools (WinMerge / Beyond Compare alternative):
+
+- **Fast Launch (`C` / Command Palette `Compare…`):** Auto-resolves 2 marked items (or active Dual Split Pane A/B roots), or opens `ComparePickerModal` to select any two folders or files.
+- **Progressive Folder Compare (`compare_folder.py`):** Single-pass `os.scandir` recursive walker with symlink-loop prevention, case-collision detection, type/symlink mismatch classification, `ignore_patterns`, `include_hidden`, `max_entries` cap, cooperative cancellation, and 3 comparison modes cycled with `M`:
+  - **`fast`:** Size + modification timestamp comparison.
+  - **`quick_hash`:** Prefix + suffix + length BLAKE2b digest.
+  - **`exact`:** Chunked `64 KiB` streaming BLAKE2b digest.
+- **Symmetric Folder Table & Safe Row Sync:** Filter rows live by status (`a` All · `d` Diff · `m` Modified · `l` Left-only · `r` Right-only · `s` Same), search paths with `/`, swap sides with `x`, refresh with `r`, press `Enter` on a file row to open its diff, or copy a row (`>` Left→Right / `<` Right→Left) behind `CompareSyncModal` (blocking symlink target overwrites and destination escapes).
+- **Side-by-Side Text & Windowed Hex Diff (`compare_file.py`):**
+  - Bounded text diff (`64 MiB` cap) using Patience anchors + Myers/LCS hunk diff with CRLF normalization, ignore-whitespace, inline character spans, binary NUL detection, hunk navigation (`]`/`[`), and confirmed hunk copy (`>`/`<`).
+  - Press `H` for constant-memory windowed `64 KiB` `seek`-based **Hex Diff** (`PgUp`/`PgDn` paging; hunk copy safely disabled in Hex/read-only mode).
+- **Atomic 4-Format Report Export (`E`, `Ctrl+E`, TopBar `[E Export]` — `compare_export.py`):** Opens the centered `CompareExportModal` to write atomically (`tempfile` + `fsync` + `os.replace`) or copy to clipboard in **HTML Side-by-Side** (100% offline, CSP + escaped + inline CSS), **Markdown**, **CSV** (formula-injection hardened), and **Unified `.diff`**.
+
+### Create-Dir Visibility, Manual Refresh (`r` / `F5`) & Local FS Auto-Detection
+
+- **Immediate New-Folder Visibility (`N` / TopBar `[+Dir N]`):** Creating a directory inside the current folder inserts and reveals it immediately in the active tree without restarting `folio`.
+- **Manual Refresh (`r` / `F5` / TopBar `[↻ r]`):** Forces a non-blocking rescan of the active pane at any time.
+- **Local Filesystem Auto-Detection (`fs_watch.py`):** Polls local directories on a bounded non-blocking interval and refreshes automatically when files or folders change externally (skipping slow/offline network shares safely).
 
 ### Safe Reviewed File Operations
 
@@ -331,8 +364,10 @@ ff() {
 | **Navigation** | `Ctrl+O` · `a` · `Tab` | Workspace Hub (Smart Places & relink) · Open path · Cycle panes |
 | **Quick Actions** | `y` · `e` · `x` · `!` · `s` · `:` | Copy path(s) · Open OS app · Reveal in FM · External shell · Tools · Ad-hoc cmd |
 | **Multi-Select** | `Space` · `Shift+↑↓` · `v` · `Ctrl+A` · `X` | Mark+next · Range select · Visual mode · Select all · Clear queue (`Ctrl`/`Shift+Click` supported) |
-| **File Ops** | `c` · `m` · `z` · `D` / `Del` · `R` · `n` · `N` | Copy · Move · Zip/Extract · Trash (`f` / `↵` confirm) · Rename · New file (exact ext) · New folder |
-| **Appearance** | `t` · `b` · `w` · `l` · `r` | Cycle palette (`Corgi`/`Darkside`/`Ledger`) · Bar style · Layout mode · Cockpit/Log · Rescan |
+| **Compare Tool** | `C` · `E` / `Ctrl+E` · `H` | Open Compare (folder/file/hex) · Export report (HTML/MD/CSV/Diff) · Toggle Hex diff |
+| **Compare Nav** | `M` · `a`/`d`/`m`/`l`/`r`/`s` · `]`/`[` · `>`/`<` | Cycle `fast`/`quick_hash`/`exact` · Filter status · Next/Prev hunk · Copy row/hunk |
+| **File Ops** | `c` · `m` · `z` · `D` / `Del` · `R` · `n` · `N` | Copy · Move · Zip/Extract · Trash (`f` / `↵` confirm) · Rename · New file (exact ext) · New folder (`[+Dir N]`) |
+| **Appearance** | `t` · `b` · `w` · `l` · `r` / `F5` | Cycle palette (`Corgi`/`Darkside`/`Ledger`) · Bar style · Layout mode · Cockpit/Log · Refresh (`[↻ r]`) |
 | **System** | `Ctrl+P` · `?` · `Q` · `q` | Command palette (portable fallback for Alt chords) · Keymap help · Quit & `cd` · Quit |
 
 ---
@@ -360,6 +395,7 @@ ff() {
 src/folio/
 ├── models.py            # Entry tree model, instant filter, sibling sort, MarkedQueue
 ├── fs_safe.py           # Non-blocking access probing, TTL PathHealthCache & UNC/reparse guards
+├── fs_watch.py          # Non-blocking local filesystem change auto-detection poller
 ├── places.py            # Zero-config Smart Places discovery (Quick Access, OneDrive, Git, clipboard)
 ├── bookmarks.py         # Atomic schema v2 JSON persistence for groups, hub, relink & preferences
 ├── scanner.py           # Symlink/reparse-safe background MetadataScanner with branch priority
@@ -367,6 +403,11 @@ src/folio/
 ├── explorer_widgets.py  # MillerParentPane (with Places rail), MillerCurrentPane & ExplorerFilesFinderPane (with [RG] Match Drawer)
 ├── preview.py           # Bounded text head/tail, binary hex/strings & .zip manifest previewer
 ├── search.py            # Unified Search 2.0 (ext:, ReDoS-safe regex, rg fast-path, PDF/OOXML/hex & Match-Centered previews)
+├── compare_folder.py    # Fast progressive folder compare engine (os.scandir, fast/quick_hash/exact BLAKE2b)
+├── compare_file.py      # Bounded Patience+Myers text diff & windowed 64 KiB binary hex diff engine
+├── compare_export.py    # Atomic 4-format compare exporters (offline HTML, Markdown, CSV, Unified .diff)
+├── compare_widgets.py   # CompareHeaderBar ([E Export]), CompareFolderTable & CompareFileDiffView widgets
+├── compare_screen.py    # Option A CompareScreen, ComparePickerModal, CompareExportModal & safe row/hunk sync modals
 ├── bash_runner.py       # Git Bash/WSL/POSIX detection, single-pass POSIX quoting, CWE-150 ANSI filter & EXIT-trap streaming runner
 ├── actions.py           # Cross-platform clipboard & argv-list-only OS handoff seams
 ├── fileops.py           # Pre-flight Copy/Move/Zip/Extract/Trash/Rename/Mkdir planner & worker
@@ -381,7 +422,7 @@ src/folio/
 
 ## Development & Testing
 
-Install development dependencies and run the full test suite (442 unit and Textual Pilot integration tests across 26 files):
+Install development dependencies and run the full test suite (728 unit and Textual Pilot integration tests across 33 files):
 
 ```bash
 pip install -e ".[dev]"

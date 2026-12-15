@@ -124,7 +124,8 @@ KEYMAP_SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str, str], ...]], ...] =
             ("x", "Reveal in Explorer / file mgr", "reveal_fm"),
             ("!", "Open terminal in folder", "open_shell"),
             ("s", "Send to Tool / tools.json", "send_to_tool"),
-            (":", "Ad-hoc PowerShell ($PROFILE)", "adhoc_pwsh"),
+            (":", "Ad-hoc cmd (Bash / Pwsh)", "adhoc_pwsh"),
+            ("` / ^T", "Toggle Bash terminal drawer", "toggle_bash_drawer"),
         ),
     ),
     (
@@ -135,6 +136,7 @@ KEYMAP_SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str, str], ...]], ...] =
             ("v / ^A", "Visual range / Select all", "toggle_visual"),
             ("X", "Clear marked queue", "clear_marks"),
             ("c / m / z", "Copy / Move / Zip & Extract", "copy_op"),
+            ("C", "Compare folders / files & export", "compare"),
             ("D / Del", "OS Trash (f / ↵ confirms)", "trash_op"),
             ("R / n / N", "Rename / New file / folder", "rename_item"),
         ),
@@ -146,7 +148,8 @@ KEYMAP_SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str, str], ...]], ...] =
             ("S", "Toggle Dual-Folder split", "toggle_dual_split"),
             ("\\ / Alt↑↓", "Switch active Pane A / B", "switch_dual_pane"),
             ("t / b / w", "Palette / Bars / Layout mode", "cycle_palette"),
-            ("l / r", "Cockpit / Log · Rescan", "toggle_log"),
+            ("l", "Toggle Cockpit / Event Log", "toggle_log"),
+            ("r / F5", "Refresh folder (auto-detect on)", "rescan"),
             ("Ctrl+P", "Command palette (by name)", "command_palette"),
             ("Q / q", "Quit & cd shell / Quit", "quit_cd"),
             ("?", "Toggle this keymap reference", "help"),
@@ -199,7 +202,7 @@ class HelpModal(ModalScreen[None]):
         with Vertical(id="help-dialog"):
             yield Static("FOLIO · KEYMAP REFERENCE", id="modal-title")
             yield Static(
-                "f: Explorer · S: Dual split · \\: Pane A/B · ↑↓ scroll · Esc/? close",
+                "f: Explorer · S: Dual split · C: Compare · \\: Pane A/B · ↑↓ scroll · Esc/? close",
                 id="help-subtitle",
             )
             with VerticalScroll(id="help-scroll"):
