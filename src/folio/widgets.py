@@ -768,6 +768,9 @@ class KeyLegendBar(Static):
                         ("y", "Paths"),
                         ("X", "Clear"),
                     ]
+                if marked_n == 2:
+                    mpairs.insert(3, ("C", "Cmp"))
+                mpairs = _pack_chips(mpairs, max(1, content_w - cell_len(badge_txt) - 1))
                 key_style = f"bold {pal['ground']} on {pal['accent']}"
                 lbl_style = f"{pal['ink']} on {pal['elevated']}"
                 sep_style = f"{pal['dim']} on {pal['elevated']}"

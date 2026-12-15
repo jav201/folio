@@ -556,6 +556,74 @@ def _step_accessible_places_index(
     return cur_idx if (0 <= cur_idx < n and items[cur_idx][4] == "ok") else first_ok
 
 
+_COMPARE_REPARSE_ATTR: int = 0x0400
+
+
+def _coerce_path_str(path: object) -> str:
+    if isinstance(path, str):
+        return path
+    if isinstance(path, os.PathLike):
+        fs = os.fspath(path)
+        if isinstance(fs, str):
+            return fs
+    return ""
+
+
+def _classify_compare_target(path: object) -> str | None:
+    """Classify a live path as ``'folder'`` or ``'file'`` without following symlinks."""
+    raw = _coerce_path_str(path)
+    if not raw or not is_valid_path_input(raw):
+        return None
+    st = safe_stat(raw, follow_symlinks=False)
+    if st is None:
+        return None
+    attrs = getattr(st, "st_file_attributes", 0)
+    try:
+        if int(attrs or 0) & _COMPARE_REPARSE_ATTR:
+            return None
+    except (TypeError, ValueError):
+        pass
+    mode = st.st_mode
+    if stat.S_ISLNK(mode):
+        return None
+    if stat.S_ISDIR(mode):
+        return "folder"
+    if stat.S_ISREG(mode):
+        return "file"
+    return None
+
+
+def resolve_compare_targets(
+    marked_paths: Sequence[str],
+    *,
+    dual_open: bool,
+    pane_a_dir: str | None,
+    pane_b_dir: str | None,
+    active_dir: str | None,
+) -> tuple[str, str, str]:
+    """Resolve smart compare targets from two marked items, Dual Split panes, or picker fallback."""
+    if len(marked_paths) == 2:
+        p0 = _coerce_path_str(marked_paths[0])
+        p1 = _coerce_path_str(marked_paths[1])
+        k0 = _classify_compare_target(p0)
+        k1 = _classify_compare_target(p1)
+        if k0 == "folder" and k1 == "folder":
+            return ("folder", p0, p1)
+        if k0 == "file" and k1 == "file":
+            return ("file", p0, p1)
+        return ("mismatch", p0, p1)
+
+    if dual_open:
+        pa = _coerce_path_str(pane_a_dir)
+        pb = _coerce_path_str(pane_b_dir)
+        if _classify_compare_target(pa) == "folder" and _classify_compare_target(pb) == "folder":
+            return ("folder", pa, pb)
+
+    active_raw = _coerce_path_str(active_dir)
+    active_clean = active_raw if _classify_compare_target(active_raw) == "folder" else ""
+    return ("picker", active_clean, "")
+
+
 class AddFolderModal(ModalScreen[str | None]):
     AUTO_FOCUS = "#folder-path"
     BINDINGS = [Binding("escape", "close", "Cancel")]
@@ -623,6 +691,7 @@ class FolioCommands(Provider):
             ("Restore dismissed Smart Places", f"{len(app.bookmarks.dismissed_places)} dismissed place(s)", app.action_restore_dismissed_places),
             ("Toggle Dual-Folder Split (S)", f"Stacked Pane A / Pane B ({'ON' if app.dual_open else 'OFF'})", app.action_toggle_dual_split),
             ("Switch Active Dual Pane (\\ / Alt+↑↓)", f"Active pane: Pane {app.dual_active_pane}", app.action_switch_dual_pane),
+            ("Compare folders or files (C)", "Open interactive Compare Workbench for folders, files, or Dual Split panes", app.action_compare),
             ("Cycle drives & root anchors (d)", "Jump across ~, drives, or mounts in Explorer", app.action_explorer_cycle_anchor),
             ("Toggle Explorer Finder scope (Alt+F)", f"Current scope: {app.explorer_find_scope.upper()}", app.action_explorer_toggle_find_scope),
             ("Toggle Explorer Finder Fast / Deep cap (Alt+D)", f"Current budget: {'DEEP' if app.explorer_find_deep else 'FAST'}", app.action_explorer_toggle_deep),
@@ -803,6 +872,60 @@ class FolioApp(App[None]):
     Button.-primary { background: $track; color: $ink; }
     Button:focus, Button.-primary:focus { background: $accent; color: $ground; text-style: bold; }
 
+    CompareScreen { align: center middle; background: $ground; }
+    #cmp-root { width: 100%; height: 100%; background: $ground; }
+    #cmp-header { height: 2; width: 100%; background: $elevated; }
+    #cmp-filter-row { height: 1; width: 100%; background: $panel; padding: 0 1; }
+    #cmp-filter-input { height: 1; width: 1fr; border: none; background: $ground; color: $ink; padding: 0 1; }
+    #cmp-filter-input:focus { background: $selected; border-left: heavy $accent; }
+    #cmp-folder-table, #cmp-file-view { width: 100%; height: 1fr; background: $ground; }
+    #cmp-footer { height: 1; width: 100%; background: $elevated; color: $dim; padding: 0 1; }
+
+    #cmp-picker-dialog, #cmp-export-dialog, #cmp-sync-dialog, #cmp-hunk-dialog {
+        width: 84;
+        max-width: 94%;
+        height: auto;
+        max-height: 90%;
+        padding: 1 2;
+        background: $panel;
+        border: heavy $accent;
+    }
+    #cmp-picker-dialog Horizontal, #cmp-export-dialog Horizontal, #cmp-sync-dialog Horizontal, #cmp-hunk-dialog Horizontal {
+        height: auto;
+    }
+    #cmp-left-input, #cmp-right-input, #cmp-export-path {
+        height: 1;
+        border: none;
+        padding: 0 1;
+        background: $ground;
+        color: $ink;
+        margin-bottom: 1;
+    }
+    #cmp-left-input:focus, #cmp-right-input:focus, #cmp-export-path:focus {
+        background: $selected;
+        border-left: heavy $accent;
+    }
+    #cmp-picker-error, #cmp-export-error { color: $alert; min-height: 1; height: auto; max-height: 3; margin-bottom: 1; }
+    #cmp-sync-summary { color: $source; text-style: bold; height: auto; margin-bottom: 1; }
+    #cmp-sync-body, #cmp-hunk-body { height: auto; max-height: 16; margin-bottom: 1; }
+    #cmp-picker-dialog Button, #cmp-export-dialog Button, #cmp-sync-dialog Button, #cmp-hunk-dialog Button {
+        height: 1;
+        width: auto;
+        min-width: 6;
+        padding: 0 1;
+        margin-right: 1;
+    }
+    #cmp-picker-dialog Button.-textual-compact,
+    #cmp-export-dialog Button.-textual-compact,
+    #cmp-sync-dialog Button.-textual-compact,
+    #cmp-hunk-dialog Button.-textual-compact {
+        height: 1;
+        width: auto;
+        min-width: 6;
+        padding: 0 1;
+        margin-right: 1;
+    }
+
     .hidden { display: none; }
     """
 
@@ -811,6 +934,7 @@ class FolioApp(App[None]):
         Binding("J", "toggle_explorer_places_rail", "Places rail", show=False),
         Binding("alt+v", "jump_clipboard_path", "Clipboard jump", show=False),
         Binding("S", "toggle_dual_split", "Dual split", show=False),
+        Binding("C", "compare", "Compare", show=False),
         Binding("backslash", "switch_dual_pane", "Switch Pane A/B", show=False),
         Binding("alt+down", "focus_pane_b", "Focus Pane B", show=False),
         Binding("alt+up", "focus_pane_a", "Focus Pane A", show=False),
@@ -3183,6 +3307,64 @@ class FolioApp(App[None]):
         self.dual_active_pane = "A"
         self.refresh_surfaces()
         self._focus_pane_a_widget()
+
+    # --- Interactive Option A Compare Workbench (v2.2 inc-3) ---
+
+    def action_compare(self) -> None:
+        if isinstance(self.screen, ModalScreen) or isinstance(self.focused, Input):
+            return
+        from folio.compare_screen import ComparePickerModal, CompareScreen
+
+        pane_a_dir = (
+            (self.explorer_dir or None)
+            if self.view_mode == "explorer"
+            else (self.root.path if self.root is not None else None)
+        )
+        pane_b_dir = self.pane_b_dir or None
+        active_dir = pane_b_dir if (self._is_pane_b_active() and pane_b_dir) else pane_a_dir
+
+        resolution, left_path, right_path = resolve_compare_targets(
+            self.marked.sorted_paths(),
+            dual_open=self.dual_open,
+            pane_a_dir=pane_a_dir,
+            pane_b_dir=pane_b_dir,
+            active_dir=active_dir,
+        )
+
+        def _on_compare_done(modified: bool | None) -> None:
+            if modified:
+                self.log_event("Compare finished with changes · rescanning")
+                self.action_rescan(force=True)
+
+        if resolution in {"folder", "file"}:
+            self.push_screen(
+                CompareScreen(left_path, right_path, initial_kind=resolution),
+                _on_compare_done,
+            )
+            return
+
+        def _on_picker_done(picked: tuple[str, str, str, str] | None) -> None:
+            if not picked:
+                return
+            l_path, r_path, kind, mode = picked
+            self.push_screen(
+                CompareScreen(l_path, r_path, initial_kind=kind, mode=mode),
+                _on_compare_done,
+            )
+
+        initial_error = (
+            "Selected marked items must both be folders or both be files."
+            if resolution == "mismatch"
+            else ""
+        )
+        self.push_screen(
+            ComparePickerModal(
+                initial_left=left_path,
+                initial_right=right_path,
+                initial_error=initial_error,
+            ),
+            _on_picker_done,
+        )
 
     # --- Option 3 Miller Explorer & Root Finder Engine Wiring ---
 

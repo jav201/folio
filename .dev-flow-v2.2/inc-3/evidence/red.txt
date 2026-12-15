@@ -1,0 +1,73 @@
+folio.__file__ = /tmp/folio-base-inc3-j53U0r/src/folio/__init__.py
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/javiergranados/miniforge3/envs/deskenv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/folio-base-inc3-j53U0r
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.9, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 44 items / 42 deselected / 2 selected
+
+tests/test_v22_inc3_ui.py::test_two_marked_key_legend_cmp_cue_zero_overflow FAILED [ 50%]
+tests/test_v22_inc3_ui.py::test_folio_commands_exposes_compare FAILED    [100%]
+
+=================================== FAILURES ===================================
+_______________ test_two_marked_key_legend_cmp_cue_zero_overflow _______________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-2594/test_two_marked_key_legend_cmp0')
+
+    @pytest.mark.asyncio
+    async def test_two_marked_key_legend_cmp_cue_zero_overflow(tmp_path: Path) -> None:
+        """R-CMPU-014/1: Marking 2 items shows C + Cmp in #key-legend preserving Copy/Move/Zip across 80/112/120/148."""
+        ws = tmp_path / "ws"
+        ws.mkdir()
+        fa = ws / "first.txt"
+        fb = ws / "second.txt"
+        fa.write_text("a\n", encoding="utf-8")
+        fb.write_text("b\n", encoding="utf-8")
+    
+        app = _make_app(tmp_path, ws)
+        async with app.run_test(size=(148, 34)) as pilot:
+            legend = app.query_one("#key-legend", KeyLegendBar)
+            await pilot.pause()
+            # Unmarked state must not show Cmp cue
+            unmarked_plain = _assert_zero_overflow(legend, "KeyLegendBar@unmarked")
+            assert "Cmp" not in unmarked_plain
+    
+            await _mark_paths_in_tree(app, pilot, [fa, fb])
+    
+            for width in (148, 120, 112, 80):
+                await pilot.resize_terminal(width, 34)
+                await pilot.pause()
+                plain = _assert_zero_overflow(legend, f"KeyLegendBar@w{width}")
+>               assert "C" in plain and "Cmp" in plain, (
+                    f"Expected 'C' and 'Cmp' in #key-legend at width={width}: {plain!r}"
+                )
+E               AssertionError: Expected 'C' and 'Cmp' in #key-legend at width=148: ' 2 MARKED   c  Copy  m  Move  z  Zip  D  Trash  y  Paths  s  Tool  Spc  +/-  ^A  All  X  Clear  v  Range  ?  Keys'
+E               assert ('C' in ' 2 MARKED   c  Copy  m  Move  z  Zip  D  Trash  y  Paths  s  Tool  Spc  +/-  ^A  All  X  Clear  v  Range  ?  Keys' and 'Cmp' in ' 2 MARKED   c  Copy  m  Move  z  Zip  D  Trash  y  Paths  s  Tool  Spc  +/-  ^A  All  X  Clear  v  Range  ?  Keys')
+
+tests/test_v22_inc3_ui.py:2262: AssertionError
+_____________________ test_folio_commands_exposes_compare ______________________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-2594/test_folio_commands_exposes_co0')
+
+    @pytest.mark.asyncio
+    async def test_folio_commands_exposes_compare(tmp_path: Path) -> None:
+        """R-CMPU-014/3: FolioCommands exposes Compare in command palette discovery."""
+        ws = tmp_path / "ws"
+        ws.mkdir()
+    
+        app = _make_app(tmp_path, ws)
+        async with app.run_test(size=(140, 34)) as pilot:
+            await pilot.pause()
+            hits = await _collect_palette_hits(app, "Compare")
+            matches = [h for h in hits if "compare" in _hit_text(h).lower()]
+>           assert matches, f"FolioCommands missing Compare entry: {[_hit_text(h) for h in hits]}"
+E           AssertionError: FolioCommands missing Compare entry: []
+E           assert []
+
+tests/test_v22_inc3_ui.py:2317: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_v22_inc3_ui.py::test_two_marked_key_legend_cmp_cue_zero_overflow
+FAILED tests/test_v22_inc3_ui.py::test_folio_commands_exposes_compare - Asser...
+======================= 2 failed, 42 deselected in 0.83s =======================
