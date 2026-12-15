@@ -239,8 +239,10 @@ async def _open_compare_via_picker(
     await pilot.press("C")
     await _wait_until(
         pilot,
-        lambda: isinstance(app.screen, ComparePickerModal),
-        desc="ComparePickerModal to open",
+        lambda: isinstance(app.screen, ComparePickerModal)
+        and bool(app.screen.query("#cmp-left-input"))
+        and bool(app.screen.query("#cmp-right-input")),
+        desc="ComparePickerModal to open and mount inputs",
     )
     picker = app.screen
     picker.query_one("#cmp-left-input", Input).value = str(left_path)
@@ -249,8 +251,11 @@ async def _open_compare_via_picker(
     await pilot.click("#cmp-start-btn")
     await _wait_until(
         pilot,
-        lambda: isinstance(app.screen, CompareScreen),
-        desc="CompareScreen to launch from ComparePickerModal",
+        lambda: isinstance(app.screen, CompareScreen)
+        and bool(app.screen.query("#cmp-folder-table"))
+        and bool(app.screen.query("#cmp-filter-input"))
+        and bool(app.screen.query("#cmp-file-view")),
+        desc="CompareScreen to launch and mount children from ComparePickerModal",
     )
     return app.screen
 
