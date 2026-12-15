@@ -6,7 +6,7 @@ PluginDiagnostic
 req: R-PLG-004, R-PLG-005, R-PLG-007, R-PLG-009, R-PLG-011
 in: str entry_point; str? plugin_id; str severity; str message
 out: PluginDiagnostic
-func: immutable fault diagnostic recording sanitized entry point name, optional plugin id, severity, and error summary without leaking raw terminal escapes
+func: immutable fault diagnostic recording sanitized entry point name, optional plugin id, severity (`warning` for contract/validation/refusal or `error` for raised Exception), and sanitized message
 module: src/folio/plugins.py
 examples: (T-601) `PluginDiagnostic(entry_point="bad", plugin_id=None, severity="warning", message="incompatible api_version 99")` -> immutable diagnostic record
 
@@ -14,15 +14,15 @@ LoadedPlugin
 req: R-PLG-001, R-PLG-003, R-PLG-004
 in: str id; str label; int api_version; tuple[str,...] extensions; str entry_point; FolioPlugin plugin
 out: LoadedPlugin
-func: immutable descriptor pairing a validated plugin instance with its slug id, sanitized display label, API version, normalized lowercase dot-prefixed extensions, and entry point name
+func: immutable descriptor pairing a validated plugin instance with its strict slug id, non-blank sanitized label, exact integer API version, normalized lowercase dot-prefixed extensions, and sanitized entry point name
 module: src/folio/plugins.py
-examples: (T-602) valid s19 plugin -> `LoadedPlugin(id="s19", label="S19 Inspector", api_version=1, extensions=(".s19",".hex"), entry_point="s19", plugin=inst)`
+examples: (T-602) valid s19 plugin -> `LoadedPlugin(id="s19", label="S19 Inspector", api_version=1, extensions=(".hex",".s19"), entry_point="s19", plugin=inst)`
 
 DossierPluginResult
 req: R-PLG-008, R-PLG-009
-in: RenderableType? renderable; str plugin_id; str label; PluginDiagnostic? error
+in: Text? renderable; str plugin_id; str label; PluginDiagnostic? error
 out: DossierPluginResult
-func: immutable outcome of a guarded Dossier preview render carrying the sanitized Rich renderable or None fallback, plugin identity, and optional fault diagnostic
+func: immutable outcome of a guarded Dossier preview render carrying the eagerly materialized and sanitized Rich Text renderable or None fallback, plugin identity, and optional fault diagnostic
 module: src/folio/plugins.py
 examples: (T-603) valid preview -> `renderable=Text("segments: 3"), plugin_id="s19", label="S19 Inspector", error=None`
 
@@ -38,17 +38,17 @@ sanitize_plugin_text
 req: R-PLG-001, R-PLG-005, R-PLG-009, R-PLG-011
 in: object raw; int max_len
 out: str
-func: strips OSC, DCS, CSI, 2-byte ESC sequences, and C0/C1 control characters from plugin strings and exceptions, collapses line breaks into single spaces, and caps length at max_len
+func: safely stringifies raw (catching failing __str__ as type name), strips full CWE-150 OSC/DCS/SOS/PM/APC/CSI/incomplete-CSI/ESC/C0/C1 sequences and Unicode bidi overrides, collapses line breaks into single spaces, and caps length at max(0, max_len)
 module: src/folio/plugins.py
-examples: (T-605) `sanitize_plugin_text("S19\x1b]52;c;YQ==\x07\x1b[31m\r\nApp", max_len=40)` -> `"S19 App"`
+examples: (T-605) `sanitize_plugin_text("S19\x1b]52;c;YQ==\x07\x1bP+q\x1b\\\x1b_G\x1b\\\x1b[31m\r\nApp", max_len=40)` -> `"S19 App"`
 
 normalize_plugin_extensions
 req: R-PLG-001
 in: Iterable[object]? raw_extensions
 out: tuple[str,...]
-func: normalizes plugin extension declarations into unique sorted lowercase dot-prefixed tokens capped at 16 entries and 16 chars each, ignoring hostile or non-string items
+func: rejects bare str/bytes/bytearray inputs, consumes at most 256 items inside Exception guard, allowlists lowercase dot-prefixed extensions without separators or controls, deduplicates, sorts, and caps at 16 entries and 16 chars each
 module: src/folio/plugins.py
-examples: (T-606) `normalize_plugin_extensions(["S19", ".hex", "s19", "bad\x00ext", ""])` -> `(".hex", ".s19")`
+examples: (T-606) `normalize_plugin_extensions(["S19", ".hex", "s19", "bad/ext", ".", ""])` -> `(".hex", ".s19")`; `normalize_plugin_extensions(".s19")` -> `()`
 
 is_plugins_disabled
 req: R-PLG-002
@@ -62,23 +62,23 @@ validate_plugin_object
 req: R-PLG-001, R-PLG-004, R-PLG-005
 in: object candidate; str entry_point_name
 out: tuple[LoadedPlugin?,PluginDiagnostic?]
-func: checks api_version == PLUGIN_API_VERSION, slug id regex, required callables matches/render_dossier/open_screen, sanitizes label and extensions, and returns either LoadedPlugin or PluginDiagnostic
+func: sanitizes entry_point_name, guards attribute reads against Exception, rejects uninstantiated classes, checks exact non-bool int api_version == PLUGIN_API_VERSION, validates slug id with fullmatch \A...\Z, requires str label falling back to id if blank after sanitization, verifies callable matches/render_dossier/open_screen, normalizes extensions, and returns LoadedPlugin or PluginDiagnostic
 module: src/folio/plugins.py
-examples: (T-608) plugin with `api_version=99` -> `(None, PluginDiagnostic(entry_point="bad", plugin_id=None, severity="warning", message="...api_version..."))`
+examples: (T-608) plugin with `api_version=True` or `id="s19\n"` or uninstantiated class -> `(None, PluginDiagnostic(entry_point="bad", plugin_id=None, severity="warning", message="..."))`
 
 discover_plugins
 req: R-PLG-002, R-PLG-003, R-PLG-004, R-PLG-005
 in: str group; Mapping[str,str]? env; bool cli_no_plugins; Callable? entry_points_fn
 out: PluginRegistry
-func: returns disabled empty registry when kill switch is active without calling entry_points_fn; otherwise enumerates and sorts entry points deterministically, loads factories or instances inside exception guards, deduplicates by id first-wins, and returns PluginRegistry
+func: returns disabled empty registry when kill switch is active without calling entry_points_fn; otherwise calls entry_points_fn(group=group), sorts entry points deterministically by (name, value) with per-entry Exception guards, always instantiates classes and non-instance callable factories while preserving callable instances, validates and deduplicates by id first-wins, and catches Exception only
 module: src/folio/plugins.py
-examples: (T-609) `[ep_z_valid, ep_b_crash, ep_a_valid, ep_a_dup]` -> `registry.plugins` ordered `("a", "z")` and 2 sanitized diagnostics
+examples: (T-609) `[ep_z_class, ep_b_crash, ep_a_factory, ep_a_dup]` -> `registry.plugins` ordered `("a", "z")` and 2 sanitized diagnostics
 
 PluginRegistry
 req: R-PLG-001, R-PLG-002, R-PLG-003, R-PLG-006, R-PLG-007
 in: tuple[LoadedPlugin,...] plugins; tuple[PluginDiagnostic,...] diagnostics; bool disabled
 out: PluginRegistry
-func: immutable loaded-plugin registry exposing deterministic lookup by id, path matching with invalid/remote path guards, and fault-isolated matcher iteration
+func: immutable loaded-plugin registry exposing deterministic lookup by id, path matching with non-path/invalid/remote guards, and fault-isolated matcher iteration
 module: src/folio/plugins.py
 examples: (T-610) `PluginRegistry(plugins=(s19_loaded,), diagnostics=(), disabled=False).get("s19")` -> `s19_loaded`
 
@@ -86,30 +86,30 @@ PluginRegistry.match_for_path
 req: R-PLG-006, R-PLG-007
 in: str|Path path; bool allow_remote
 out: tuple[LoadedPlugin?,tuple[PluginDiagnostic,...]]
-func: returns (None, ()) without calling matchers on invalid paths or remote UNC/network paths unless allow_remote is True; otherwise evaluates plugin matchers in order, catching exceptions as diagnostics and returning the first True match
+func: returns (None, ()) without calling matchers on non-path, invalid, or remote UNC/network paths unless allow_remote is True; otherwise evaluates plugin matchers in order requiring strict bool True, recording warning diagnostic on non-bool returns and error diagnostic on raised Exception, returning first True match
 module: src/folio/plugins.py
-examples: (T-611) `"\\\\server\\share\\fw.s19"` with `allow_remote=False` -> `(None, ())` with 0 matcher calls; local `"fw.s19"` where plugin 1 raises and plugin 2 matches -> `(plugin_2, (diag_1,))`
+examples: (T-611) `"\\\\server\\share\\fw.s19"` with `allow_remote=False` -> `(None, ())` with 0 matcher calls; local `"fw.s19"` where plugin 1 raises, plugin 2 returns `"yes"`, and plugin 3 returns `True` -> `(plugin_3, (diag_err, diag_warn))`
 
 PluginRegistry.match_all_for_path
 req: R-PLG-006, R-PLG-007
 in: str|Path path; bool allow_remote
 out: tuple[tuple[LoadedPlugin,...],tuple[PluginDiagnostic,...]]
-func: returns all matching plugins for a valid local path in registry order while isolating any throwing matcher into diagnostics and enforcing invalid/remote path guards
+func: returns all matching plugins returning strict bool True for a valid local path in registry order while recording warning diagnostics for non-bool returns and error diagnostics for raised Exceptions and enforcing non-path/invalid/remote guards
 module: src/folio/plugins.py
-examples: (T-612) two plugins matching `"fw.s19"` and one throwing -> `((p1, p2), (diag_err,))`
+examples: (T-612) two plugins returning `True` on `"fw.s19"`, one returning `"err"`, and one raising -> `((p1, p2), (diag_warn, diag_err))`
 
 safe_render_dossier
 req: R-PLG-006, R-PLG-008, R-PLG-009
 in: LoadedPlugin loaded; str|Path path; int width; Mapping[str,str] pal; int max_lines; bool allow_remote
 out: DossierPluginResult
-func: guards invalid/remote paths, clamps width >= 20, wraps pal in read-only MappingProxyType, calls loaded.plugin.render_dossier inside exception guard, neutralizes raw str markup/ANSI escapes into Text, sanitizes control chars in Text, enforces max_lines truncation, and rejects non-renderables cleanly
+func: silently returns renderable=None, error=None on non-path/invalid/remote paths; clamps width >= 20 and max_lines >= 1 defending against bool/non-int; wraps string-coerced pal in MappingProxyType; catches Exception only; rejects class/non-renderable returns with warning diagnostic; neutralizes str into literal-bracket Text with 0 spans; eagerly materializes Rich renderables via bounded truecolor Console(markup=False) stripping control segments, Style.link, Style.meta, and CWE-150 escapes while capping lines, per-line chars, and total segments
 module: src/folio/plugins.py
-examples: (T-613) renderer mutating `pal["accent"] = "#000"` raises `TypeError` caught cleanly -> `renderable=None`, `error!=None`, caller `pal` unchanged; string `"[red]\x1b[31mhi"` -> `Text("hi")` with 0 spans
+examples: (T-613) renderer mutating `pal["accent"] = "#000"` raises `TypeError` caught cleanly -> `renderable=None`, `error.severity="error"`, caller `pal` unchanged; string `"[red]\x1b[31mhi"` -> `Text("[red]hi")` with 0 spans; `Text("x", style=Style(color="#FF8A3D", link="https://e\x07\x1b]52;c;YQ==\x07", meta={"@click":"app.quit"}))` -> `Text("x")` preserving `#FF8A3D` with `link=None` and `meta={}`
 
 safe_open_screen
 req: R-PLG-006, R-PLG-010, R-PLG-011
 in: LoadedPlugin loaded; str|Path path; Mapping[str,str] pal; bool allow_remote
 out: ScreenPluginResult
-func: guards invalid/remote paths, wraps pal in read-only MappingProxyType, calls loaded.plugin.open_screen inside exception guard, verifies non-None return is a Textual Screen instance, and returns sanitized diagnostic on exception or invalid return type
+func: returns screen=None with warning diagnostic on non-path/invalid/remote paths; wraps string-coerced pal in MappingProxyType; calls loaded.plugin.open_screen inside Exception-only guard; verifies non-None return is a Textual Screen instance and not a class; returns warning diagnostic on invalid return or error diagnostic on raised Exception
 module: src/folio/plugins.py
-examples: (T-614) opener returning `"not-a-screen"` -> `screen=None`, `error=PluginDiagnostic(..., message="...Screen...")`; opener raising `RuntimeError("boom\x1b[31m")` -> `screen=None`, sanitized diagnostic
+examples: (T-614) opener returning `"not-a-screen"` or `ModalScreen` class -> `screen=None`, `error.severity="warning"`; opener raising `RuntimeError("boom\x1b[31m")` -> `screen=None`, `error.severity="error"`, sanitized message
