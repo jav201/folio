@@ -21,22 +21,22 @@ examples: (T-202) local dir with `sub/`, `a.txt`, and symlink `lnk` -> `exists=T
 capture_many_snapshots
 req: R-WATCH-001, R-WATCH-003, R-WATCH-005
 in: Sequence[str] paths; int max_entries; int max_dirs; PathHealthCache? health_cache; Callable? is_remote_fn; Event? cancel_event
-out: dict[str, DirectoryWatchSnapshot]
+out: dict[str,DirectoryWatchSnapshot]
 func: deduplicates candidate paths with guarded norm_key, skips remote and unhealthy directories without scanning, enforces max_dirs and cooperative cancellation, and returns normalized-key snapshots
 module: src/folio/fs_watch.py
 examples: (T-203) `[local_a, local_a, "\\\\srv\\share"]` -> dict with only `norm_key(local_a)` scanned; `max_dirs=1` scans at most 1 dir; set `cancel_event` stops scanning early
 
 detect_changed_dirs
 req: R-WATCH-005
-in: Mapping[str, DirectoryWatchSnapshot] previous; Mapping[str, DirectoryWatchSnapshot] current
-out: tuple[str, ...]
+in: Mapping[str,DirectoryWatchSnapshot] previous; Mapping[str,DirectoryWatchSnapshot] current
+out: tuple[str,...]
 func: compares overlapping watched directory keys strictly on exists, mtime_ns, entry_count, entries, and truncated ignoring path string spelling, returning deterministically sorted changed paths
 module: src/folio/fs_watch.py
 examples: (T-204) creating, deleting, renaming, or changing kind of child in watched dir -> returns `(watched_dir,)`; identical snapshots with `/tmp/a` vs `/tmp/a/` or newly navigated dir -> returns `()`
 
 TopBar.set_bar_content
 req: R-REF-002
-in: TopBar self; Text text; Sequence[tuple[int, int, str]] action_spans
+in: TopBar self; Text text; Sequence[tuple[int,int,str]] action_spans
 out: None
 func: stores clickable chip cell spans for new_folder and refresh actions and updates the top bar rendered text
 module: src/folio/widgets.py
@@ -141,7 +141,7 @@ examples: (T-217) pressing `r`, `F5`, or `Ctrl+R` during an active Workbench sca
 FolioApp._collect_watched_local_dirs
 req: R-REF-004
 in: FolioApp self; Sequence[str] extra_paths
-out: tuple[str, ...]
+out: tuple[str,...]
 func: gathers extra_paths, primary active dir, explorer_right_listing.path, pane_b_dir, explorer_parent_dir, and sorted Workbench expanded node paths filtered strictly through is_watchable_local_dir so remote or unhealthy shares are never polled
 module: src/folio/app.py
 examples: (T-218) Explorer at local dir with remote Pane B -> returns only local Explorer dirs and excludes remote Pane B; Workbench expanded keys resolve to real node paths in deterministic order
@@ -189,7 +189,7 @@ examples: (T-223) running `mkdir from_bash` in Bash drawer without `cd` -> dispa
 FolioCommands._items
 req: R-DIR-004, R-REF-001
 in: FolioCommands self
-out: list[tuple[str, str, Callable]]
+out: list[tuple[str,str,Callable]]
 func: registers command palette New folder entry with force_create=True and Refresh/Rescan entry noting r, F5, and Ctrl+R with force=True
 module: src/folio/app.py
 examples: (T-224) invoking Command Palette New folder callback during content search -> opens NamePromptModal instead of stepping matches; Refresh callback calls `action_rescan(force=True)`
