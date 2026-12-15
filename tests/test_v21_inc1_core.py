@@ -378,8 +378,13 @@ def test_r_watch_001_ntfs_junction_and_reparse_point_not_followed(
     target_junc_str = str(target_junc)
     scandir_calls: list[str] = []
 
+    target_junc_norm = os.path.normcase(os.path.normpath(target_junc_str))
+
     def fake_lstat_target(p: Any, *args: Any, **kwargs: Any) -> Any:
-        if str(p) == target_junc_str:
+        raw_p = str(p)
+        if raw_p.startswith("\\\\?\\"):
+            raw_p = raw_p[4:]
+        if os.path.normcase(os.path.normpath(raw_p)) == target_junc_norm:
             return SimpleNamespace(
                 st_mode=stat.S_IFDIR | 0o755,
                 st_mtime_ns=123456789,
