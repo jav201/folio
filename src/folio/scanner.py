@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import os
-import stat
 import threading
 import time
 from collections import Counter
@@ -10,6 +9,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+from folio.fs_safe import (
+    is_denied_error,
+    is_link_reparse_stat,
+    is_safe_traversable_dir_stat,
+    safe_stat,
+    strip_local_extended_prefix,
+)
 from folio.models import Entry, classify_suffix, norm_key, recompute_folder_rollups
 
 
@@ -110,6 +116,19 @@ class MetadataScanner:
                     return self._pending.pop(index)
             return self._pending.pop(0)
 
+    def _open_scandir(self, path: str):
+        """Open os.scandir via native_path, retrying once without extended prefix on non-denied OSError."""
+        native = native_path(path)
+        try:
+            return os.scandir(native)
+        except OSError as exc:
+            if is_denied_error(exc):
+                raise
+            plain = strip_local_extended_prefix(native)
+            if not plain:
+                raise
+            return os.scandir(plain)
+
     def _read_directory(
         self,
         path: str,
@@ -125,66 +144,89 @@ class MetadataScanner:
         buckets: Counter[str] = Counter()
 
         try:
-            with os.scandir(native_path(path)) as iterator:
+            with self._open_scandir(path) as iterator:
                 for index, item in enumerate(iterator):
                     if index % 32 == 0 and self._cancelled.is_set():
                         raise _Cancelled
                     entry_path = os.path.join(path, item.name)
                     error: str | None = None
                     meta = None
+                    is_link = False
+                    is_dir = False
                     try:
-                        is_link = item.is_symlink()
-                        is_dir = item.is_dir(follow_symlinks=False) and not is_link
-                        meta = item.stat(follow_symlinks=False)
-                        reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
-                        reparse = bool(getattr(meta, "st_file_attributes", 0) & reparse_flag)
-                        is_link = is_link or reparse
-                        is_dir = is_dir and not reparse
-                    except PermissionError as exc:
-                        error = f"Access denied: {exc}"
-                        is_dir = False
-                        is_link = False
+                        is_link = bool(item.is_symlink())
+                        if not is_link:
+                            is_junction_fn = getattr(item, "is_junction", None)
+                            if callable(is_junction_fn) and is_junction_fn():
+                                is_link = True
+                        is_dir = (not is_link) and bool(item.is_dir(follow_symlinks=False))
                     except OSError as exc:
-                        error = f"Metadata unavailable: {exc}"
+                        if is_denied_error(exc):
+                            error = f"Access denied: {exc}"
+                        else:
+                            error = f"Metadata unavailable: {exc}"
                         is_dir = False
-                        is_link = False
+
+                    if error is None:
+                        try:
+                            meta = item.stat(follow_symlinks=False)
+                        except OSError as exc:
+                            if is_denied_error(exc):
+                                error = f"Access denied: {exc}"
+                                is_dir = False
+                            else:
+                                meta = safe_stat(entry_path, follow_symlinks=False)
+                                if meta is None:
+                                    error = f"Metadata unavailable: {exc}"
+                                    is_dir = False
+
+                    if meta is not None:
+                        reparse_link = is_link_reparse_stat(meta)
+                        is_link = is_link or reparse_link
+                        if is_dir:
+                            if getattr(meta, "st_mode", None) is not None:
+                                is_dir = (not is_link) and is_safe_traversable_dir_stat(meta)
+                            else:
+                                is_dir = not is_link
+                    elif error is None:
+                        error = "Metadata unavailable"
+                        is_dir = False
+
+                    if error:
+                        entry_issues += 1
+
+                    st_size = getattr(meta, "st_size", None) if meta is not None else None
+                    st_mtime = getattr(meta, "st_mtime", None) if meta is not None else None
+                    st_ctime = getattr(meta, "st_ctime", None) if meta is not None else None
 
                     if is_dir:
                         child_dirs.append(entry_path)
                     else:
                         direct_files += 1
-                        if meta is not None:
-                            direct_bytes += meta.st_size
+                        if st_size is not None:
+                            direct_bytes += st_size
                         _, bucket = classify_suffix(item.name, is_dir=False, is_link=is_link)
                         buckets[bucket] += 1
-                        if error:
-                            entry_issues += 1
 
                     entries.append(
                         EntryMetadata(
                             path=entry_path,
                             name=item.name,
                             is_dir=is_dir,
-                            size=(meta.st_size if meta is not None and not is_dir else (0 if is_dir else None)),
-                            modified=meta.st_mtime if meta is not None else None,
-                            created=meta.st_ctime if meta is not None else None,
+                            size=(0 if is_dir else st_size),
+                            modified=st_mtime,
+                            created=st_ctime,
                             error=error,
                             is_link=is_link,
                         )
                     )
         except _Cancelled:
             raise
-        except PermissionError as exc:
-            return (
-                DirectoryMetadata(
-                    path, (), 0, 0, (), discovered, scanned + 1, issues + 1, time.time(), str(exc), "denied",
-                ),
-                [],
-            )
         except OSError as exc:
+            state = "denied" if is_denied_error(exc) else "offline"
             return (
                 DirectoryMetadata(
-                    path, (), 0, 0, (), discovered, scanned + 1, issues + 1, time.time(), str(exc), "offline",
+                    path, (), 0, 0, (), discovered, scanned + 1, issues + 1, time.time(), str(exc), state,
                 ),
                 [],
             )

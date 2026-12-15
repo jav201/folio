@@ -24,7 +24,15 @@ import threading
 import time
 from typing import BinaryIO
 
-from folio.fs_safe import is_network_path, is_valid_path_input, to_native_path
+from folio.fs_safe import (
+    FILE_ATTRIBUTE_REPARSE_POINT,
+    is_denied_error,
+    is_link_reparse_stat,
+    is_network_path,
+    is_valid_path_input,
+    strip_local_extended_prefix,
+    to_native_path,
+)
 
 DEFAULT_EDGE_BYTES: int = 4096
 MAX_EDGE_BYTES: int = 16 * 1024 * 1024
@@ -43,7 +51,7 @@ VALID_FILTER_KINDS: frozenset[str] = frozenset(
 )
 DIFF_STATUSES: frozenset[str] = frozenset({"diff_size", "diff_content", "type_mismatch"})
 
-_FILE_ATTRIBUTE_REPARSE_POINT: int = 0x0400
+_FILE_ATTRIBUTE_REPARSE_POINT: int = FILE_ATTRIBUTE_REPARSE_POINT
 _MAX_ERROR_LEN: int = 200
 _PROC_MOUNTS_PATH: str = "/proc/mounts"
 
@@ -197,11 +205,7 @@ def _is_finite_real(value: object) -> bool:
 
 
 def _is_reparse_point(st: object) -> bool:
-    attrs = getattr(st, "st_file_attributes", 0)
-    try:
-        return bool(int(attrs or 0) & _FILE_ATTRIBUTE_REPARSE_POINT)
-    except (TypeError, ValueError):
-        return False
+    return is_link_reparse_stat(st)
 
 
 def _is_device_or_padded_unc(raw: str) -> bool:
@@ -441,8 +445,18 @@ def _validate_root_dir(
 
     try:
         st = os.stat(native)
-    except (PermissionError, OSError, RuntimeError, ValueError) as exc:
+    except (RuntimeError, ValueError) as exc:
         return (None, is_remote, _sanitize_error_text(exc))
+    except OSError as exc:
+        if is_denied_error(exc):
+            return (None, is_remote, _sanitize_error_text(exc))
+        plain = strip_local_extended_prefix(native)
+        if not plain:
+            return (None, is_remote, _sanitize_error_text(exc))
+        try:
+            st = os.stat(plain)
+        except (PermissionError, OSError, RuntimeError, ValueError) as retry_exc:
+            return (None, is_remote, _sanitize_error_text(retry_exc))
 
     if not stat.S_ISDIR(st.st_mode):
         return (None, is_remote, _sanitize_error_text(f"Root path is not a directory: {expanded}"))
@@ -571,7 +585,17 @@ def _walk_tree_entries(
         cur_dir, cur_rel, depth, dir_key, branch_ancestors = stack.pop()
         raw_children: list[os.DirEntry[str]] = []
         try:
-            with os.scandir(to_native_path(cur_dir)) as it:
+            native_dir = to_native_path(cur_dir)
+            try:
+                scandir_cm = os.scandir(native_dir)
+            except OSError as exc:
+                if is_denied_error(exc):
+                    raise
+                plain_dir = strip_local_extended_prefix(native_dir)
+                if not plain_dir:
+                    raise
+                scandir_cm = os.scandir(plain_dir)
+            with scandir_cm as it:
                 for de in it:
                     if cancel_event is not None and cancel_event.is_set():
                         cancelled = True
@@ -798,10 +822,20 @@ def _open_regular_file(
     if not native:
         raise OSError(errno.EINVAL, "Invalid file path")
 
+    open_target = native
     if os.name == "nt":
         if not follow_symlinks:
-            lst = os.lstat(native)
-            if stat.S_ISLNK(lst.st_mode) or _is_reparse_point(lst):
+            try:
+                lst = os.lstat(open_target)
+            except OSError as exc:
+                if is_denied_error(exc):
+                    raise
+                plain = strip_local_extended_prefix(open_target)
+                if not plain:
+                    raise
+                lst = os.lstat(plain)
+                open_target = plain
+            if _is_reparse_point(lst) or stat.S_ISLNK(lst.st_mode):
                 raise OSError(errno.ELOOP, "Symbolic link or reparse point")
         flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
     else:
@@ -809,7 +843,19 @@ def _open_regular_file(
         if not follow_symlinks:
             flags |= getattr(os, "O_NOFOLLOW", 0)
 
-    fd = os.open(native, flags)
+    try:
+        fd = os.open(open_target, flags)
+    except OSError as exc:
+        if (
+            open_target != native
+            or is_denied_error(exc)
+            or getattr(exc, "errno", None) in _SYMLINK_ERRNOS
+        ):
+            raise
+        plain = strip_local_extended_prefix(native)
+        if not plain:
+            raise
+        fd = os.open(plain, flags)
     try:
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode):

@@ -5,6 +5,7 @@ import ctypes
 import errno
 import ntpath
 import os
+import stat
 import threading
 import time
 from pathlib import Path
@@ -16,8 +17,141 @@ AccessState = Literal["ok", "denied", "offline"]
 
 DRIVE_REMOTE = 4
 
+FILE_ATTRIBUTE_DIRECTORY: int = 0x00000010
+FILE_ATTRIBUTE_REPARSE_POINT: int = 0x00000400
+FILE_ATTRIBUTE_OFFLINE: int = 0x00001000
+FILE_ATTRIBUTE_RECALL_ON_OPEN: int = 0x00040000
+FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: int = 0x00400000
+
+IO_REPARSE_TAG_MOUNT_POINT: int = 0xA0000003
+IO_REPARSE_TAG_SYMLINK: int = 0xA000000C
+IO_REPARSE_TAG_ONEDRIVE: int = 0x80000021
+IO_REPARSE_TAG_CLOUD_BASE: int = 0x9000001A
+IO_REPARSE_TAG_CLOUD_MASK: int = 0x0000F000
+
+_MAX_UINT32: int = 0xFFFFFFFF
+_UNHYDRATED_CLOUD_ATTR_MASK: int = (
+    FILE_ATTRIBUTE_OFFLINE
+    | FILE_ATTRIBUTE_RECALL_ON_OPEN
+    | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
+)
+_WINDOWS_RESERVED_DEVICE_NAMES: frozenset[str] = frozenset(
+    {"CON", "PRN", "AUX", "NUL"}
+    | {f"COM{i}" for i in range(1, 10)}
+    | {f"LPT{i}" for i in range(1, 10)}
+)
+
 _DENIED_WINERRORS: frozenset[int] = frozenset({5, 65, 1314, 1326})
 _DENIED_ERRNOS: frozenset[int] = frozenset({errno.EACCES, errno.EPERM})
+
+
+def _is_uint32(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= _MAX_UINT32
+
+
+def is_cloud_reparse_tag(tag: object) -> bool:
+    """Return True only for Microsoft Cloud Files (0x9000001A..0x9000F01A) or legacy OneDrive (0x80000021) tags."""
+    if not _is_uint32(tag) or tag == 0:
+        return False
+    return (
+        tag == IO_REPARSE_TAG_ONEDRIVE
+        or (tag & ~IO_REPARSE_TAG_CLOUD_MASK) == IO_REPARSE_TAG_CLOUD_BASE
+    )
+
+
+def is_link_reparse_stat(st: object) -> bool:
+    """Fail-closed link/reparse classifier allowing valid Microsoft cloud reparse entries."""
+    if st is None:
+        return False
+
+    mode = getattr(st, "st_mode", None)
+    if mode is not None:
+        if not _is_uint32(mode):
+            return True
+        if stat.S_ISLNK(mode):
+            return True
+
+    raw_tag = getattr(st, "st_reparse_tag", None)
+    if raw_tag is None:
+        tag = 0
+    else:
+        if not _is_uint32(raw_tag):
+            return True
+        tag = raw_tag
+
+    raw_attrs = getattr(st, "st_file_attributes", None)
+    if raw_attrs is None:
+        attrs = 0
+    else:
+        if not _is_uint32(raw_attrs):
+            return True
+        attrs = raw_attrs
+
+    if tag != 0:
+        return not is_cloud_reparse_tag(tag)
+    return bool(attrs & FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def is_unhydrated_cloud_stat(st: object) -> bool:
+    """Return True only for non-directory, non-link unhydrated cloud placeholder file stats."""
+    if st is None or is_link_reparse_stat(st):
+        return False
+
+    mode = getattr(st, "st_mode", None)
+    if mode is not None:
+        if not _is_uint32(mode):
+            return False
+        if stat.S_ISDIR(mode):
+            return False
+
+    attrs = getattr(st, "st_file_attributes", None)
+    if not _is_uint32(attrs):
+        return False
+    if attrs & FILE_ATTRIBUTE_DIRECTORY:
+        return False
+    return bool(attrs & _UNHYDRATED_CLOUD_ATTR_MASK)
+
+
+def is_safe_traversable_dir_stat(st: object) -> bool:
+    """Return True when st is a valid non-link directory stat (allowing Microsoft cloud reparse dirs)."""
+    if st is None:
+        return False
+    mode = getattr(st, "st_mode", None)
+    if not _is_uint32(mode):
+        return False
+    return stat.S_ISDIR(mode) and not is_link_reparse_stat(st)
+
+
+def strip_local_extended_prefix(native: str) -> str | None:
+    """Strip Windows ``\\\\?\\`` prefix only for strictly normalized rooted local drive paths."""
+    if not isinstance(native, str):
+        return None
+    if not native.startswith("\\\\?\\") or native.lower().startswith("\\\\?\\unc\\"):
+        return None
+    plain = native[4:]
+    if (
+        len(plain) < 3
+        or not (plain[0].isascii() and plain[0].isalpha())
+        or plain[1] != ":"
+        or plain[2] != "\\"
+    ):
+        return None
+    if "/" in plain or "\x00" in plain:
+        return None
+    rest = plain[3:]
+    if not rest:
+        return plain
+    if "\\\\" in rest:
+        return None
+    for seg in rest.rstrip("\\").split("\\"):
+        if not seg or seg in {".", ".."}:
+            return None
+        if seg.endswith((" ", ".")):
+            return None
+        base_stem = seg.split(":", 1)[0].split(".", 1)[0].rstrip(" ").upper()
+        if base_stem in _WINDOWS_RESERVED_DEVICE_NAMES:
+            return None
+    return plain
 
 
 def is_valid_path_input(path: str | Path) -> bool:
@@ -82,9 +216,23 @@ def safe_is_dir(path: str | Path) -> bool:
     try:
         expanded = Path(str(path)).expanduser()
         native = to_native_path(expanded)
-        if not native:
+    except (PermissionError, OSError, RuntimeError, ValueError):
+        return False
+    if not native:
+        return False
+    try:
+        if Path(native).is_dir():
+            return True
+    except (RuntimeError, ValueError):
+        return False
+    except OSError as exc:
+        if is_denied_error(exc):
             return False
-        return Path(native).is_dir()
+    plain = strip_local_extended_prefix(native)
+    if not plain:
+        return False
+    try:
+        return Path(plain).is_dir()
     except (PermissionError, OSError, RuntimeError, ValueError):
         return False
 
@@ -96,9 +244,23 @@ def safe_exists(path: str | Path) -> bool:
     try:
         expanded = Path(str(path)).expanduser()
         native = to_native_path(expanded)
-        if not native:
+    except (PermissionError, OSError, RuntimeError, ValueError):
+        return False
+    if not native:
+        return False
+    try:
+        if Path(native).exists():
+            return True
+    except (RuntimeError, ValueError):
+        return False
+    except OSError as exc:
+        if is_denied_error(exc):
             return False
-        return Path(native).exists()
+    plain = strip_local_extended_prefix(native)
+    if not plain:
+        return False
+    try:
+        return Path(plain).exists()
     except (PermissionError, OSError, RuntimeError, ValueError):
         return False
 
@@ -136,9 +298,23 @@ def safe_stat(path: str | Path, *, follow_symlinks: bool = False) -> os.stat_res
         return None
     try:
         native = to_native_path(path)
-        if not native:
+    except (PermissionError, OSError, RuntimeError, ValueError):
+        return None
+    if not native:
+        return None
+    stat_fn = os.stat if follow_symlinks else os.lstat
+    try:
+        return stat_fn(native)
+    except (RuntimeError, ValueError):
+        return None
+    except OSError as exc:
+        if is_denied_error(exc):
             return None
-        return os.stat(native) if follow_symlinks else os.lstat(native)
+    plain = strip_local_extended_prefix(native)
+    if not plain:
+        return None
+    try:
+        return stat_fn(plain)
     except (PermissionError, OSError, RuntimeError, ValueError):
         return None
 
@@ -213,6 +389,11 @@ def _classify_access_error(exc: BaseException) -> AccessState:
     return "offline"
 
 
+def is_denied_error(exc: BaseException) -> bool:
+    """Return True iff exc represents a permission or Windows access-denied error."""
+    return _classify_access_error(exc) == "denied"
+
+
 def probe_dir_access(
     path: str | Path,
     *,
@@ -221,31 +402,50 @@ def probe_dir_access(
     """Probe directory readability via ``to_native_path`` and close the handle promptly."""
     if not is_valid_path_input(path):
         return "offline"
-    native = to_native_path(path)
+    try:
+        native = to_native_path(path)
+    except (PermissionError, OSError, RuntimeError, ValueError) as exc:
+        return _classify_access_error(exc)
     if not native:
         return "offline"
 
     scanner = scandir_fn if scandir_fn is not None else os.scandir
-    it: object | None = None
-    used_cm = False
+
+    def _probe_once(target: str) -> None:
+        it: object | None = None
+        used_cm = False
+        try:
+            it = scanner(target)
+            enter_fn = getattr(it, "__enter__", None)
+            exit_fn = getattr(it, "__exit__", None)
+            if callable(enter_fn) and callable(exit_fn):
+                with it:  # type: ignore[union-attr]
+                    used_cm = True
+        finally:
+            if it is not None and not used_cm:
+                close_fn = getattr(it, "close", None)
+                if callable(close_fn):
+                    try:
+                        close_fn()
+                    except Exception:
+                        pass
+
     try:
-        it = scanner(native)
-        enter_fn = getattr(it, "__enter__", None)
-        exit_fn = getattr(it, "__exit__", None)
-        if callable(enter_fn) and callable(exit_fn):
-            with it:  # type: ignore[union-attr]
-                used_cm = True
+        _probe_once(native)
         return "ok"
-    except (PermissionError, OSError, RuntimeError, ValueError) as exc:
+    except (RuntimeError, ValueError) as exc:
         return _classify_access_error(exc)
-    finally:
-        if it is not None and not used_cm:
-            close_fn = getattr(it, "close", None)
-            if callable(close_fn):
-                try:
-                    close_fn()
-                except Exception:
-                    pass
+    except OSError as exc:
+        if is_denied_error(exc):
+            return "denied"
+        plain = strip_local_extended_prefix(native)
+        if not plain:
+            return _classify_access_error(exc)
+        try:
+            _probe_once(plain)
+            return "ok"
+        except (PermissionError, OSError, RuntimeError, ValueError) as retry_exc:
+            return _classify_access_error(retry_exc)
 
 
 class PathHealthCache:

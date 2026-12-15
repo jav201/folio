@@ -17,11 +17,15 @@ import time
 from typing import Callable, Mapping, Sequence
 
 from folio.fs_safe import (
+    FILE_ATTRIBUTE_REPARSE_POINT,
     PathHealthCache,
     _classify_access_error,
+    is_denied_error,
+    is_link_reparse_stat,
     is_network_path,
     is_valid_path_input,
     safe_stat,
+    strip_local_extended_prefix,
     to_native_path,
 )
 from folio.models import norm_key
@@ -31,7 +35,7 @@ DEFAULT_WATCH_MAX_ENTRIES: int = 2000
 MAX_WATCHED_DIRS: int = 16
 MAX_WATCH_SNAPSHOT_CACHE: int = MAX_WATCHED_DIRS * 2
 
-_FILE_ATTRIBUTE_REPARSE_POINT: int = 0x0400
+_FILE_ATTRIBUTE_REPARSE_POINT: int = FILE_ATTRIBUTE_REPARSE_POINT
 
 _LINUX_REMOTE_FS_TYPES: frozenset[str] = frozenset(
     {
@@ -96,11 +100,7 @@ def _empty_snapshot(path: str = "") -> DirectoryWatchSnapshot:
 
 
 def _is_reparse_point(st: object) -> bool:
-    attrs = getattr(st, "st_file_attributes", 0)
-    try:
-        return bool(int(attrs or 0) & _FILE_ATTRIBUTE_REPARSE_POINT)
-    except (TypeError, ValueError):
-        return False
+    return is_link_reparse_stat(st)
 
 
 def _is_device_or_padded_unc(raw: str) -> bool:
@@ -358,7 +358,16 @@ def capture_dir_snapshot(
         collected: list[tuple[str, str]] = []
         truncated = False
         try:
-            with os.scandir(native) as it:
+            try:
+                scandir_cm = os.scandir(native)
+            except OSError as exc:
+                if is_denied_error(exc):
+                    raise
+                plain = strip_local_extended_prefix(native)
+                if not plain:
+                    raise
+                scandir_cm = os.scandir(plain)
+            with scandir_cm as it:
                 for de in it:
                     if len(collected) >= cap:
                         truncated = True

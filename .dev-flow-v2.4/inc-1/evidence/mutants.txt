@@ -1,0 +1,46 @@
+mutant-run: 15 mutant(s)
+R-CLD-001/1: KILLED
+    16 failed, 55 passed in 0.41s
+
+R-CLD-001/2: KILLED
+    4 failed, 67 passed in 0.23s
+
+R-CLD-002/1: KILLED
+    18 failed, 53 passed in 0.45s
+
+R-CLD-002/2: KILLED
+    4 failed, 67 passed in 0.21s
+
+R-CLD-003: KILLED
+    2 failed, 69 passed in 0.18s
+
+R-CLD-004: KILLED
+    3 failed, 68 passed in 0.20s
+
+R-CLD-005/1: KILLED
+    2 failed, 69 passed in 0.18s
+
+R-CLD-005/2: KILLED
+    1 failed, 70 passed in 0.16s
+
+R-CLD-006/1: KILLED
+    4 failed, 67 passed in 0.21s
+
+R-CLD-006/2: KILLED
+    1 failed, 70 passed in 0.17s
+
+R-CLD-007: KILLED
+    2 failed, 69 passed in 0.18s
+
+R-CLD-008/1: KILLED
+    4 failed, 67 passed in 0.21s
+
+R-CLD-008/2: KILLED
+    1 failed, 70 passed in 0.17s
+
+R-CLD-009/1: KILLED
+    3 failed, 68 passed in 0.21s
+
+R-CLD-009/2: KILLED
+    1 failed, 70 passed in 0.17s
+
