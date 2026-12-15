@@ -31,7 +31,7 @@ ANCHORS = [
     (
         "R-PLG-003",
         "plugins.py",
-        "        if isinstance(loaded_obj, type):\n"
+        "        if _is_type(loaded_obj):\n"
         "            try:\n"
         "                candidate = loaded_obj()",
         "        if False:\n"
@@ -59,14 +59,14 @@ ANCHORS = [
     (
         "R-PLG-007",
         "plugins.py",
-        "            if not isinstance(matched, bool):\n"
+        "            if type(matched) is not bool:\n"
         "                diagnostics.append(\n"
         "                    PluginDiagnostic(\n"
         "                        entry_point=loaded.entry_point,\n"
         "                        plugin_id=loaded.id,\n"
         "                        severity=\"warning\",\n"
         "                        message=sanitize_plugin_text(\n"
-        "                            f\"matches() returned non-bool {type(matched).__name__}\",\n"
+        "                            f\"matches() returned non-bool {_safe_type_name(matched)}\",\n"
         "                            max_len=MAX_PLUGIN_DIAG_LEN,\n"
         "                        ),\n"
         "                    )\n"
@@ -91,17 +91,17 @@ ANCHORS = [
         "R-PLG-009",
         "plugins.py",
         'def _sanitize_style(style: Style | None) -> Style | None:\n'
-        '    """Rebuild Rich Style keeping only allowlisted visual SGR attributes; drop link and meta."""\n'
-        '    if style is None or not isinstance(style, Style):\n'
+        '    """Rebuild Rich Style keeping only validated visual SGR attributes; drop link and meta."""\n'
+        '    if style is None or not _is_instance(style, Style):\n'
         '        return None',
         'def _sanitize_style(style: Style | None) -> Style | None:\n'
-        '    """Rebuild Rich Style keeping only allowlisted visual SGR attributes; drop link and meta."""\n'
+        '    """Rebuild Rich Style keeping only validated visual SGR attributes; drop link and meta."""\n'
         '    return style',
     ),
     (
         "R-PLG-010",
         "plugins.py",
-        "    if not isinstance(res, Screen):",
+        "    if not _is_instance(res, Screen):",
         "    if False:",
     ),
     (

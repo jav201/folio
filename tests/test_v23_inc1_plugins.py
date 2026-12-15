@@ -10,12 +10,14 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Iterable, Mapping
 from dataclasses import FrozenInstanceError
+import io
 import itertools
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
 import pytest
+from rich.color import Color, ColorType
 from rich.color_triplet import ColorTriplet
 from rich.console import Console
 from rich.segment import ControlType, Segment
@@ -643,6 +645,32 @@ def test_r_plg_004_uninstantiated_class_rejected() -> None:
     assert diag.entry_point == "bad_cls"
     assert diag.message.strip()
 
+    # Discovery path: callable factory returning an uninstantiated class is rejected with warning
+    reg = plugins.discover_plugins(
+        env={},
+        entry_points_fn=lambda *, group: [
+            _FakeEntryPoint("factory_cls", "pkg:fac", lambda: UninstantiatedPlugin)
+        ],
+    )
+    assert reg.plugins == ()
+    assert len(reg.diagnostics) == 1
+    assert reg.diagnostics[0].severity == "warning"
+
+    # Hostile metaclass raising in __name__ must not escape validate_plugin_object (F-10)
+    class _EvilMeta(type):
+        @property
+        def __name__(cls) -> str:
+            raise RuntimeError("boom in metaclass.__name__")
+
+    class _EvilUninstantiated(metaclass=_EvilMeta):
+        api_version = 1
+
+    loaded_evil, diag_evil = plugins.validate_plugin_object(_EvilUninstantiated, "evil_cls")
+    assert loaded_evil is None
+    assert diag_evil is not None
+    assert diag_evil.severity == "warning"
+    assert diag_evil.message.strip()
+
 
 @pytest.mark.parametrize("bad_version", [True, False, 1.0, 0, 2, 99, "1", None])
 def test_r_plg_004_non_exact_or_wrong_api_version_rejected(bad_version: Any) -> None:
@@ -851,13 +879,142 @@ def test_r_plg_005_import_factory_property_crash_isolated() -> None:
         def load(self) -> Any:
             raise RuntimeError("broken ep load")
 
-    # Direct validate_plugin_object property crash
-    loaded_prop, diag_prop = plugins.validate_plugin_object(_CrashingPropPlugin(), "prop_ep")
-    assert loaded_prop is None
-    assert diag_prop is not None
-    assert diag_prop.severity == "error"
-    _assert_clean_text(diag_prop.message)
-    assert "52;c;YQ==" not in diag_prop.message
+    class _CrashingEpValue:
+        name = "bad_val_ep"
+
+        @property
+        def value(self) -> str:
+            raise RuntimeError("ep.value exploded")
+
+        def load(self) -> Any:
+            raise RuntimeError("unreachable")
+
+    class _CrashingIdPlugin:
+        api_version = 1
+        label = "Bad Id"
+
+        @property
+        def id(self) -> str:
+            raise RuntimeError("id exploded")
+
+        def matches(self, path: Path) -> bool:
+            return False
+
+        def render_dossier(self, path: Path, width: int, pal: Mapping[str, str]) -> None:
+            return None
+
+        def open_screen(self, path: Path, pal: Mapping[str, str]) -> None:
+            return None
+
+    class _CrashingLabelPlugin:
+        api_version = 1
+        id = "bad_lbl"
+
+        @property
+        def label(self) -> str:
+            raise RuntimeError("label exploded")
+
+        def matches(self, path: Path) -> bool:
+            return False
+
+        def render_dossier(self, path: Path, width: int, pal: Mapping[str, str]) -> None:
+            return None
+
+        def open_screen(self, path: Path, pal: Mapping[str, str]) -> None:
+            return None
+
+    class _CrashingHookPlugin:
+        api_version = 1
+        id = "bad_hook"
+        label = "Bad Hook"
+
+        @property
+        def matches(self) -> Any:
+            raise RuntimeError("matches hook getter exploded")
+
+        def render_dossier(self, path: Path, width: int, pal: Mapping[str, str]) -> None:
+            return None
+
+        def open_screen(self, path: Path, pal: Mapping[str, str]) -> None:
+            return None
+
+    class _CrashingExtPlugin:
+        api_version = 1
+        id = "bad_ext"
+        label = "Bad Ext"
+
+        @property
+        def extensions(self) -> Any:
+            raise RuntimeError("extensions getter exploded")
+
+        def matches(self, path: Path) -> bool:
+            return False
+
+        def render_dossier(self, path: Path, width: int, pal: Mapping[str, str]) -> None:
+            return None
+
+        def open_screen(self, path: Path, pal: Mapping[str, str]) -> None:
+            return None
+
+    class _CrashClassObj:
+        @property
+        def __class__(self) -> type:  # type: ignore[override]
+            raise RuntimeError("boom in __class__")
+
+    class _FakeStrObj:
+        @property
+        def __class__(self) -> type:  # type: ignore[override]
+            return str
+
+    # Direct validate_plugin_object property crashes across all attributes (F-10, F-12)
+    for bad_cand in (
+        _CrashingPropPlugin(),
+        _CrashingIdPlugin(),
+        _CrashingLabelPlugin(),
+        _CrashingHookPlugin(),
+        _CrashingExtPlugin(),
+    ):
+        loaded_p, diag_p = plugins.validate_plugin_object(bad_cand, "prop_ep")
+        assert loaded_p is None
+        assert diag_p is not None
+        assert diag_p.severity == "error"
+        _assert_clean_text(diag_p.message)
+        assert "52;c;YQ==" not in diag_p.message
+
+    # Hostile __class__ / forged str descriptors must never escape validate/sanitize/normalize (F-10)
+    bad_id_fake = _DummyPlugin()
+    bad_id_fake.id = _FakeStrObj()  # type: ignore[assignment]
+    loaded_fs, diag_fs = plugins.validate_plugin_object(bad_id_fake, "fake_str_id")
+    assert loaded_fs is None
+    assert diag_fs is not None
+    assert diag_fs.severity == "warning"
+
+    bad_lbl_fake = _DummyPlugin()
+    bad_lbl_fake.label = _FakeStrObj()  # type: ignore[assignment]
+    loaded_fl, diag_fl = plugins.validate_plugin_object(bad_lbl_fake, "fake_str_lbl")
+    assert loaded_fl is None
+    assert diag_fl is not None
+    assert diag_fl.severity == "warning"
+
+    bad_id_crash = _DummyPlugin()
+    bad_id_crash.id = _CrashClassObj()  # type: ignore[assignment]
+    loaded_cc, diag_cc = plugins.validate_plugin_object(bad_id_crash, "crash_cls_id")
+    assert loaded_cc is None
+    assert diag_cc is not None
+    assert diag_cc.severity == "warning"
+
+    assert plugins.normalize_plugin_extensions([_CrashClassObj(), ".s19"]) == (".s19",)
+
+    class _BadMetaName(type):
+        @property
+        def __name__(cls) -> str:
+            raise RuntimeError("meta __name__ boom")
+
+    class _BadStrAndMeta(metaclass=_BadMetaName):
+        def __str__(self) -> str:
+            raise RuntimeError("str boom")
+
+    assert isinstance(plugins.sanitize_plugin_text(_BadStrAndMeta()), str)
 
     # End-to-end discovery isolation
     healthy = _DummyPlugin(plugin_id="ok_one", label="OK One")
@@ -867,13 +1024,15 @@ def test_r_plg_005_import_factory_property_crash_isolated() -> None:
         _FakeEntryPoint("c_ctor", "pkg:ctor", _CrashingCtor),
         _FakeEntryPoint("d_prop", "pkg:prop", _CrashingPropPlugin()),
         _CrashingEpName(),
+        _CrashingEpValue(),
+        _FakeEntryPoint("e_crash_cls", "pkg:cc", _CrashClassObj()),
         _FakeEntryPoint("z_ok", "pkg:ok", healthy),
     ]
     reg = plugins.discover_plugins(env={}, entry_points_fn=lambda *, group: eps)
 
     assert [p.id for p in reg.plugins] == ["ok_one"]
-    assert len(reg.diagnostics) == 5
-    assert all(d.severity == "error" for d in reg.diagnostics)
+    assert len(reg.diagnostics) == 7
+    assert sum(1 for d in reg.diagnostics if d.severity == "error") >= 6
     for d in reg.diagnostics:
         _assert_clean_text(d.entry_point)
         _assert_clean_text(d.message)
@@ -1132,9 +1291,14 @@ def test_r_plg_006_unc_network_path_skipped_by_default() -> None:
         return True
 
     reg = plugins.PluginRegistry(plugins=(_make_loaded(_DummyPlugin(match_fn=_matcher)),))
-    unc = "\\\\server\\share\\fw.s19"
-    assert reg.match_for_path(unc) == (None, ())
-    assert reg.match_all_for_path(unc) == ((), ())
+    for unc in (
+        "\\\\server\\share\\fw.s19",
+        "//server/share/fw.s19",
+        "\\\\?\\UNC\\server\\share\\fw.s19",
+        Path("//server/share/fw.s19"),
+    ):
+        assert reg.match_for_path(unc) == (None, ())
+        assert reg.match_all_for_path(unc) == ((), ())
     assert calls == 0
 
 
@@ -1249,18 +1413,42 @@ def test_r_plg_007_non_bool_return_warning_skip(tmp_path: Path) -> None:
     def _raise(p: Path) -> bool:
         raise ValueError("broken matcher")
 
+    class _FakeBool:
+        @property
+        def __class__(self) -> type:  # type: ignore[override]
+            return bool
+
+    class _CrashBool:
+        @property
+        def __class__(self) -> type:  # type: ignore[override]
+            raise RuntimeError("boom in __class__")
+
     p1 = _make_loaded(_DummyPlugin(plugin_id="p1", match_fn=_raise), "ep1")
     p2 = _make_loaded(_DummyPlugin(plugin_id="p2", match_fn=lambda p: "yes"), "ep2")
     p3 = _make_loaded(_DummyPlugin(plugin_id="p3", match_fn=lambda p: 1), "ep3")
     p4 = _make_loaded(_DummyPlugin(plugin_id="p4", match_fn=lambda p: 0), "ep4")
     p5 = _make_loaded(_DummyPlugin(plugin_id="p5", match_fn=lambda p: None), "ep5")
+    p5b = _make_loaded(_DummyPlugin(plugin_id="p5b", match_fn=lambda p: _FakeBool()), "ep5b")
+    p5c = _make_loaded(_DummyPlugin(plugin_id="p5c", match_fn=lambda p: _CrashBool()), "ep5c")
     p6 = _make_loaded(_DummyPlugin(plugin_id="p6", match_fn=lambda p: True), "ep6")
-    reg = plugins.PluginRegistry(plugins=(p1, p2, p3, p4, p5, p6))
+    reg = plugins.PluginRegistry(plugins=(p1, p2, p3, p4, p5, p5b, p5c, p6))
 
     matched, diags = reg.match_for_path(tmp_path / "fw.s19")
     assert matched is p6
-    assert [d.severity for d in diags] == ["error", "warning", "warning", "warning", "warning"]
-    assert [d.plugin_id for d in diags] == ["p1", "p2", "p3", "p4", "p5"]
+    assert [d.severity for d in diags] == [
+        "error",
+        "warning",
+        "warning",
+        "warning",
+        "warning",
+        "warning",
+        "warning",
+    ]
+    assert [d.plugin_id for d in diags] == ["p1", "p2", "p3", "p4", "p5", "p5b", "p5c"]
+
+    matched_all, diags_all = reg.match_all_for_path(tmp_path / "fw.s19")
+    assert matched_all == (p6,)
+    assert [d.plugin_id for d in diags_all] == ["p1", "p2", "p3", "p4", "p5", "p5b", "p5c"]
 
 
 def test_r_plg_007_non_matching_fallback(tmp_path: Path) -> None:
@@ -1332,8 +1520,8 @@ def test_r_plg_008_readonly_palette_mutation_refused(tmp_path: Path) -> None:
     assert host_pal == {"accent": "#FF8A3D", 1: 42}
 
 
-def test_r_plg_008_width_and_max_lines_clamped(tmp_path: Path) -> None:
-    """R-PLG-008/2: width clamps <20/bool/non-int to 20; max_lines clamps <=0 to 1 and bool/non-int to 40."""
+def test_r_plg_008_width_and_max_lines_clamped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """R-PLG-008/2: width clamps <20/bool/non-int to 20 and honors width under TERM=dumb; max_lines clamps properly."""
     from folio import plugins
 
     seen_widths: list[Any] = []
@@ -1356,6 +1544,24 @@ def test_r_plg_008_width_and_max_lines_clamped(tmp_path: Path) -> None:
     seen_widths.clear()
     plugins.safe_render_dossier(loaded, path, 64, pal)
     assert seen_widths == [64]
+
+    # Rich Table(expand=True) under TERM=dumb must render to clamped_width, NOT fallback 80 cols (F-11)
+    monkeypatch.setenv("TERM", "dumb")
+    tbl = Table(expand=True)
+    tbl.add_column("Seg")
+    tbl.add_row("FLASH")
+    loaded_tbl = _make_loaded(_DummyPlugin(dossier_fn=lambda p, w, pal_in: tbl))
+    res_dumb_25 = plugins.safe_render_dossier(loaded_tbl, path, 25, pal, max_lines=10)
+    assert res_dumb_25.error is None
+    assert res_dumb_25.renderable is not None
+    dumb_25_lens = [len(ln) for ln in res_dumb_25.renderable.plain.splitlines()]
+    assert dumb_25_lens and max(dumb_25_lens) <= 25
+
+    res_dumb_5 = plugins.safe_render_dossier(loaded_tbl, path, 5, pal, max_lines=10)
+    assert res_dumb_5.error is None
+    assert res_dumb_5.renderable is not None
+    dumb_5_lens = [len(ln) for ln in res_dumb_5.renderable.plain.splitlines()]
+    assert dumb_5_lens and max(dumb_5_lens) <= plugins.MIN_DOSSIER_WIDTH
 
     # Non-positive max_lines clamps to 1
     for non_pos in (0, -1, -99):
@@ -1487,6 +1693,97 @@ def test_r_plg_009_renderer_and_paint_time_crash_fallback(tmp_path: Path) -> Non
     assert res_paint.error.severity == "error"
     _assert_clean_text(res_paint.error.message)
     assert "+q" not in res_paint.error.message
+
+    # Paint-time crash inside __rich__() and broken __rich__ descriptor (F-12)
+    class _RichMethodCrash:
+        def __rich__(self) -> Any:
+            raise RuntimeError("__rich__ exploded\x1b]52;c;YQ==\x07")
+
+    class _BrokenRichDesc:
+        @property
+        def __rich__(self) -> Any:
+            raise RuntimeError("descriptor exploded")
+
+    for obj in (_RichMethodCrash(), _BrokenRichDesc()):
+        res_r = plugins.safe_render_dossier(
+            _make_loaded(_DummyPlugin(plugin_id="s19", dossier_fn=lambda p, w, pal_in, o=obj: o)),
+            path,
+            40,
+            pal,
+        )
+        assert res_r.renderable is None
+        assert res_r.error is not None
+        assert res_r.error.severity == "error"
+        _assert_clean_text(res_r.error.message)
+
+    # Malformed Rich Color objects must never cause downstream paint-time crashes (F-9)
+    malformed_colors = [
+        Color("bad_tc", ColorType.TRUECOLOR, triplet=None),
+        Color("bad_8b", ColorType.EIGHT_BIT, number=None),
+        Color("bad_oob", ColorType.EIGHT_BIT, number=99999),
+        Color("bad_neg", ColorType.STANDARD, number=-5),
+    ]
+    for bad_col in malformed_colors:
+        res_mc = plugins.safe_render_dossier(
+            _make_loaded(
+                _DummyPlugin(
+                    plugin_id="s19",
+                    dossier_fn=lambda p, w, pal_in, c=bad_col: Text("hello", style=Style(color=c, bgcolor=c)),
+                )
+            ),
+            path,
+            40,
+            pal,
+        )
+        assert res_mc.error is None
+        assert isinstance(res_mc.renderable, Text)
+        buf = io.StringIO()
+        paint_console = Console(
+            file=buf,
+            width=40,
+            height=10,
+            force_terminal=True,
+            color_system="truecolor",
+            legacy_windows=False,
+            _environ={},
+        )
+        paint_console.print(res_mc.renderable)
+        assert "hello" in buf.getvalue()
+
+    # Hostile __class__ / forged str / metaclass __name__ must never escape safe_render_dossier (F-10)
+    class _FakeStrReturn:
+        @property
+        def __class__(self) -> type:  # type: ignore[override]
+            return str
+
+    class _FakeTypeReturn:
+        @property
+        def __class__(self) -> type:  # type: ignore[override]
+            return type
+
+    class _CrashClassReturn:
+        @property
+        def __class__(self) -> type:  # type: ignore[override]
+            raise RuntimeError("boom in __class__")
+
+    class _EvilMetaRet(type):
+        @property
+        def __name__(cls) -> str:
+            raise RuntimeError("boom in metaclass.__name__")
+
+    class _EvilClsRet(metaclass=_EvilMetaRet):
+        pass
+
+    for hostile_obj in (_FakeStrReturn(), _FakeTypeReturn(), _CrashClassReturn(), _EvilClsRet):
+        res_h = plugins.safe_render_dossier(
+            _make_loaded(_DummyPlugin(plugin_id="s19", dossier_fn=lambda p, w, pal_in, o=hostile_obj: o)),
+            path,
+            40,
+            pal,
+        )
+        assert res_h.renderable is None
+        assert res_h.error is not None
+        assert res_h.error.severity in {"warning", "error"}
 
     # BaseException propagates uncaught from both render_dossier and __rich_console__
     for exc_cls in (KeyboardInterrupt, asyncio.CancelledError):
@@ -1626,6 +1923,61 @@ def test_r_plg_009_style_link_meta_and_control_stripped(tmp_path: Path) -> None:
         if seg.style is not None:
             assert seg.style.link is None
             assert not seg.style.meta
+
+    # Hostile ColorTriplet (EvilInt subclass + str), Color.number, Color.name, bgcolor, and non-allowlisted SGR (F-9)
+    class _EvilInt(int):
+        def __str__(self) -> str:
+            return "255;0;0m\x1b]52;c;YQ==\x07\x1b[38;2;0"
+
+    evil_colors = [
+        Color("evil_sub", ColorType.TRUECOLOR, triplet=ColorTriplet(_EvilInt(255), 0, 0)),  # type: ignore[arg-type]
+        Color(
+            "evil_str_tc",
+            ColorType.TRUECOLOR,
+            triplet=ColorTriplet("255;0;0m\x1b]52;c;YQ==\x07\x1b[38;2;0", 0, 0),  # type: ignore[arg-type]
+        ),
+        Color("evil_str_8", ColorType.EIGHT_BIT, number="1m\x1b]52;c;YQ==\x07\x1b[38;5;1"),  # type: ignore[arg-type]
+        Color("red\x1b]52;c;YQ==\x07", ColorType.STANDARD, number=1),
+    ]
+    for evil_col in evil_colors:
+        st_evil = Style(
+            color=evil_col,
+            bgcolor=evil_col,
+            blink=True,
+            conceal=True,
+            overline=True,
+        )
+        res_ev = plugins.safe_render_dossier(
+            _make_loaded(_DummyPlugin(dossier_fn=lambda p, w, pal_in, st=st_evil: Text("hi", style=st))),
+            path,
+            40,
+            pal,
+        )
+        assert res_ev.error is None
+        assert isinstance(res_ev.renderable, Text)
+        for sp in res_ev.renderable.spans:
+            sp_st = sp.style if isinstance(sp.style, Style) else Style.parse(sp.style)
+            assert sp_st.blink is None
+            assert sp_st.conceal is None
+            assert sp_st.overline is None
+            if sp_st.color is not None:
+                assert "\x1b" not in sp_st.color.name
+            if sp_st.bgcolor is not None:
+                assert "\x1b" not in sp_st.bgcolor.name
+        buf = io.StringIO()
+        raw_console = Console(
+            file=buf,
+            width=40,
+            height=10,
+            force_terminal=True,
+            color_system="truecolor",
+            legacy_windows=False,
+            _environ={},
+        )
+        raw_console.print(res_ev.renderable)
+        emitted = buf.getvalue()
+        assert "\x1b]52;" not in emitted
+        assert "YQ==" not in emitted
 
 
 def test_r_plg_009_table_and_text_osc52_stripped(tmp_path: Path) -> None:
@@ -1938,7 +2290,7 @@ def test_r_plg_011_invalid_and_remote_path_warning_diag() -> None:
 
 @pytest.mark.parametrize("bad_obj", ["not-a-screen", 123, object(), Text("hi"), {"screen": True}])
 def test_r_plg_011_non_screen_warning_diag(tmp_path: Path, bad_obj: Any) -> None:
-    """R-PLG-011/2: T-614 non-Screen return objects yield screen=None with warning diagnostic."""
+    """R-PLG-011/2: T-614 non-Screen return objects (including forged __class__ -> Screen) yield warning."""
     from folio import plugins
 
     loaded = _make_loaded(
@@ -1952,6 +2304,41 @@ def test_r_plg_011_non_screen_warning_diag(tmp_path: Path, bad_obj: Any) -> None
     assert res.error.plugin_id == "s19"
     assert res.error.entry_point == "s19_ep"
     assert res.error.message.strip()
+
+    # Forged __class__ -> Screen / type, crashing __class__, and evil metaclass.__name__ (F-10)
+    class _FakeScreen:
+        @property
+        def __class__(self) -> type:  # type: ignore[override]
+            return Screen
+
+    class _FakeType:
+        @property
+        def __class__(self) -> type:  # type: ignore[override]
+            return type
+
+    class _CrashClass:
+        @property
+        def __class__(self) -> type:  # type: ignore[override]
+            raise RuntimeError("boom in __class__")
+
+    class _EvilMetaScreen(type):
+        @property
+        def __name__(cls) -> str:
+            raise RuntimeError("boom in metaclass.__name__")
+
+    class _EvilScreenClass(metaclass=_EvilMetaScreen):
+        pass
+
+    for hostile_ret in (_FakeScreen(), _FakeType(), _CrashClass(), _EvilScreenClass):
+        loaded_h = _make_loaded(
+            _DummyPlugin(plugin_id="s19", label="S19 Inspector", screen_fn=lambda p, pal, o=hostile_ret: o),
+            entry_point="s19_ep",
+        )
+        res_h = plugins.safe_open_screen(loaded_h, tmp_path / "fw.s19", {"accent": "#FF8A3D"})
+        assert res_h.screen is None
+        assert res_h.error is not None
+        assert res_h.error.severity == "warning"
+        assert res_h.error.message.strip()
 
 
 def test_r_plg_011_exception_error_diag(tmp_path: Path) -> None:

@@ -15,7 +15,8 @@ import re
 from types import MappingProxyType
 from typing import Any, Callable, Iterable, Literal, Mapping, Protocol, runtime_checkable
 
-from rich.color import Color
+from rich.color import Color, ColorType
+from rich.color_triplet import ColorTriplet
 from rich.console import Console, RenderableType
 from rich.segment import Segment
 from rich.style import Style
@@ -159,21 +160,43 @@ class ScreenPluginResult:
 
 # ── Internal helpers ──────────────────────────────────────────────────────────
 
+def _is_type(obj: object) -> bool:
+    """C-level class check immune to forged __class__ properties."""
+    return issubclass(type(obj), type)
+
+
+def _is_instance(obj: object, cls: type[Any] | tuple[type[Any], ...]) -> bool:
+    """C-level subclass check on type(obj), immune to forged or raising __class__ properties."""
+    return issubclass(type(obj), cls)
+
+
+def _safe_type_name(obj_or_cls: object, *, is_cls: bool = False) -> str:
+    """Safely read a class/type name without letting metaclass __name__ descriptors escape."""
+    target = obj_or_cls if (is_cls and _is_type(obj_or_cls)) else type(obj_or_cls)
+    try:
+        raw = getattr(target, "__name__", None)
+        if type(raw) is str and raw:
+            return raw
+    except Exception:
+        pass
+    return "type" if is_cls else "object"
+
+
 def _safe_str(raw: object) -> str:
-    """Convert raw to built-in str; catch Exception only and fall back to type name."""
+    """Convert raw to built-in str; catch Exception only and fall back to safe type name."""
     if type(raw) is str:
         return raw
     try:
         text = str(raw)
     except Exception:
-        return type(raw).__name__
+        return _safe_type_name(raw)
     return text if type(text) is str else str.__str__(text)
 
 
 def _format_exc_reason(prefix: str, exc: Exception) -> str:
     """Format an exception message without risking failing __str__ or unstripped escapes."""
     detail = sanitize_plugin_text(exc, max_len=MAX_PLUGIN_DIAG_LEN)
-    exc_type = type(exc).__name__
+    exc_type = _safe_type_name(exc)
     raw = f"{prefix}: {exc_type}: {detail}" if detail else f"{prefix}: {exc_type}"
     return sanitize_plugin_text(raw, max_len=MAX_PLUGIN_DIAG_LEN)
 
@@ -190,12 +213,46 @@ def _sanitize_dossier_line(line: str) -> str:
     return out
 
 
-def _sanitize_style(style: Style | None) -> Style | None:
-    """Rebuild Rich Style keeping only allowlisted visual SGR attributes; drop link and meta."""
-    if style is None or not isinstance(style, Style):
+def _sanitize_color(color: object) -> Color | None:
+    """Rebuild a clean Rich Color from validated exact-int channels; drop malformed or hostile colors."""
+    if type(color) is not Color:
         return None
-    color = style.color if type(style.color) is Color else None
-    bgcolor = style.bgcolor if type(style.bgcolor) is Color else None
+    ctype = color.type
+    if ctype is ColorType.DEFAULT:
+        return Color.default()
+    if ctype in (ColorType.STANDARD, ColorType.WINDOWS):
+        num = color.number
+        if type(num) is int and 0 <= num <= 15:
+            return Color.from_ansi(num)
+        return None
+    if ctype is ColorType.EIGHT_BIT:
+        num = color.number
+        if type(num) is int and 0 <= num <= 255:
+            return Color.from_ansi(num)
+        return None
+    if ctype is ColorType.TRUECOLOR:
+        trip = color.triplet
+        if type(trip) is ColorTriplet:
+            r, g, b = trip.red, trip.green, trip.blue
+            if (
+                type(r) is int
+                and type(g) is int
+                and type(b) is int
+                and 0 <= r <= 255
+                and 0 <= g <= 255
+                and 0 <= b <= 255
+            ):
+                return Color.from_rgb(r, g, b)
+        return None
+    return None
+
+
+def _sanitize_style(style: Style | None) -> Style | None:
+    """Rebuild Rich Style keeping only validated visual SGR attributes; drop link and meta."""
+    if style is None or not _is_instance(style, Style):
+        return None
+    color = _sanitize_color(style.color)
+    bgcolor = _sanitize_color(style.bgcolor)
     bold = style.bold if type(style.bold) is bool else None
     dim = style.dim if type(style.dim) is bool else None
     italic = style.italic if type(style.italic) is bool else None
@@ -227,7 +284,7 @@ def _sanitize_style(style: Style | None) -> Style | None:
 
 def _freeze_palette(pal: Mapping[str, str]) -> Mapping[str, str]:
     """Wrap a fresh string-coerced copy of pal in a read-only MappingProxyType."""
-    if not isinstance(pal, Mapping):
+    if not _is_instance(pal, Mapping):
         return MappingProxyType({})
     copied: dict[str, str] = {}
     for k, v in pal.items():
@@ -237,21 +294,21 @@ def _freeze_palette(pal: Mapping[str, str]) -> Mapping[str, str]:
 
 def _guard_path(path: object, *, allow_remote: bool) -> tuple[Path | None, str | None]:
     """Enforce path type, syntax, and remote-share policy without filesystem stat calls."""
-    if not isinstance(path, (str, os.PathLike)):
-        return None, f"invalid path type: {type(path).__name__}"
+    if not _is_instance(path, (str, os.PathLike)):
+        return None, f"invalid path type: {_safe_type_name(path)}"
     try:
-        raw_path = path if isinstance(path, str) else os.fspath(path)
+        raw_path = path if _is_instance(path, str) else os.fspath(path)
     except Exception as exc:
         return None, _format_exc_reason("invalid path", exc)
-    if not isinstance(raw_path, str):
-        return None, f"invalid path type: {type(raw_path).__name__}"
+    if not _is_instance(raw_path, str):
+        return None, f"invalid path type: {_safe_type_name(raw_path)}"
     raw_str = raw_path if type(raw_path) is str else str.__str__(raw_path)
     if not is_valid_path_input(raw_str):
         return None, "invalid or empty path"
     if not allow_remote and is_network_path(raw_str):
         return None, "remote network path blocked"
     try:
-        path_obj = path if isinstance(path, Path) else Path(raw_str)
+        path_obj = path if _is_instance(path, Path) else Path(raw_str)
     except Exception as exc:
         return None, _format_exc_reason("invalid path", exc)
     return path_obj, None
@@ -265,11 +322,13 @@ def _materialize_rich_dossier(
     """Eagerly render a Rich renderable within strict line, char, and segment bounds."""
     console = Console(
         width=clamped_width,
+        height=line_cap,
         force_terminal=True,
         color_system="truecolor",
         legacy_windows=False,
         markup=False,
         highlight=False,
+        _environ={},
     )
     opts = console.options
     char_cap = max(clamped_width * 4, 512)
@@ -286,16 +345,30 @@ def _materialize_rich_dossier(
             seg_count += 1
             if seg_count > seg_cap:
                 break
-            if not isinstance(seg, Segment):
+            if not _is_instance(seg, Segment):
                 continue
             if seg.control is not None:
                 continue
             seg_text = seg.text
-            if not isinstance(seg_text, str) or not seg_text:
+            if not _is_instance(seg_text, str) or not seg_text:
                 continue
             raw_text = (
                 seg_text if type(seg_text) is str else str.__str__(seg_text)
             ).replace("\r\n", "\n").replace("\r", "")
+            # Strip terminated multi-byte ANSI string sequences before line-splitting
+            # so Rich's own word-wrapping cannot split an OSC/DCS/APC sequence across lines.
+            if "\n" in raw_text:
+                st_idx = raw_text.rfind("\x1b\\")
+                last_term = max(
+                    raw_text.rfind("\x07"),
+                    raw_text.rfind("\x9c"),
+                    (st_idx + 1) if st_idx >= 0 else -1,
+                )
+                if last_term >= 0:
+                    raw_text = (
+                        _ANSI_STRING_SEQ_RE.sub("", raw_text[: last_term + 1])
+                        + raw_text[last_term + 1 :]
+                    )
             clean_style = _sanitize_style(seg.style)
 
             if "\n" not in raw_text:
@@ -363,7 +436,7 @@ def sanitize_plugin_text(raw: object, *, max_len: int = MAX_PLUGIN_DIAG_LEN) -> 
 
 def normalize_plugin_extensions(raw_extensions: Iterable[object] | None) -> tuple[str, ...]:
     """Validate and normalize plugin extensions to a bounded sorted lowercase dot-prefixed tuple."""
-    if raw_extensions is None or isinstance(raw_extensions, (str, bytes, bytearray)):
+    if raw_extensions is None or _is_instance(raw_extensions, (str, bytes, bytearray)):
         return ()
     try:
         iterator = iter(raw_extensions)
@@ -380,7 +453,7 @@ def normalize_plugin_extensions(raw_extensions: Iterable[object] | None) -> tupl
         except Exception:
             break
         scanned += 1
-        if not isinstance(item, str):
+        if not _is_instance(item, str):
             continue
         try:
             raw_item = item if type(item) is str else str.__str__(item)
@@ -407,7 +480,7 @@ def is_plugins_disabled(
         return True
     env_map = os.environ if env is None else env
     raw = env_map.get(PLUGIN_DISABLE_ENV)
-    if not isinstance(raw, str):
+    if not _is_instance(raw, str):
         return False
     return raw.strip().casefold() in _TRUTHY_DISABLE_VALUES
 
@@ -429,13 +502,13 @@ def validate_plugin_object(
             message="plugin candidate is None",
         )
 
-    if isinstance(candidate, type):
+    if _is_type(candidate):
         return None, PluginDiagnostic(
             entry_point=ep_name,
             plugin_id=None,
             severity="warning",
             message=sanitize_plugin_text(
-                f"uninstantiated plugin class {candidate.__name__}",
+                f"uninstantiated plugin class {_safe_type_name(candidate, is_cls=True)}",
                 max_len=MAX_PLUGIN_DIAG_LEN,
             ),
         )
@@ -486,13 +559,13 @@ def validate_plugin_object(
             severity="warning",
             message="missing required attribute id",
         )
-    if not isinstance(raw_id, str):
+    if not _is_instance(raw_id, str):
         return None, PluginDiagnostic(
             entry_point=ep_name,
             plugin_id=None,
             severity="warning",
             message=sanitize_plugin_text(
-                f"invalid plugin id type: {type(raw_id).__name__}",
+                f"invalid plugin id type: {_safe_type_name(raw_id)}",
                 max_len=MAX_PLUGIN_DIAG_LEN,
             ),
         )
@@ -525,13 +598,13 @@ def validate_plugin_object(
             severity="warning",
             message="missing required attribute label",
         )
-    if not isinstance(raw_label, str):
+    if not _is_instance(raw_label, str):
         return None, PluginDiagnostic(
             entry_point=ep_name,
             plugin_id=plugin_id,
             severity="warning",
             message=sanitize_plugin_text(
-                f"invalid plugin label type: {type(raw_label).__name__}",
+                f"invalid plugin label type: {_safe_type_name(raw_label)}",
                 max_len=MAX_PLUGIN_DIAG_LEN,
             ),
         )
@@ -589,7 +662,7 @@ class PluginRegistry:
     disabled: bool = False
 
     def get(self, plugin_id: str) -> LoadedPlugin | None:
-        if not isinstance(plugin_id, str):
+        if not _is_instance(plugin_id, str):
             return None
         for loaded in self.plugins:
             if loaded.id == plugin_id:
@@ -622,14 +695,14 @@ class PluginRegistry:
                     )
                 )
                 continue
-            if not isinstance(matched, bool):
+            if type(matched) is not bool:
                 diagnostics.append(
                     PluginDiagnostic(
                         entry_point=loaded.entry_point,
                         plugin_id=loaded.id,
                         severity="warning",
                         message=sanitize_plugin_text(
-                            f"matches() returned non-bool {type(matched).__name__}",
+                            f"matches() returned non-bool {_safe_type_name(matched)}",
                             max_len=MAX_PLUGIN_DIAG_LEN,
                         ),
                     )
@@ -666,14 +739,14 @@ class PluginRegistry:
                     )
                 )
                 continue
-            if not isinstance(matched, bool):
+            if type(matched) is not bool:
                 diagnostics.append(
                     PluginDiagnostic(
                         entry_point=loaded.entry_point,
                         plugin_id=loaded.id,
                         severity="warning",
                         message=sanitize_plugin_text(
-                            f"matches() returned non-bool {type(matched).__name__}",
+                            f"matches() returned non-bool {_safe_type_name(matched)}",
                             max_len=MAX_PLUGIN_DIAG_LEN,
                         ),
                     )
@@ -784,7 +857,7 @@ def discover_plugins(
 
         # Invariant 5 (F-2): classes always instantiate; callable factories instantiate
         # unless already a pre-built callable instance holding api_version + callable matches.
-        if isinstance(loaded_obj, type):
+        if _is_type(loaded_obj):
             try:
                 candidate = loaded_obj()
             except Exception as exc:
@@ -910,7 +983,7 @@ def safe_render_dossier(
             error=None,
         )
 
-    if isinstance(res, type):
+    if _is_type(res):
         return DossierPluginResult(
             renderable=None,
             plugin_id=loaded.id,
@@ -920,13 +993,13 @@ def safe_render_dossier(
                 plugin_id=loaded.id,
                 severity="warning",
                 message=sanitize_plugin_text(
-                    f"render_dossier() returned uninstantiated class {res.__name__}",
+                    f"render_dossier() returned uninstantiated class {_safe_type_name(res, is_cls=True)}",
                     max_len=MAX_PLUGIN_DIAG_LEN,
                 ),
             ),
         )
 
-    if isinstance(res, str):
+    if _is_instance(res, str):
         raw_str = res if type(res) is str else str.__str__(res)
         norm = raw_str.replace("\r\n", "\n").replace("\r", "")
         if norm.endswith("\n"):
@@ -967,7 +1040,7 @@ def safe_render_dossier(
                 plugin_id=loaded.id,
                 severity="warning",
                 message=sanitize_plugin_text(
-                    f"render_dossier() returned non-renderable {type(res).__name__}",
+                    f"render_dossier() returned non-renderable {_safe_type_name(res)}",
                     max_len=MAX_PLUGIN_DIAG_LEN,
                 ),
             ),
@@ -1046,7 +1119,7 @@ def safe_open_screen(
             error=None,
         )
 
-    if isinstance(res, type):
+    if _is_type(res):
         return ScreenPluginResult(
             screen=None,
             plugin_id=loaded.id,
@@ -1056,13 +1129,13 @@ def safe_open_screen(
                 plugin_id=loaded.id,
                 severity="warning",
                 message=sanitize_plugin_text(
-                    f"open_screen() returned uninstantiated class {res.__name__}",
+                    f"open_screen() returned uninstantiated class {_safe_type_name(res, is_cls=True)}",
                     max_len=MAX_PLUGIN_DIAG_LEN,
                 ),
             ),
         )
 
-    if not isinstance(res, Screen):
+    if not _is_instance(res, Screen):
         return ScreenPluginResult(
             screen=None,
             plugin_id=loaded.id,
@@ -1072,7 +1145,7 @@ def safe_open_screen(
                 plugin_id=loaded.id,
                 severity="warning",
                 message=sanitize_plugin_text(
-                    f"open_screen() returned non-Screen object {type(res).__name__}",
+                    f"open_screen() returned non-Screen object {_safe_type_name(res)}",
                     max_len=MAX_PLUGIN_DIAG_LEN,
                 ),
             ),

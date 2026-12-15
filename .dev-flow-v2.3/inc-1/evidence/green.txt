@@ -112,4 +112,4 @@ tests/test_v23_inc1_plugins.py::test_r_plg_011_control_escape_sanitization_in_er
 tests/test_v23_inc1_plugins.py::test_r_plg_011_base_exception_passthrough[KeyboardInterrupt] PASSED [ 99%]
 tests/test_v23_inc1_plugins.py::test_r_plg_011_base_exception_passthrough[CancelledError] PASSED [100%]
 
-============================= 103 passed in 0.14s ==============================
+============================= 103 passed in 0.12s ==============================
