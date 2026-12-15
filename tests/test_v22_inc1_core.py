@@ -2704,42 +2704,38 @@ def test_r_cmpf_015_linux_proc_mounts_and_symlinked_remote_ancestor_single_worke
             return io.StringIO(fake_mounts)
         return orig_path_open(self, *args, **kwargs)
 
-    try:
-        with monkeypatch.context() as mp:
-            mp.setattr(builtins, "open", fake_open)
-            mp.setattr(io, "open", fake_io_open)
-            mp.setattr(pathlib.Path, "open", fake_path_open)
-            importlib.reload(cf)
+    with monkeypatch.context() as mp:
+        mp.setattr(builtins, "open", fake_open)
+        mp.setattr(io, "open", fake_io_open)
+        mp.setattr(pathlib.Path, "open", fake_path_open)
 
-            res_smb = cf.compare_folders(
-                smb_dir, local_r, cf.FolderCompareOptions(mode="content", max_workers=4)
-            )
-            assert res_smb.error is None
-            assert res_smb.effective_workers == 1
+        res_smb = cf.compare_folders(
+            smb_dir, local_r, cf.FolderCompareOptions(mode="content", max_workers=4)
+        )
+        assert res_smb.error is None
+        assert res_smb.effective_workers == 1
 
-            res_sym = cf.compare_folders(
-                sym_to_nfs, local_r, cf.FolderCompareOptions(mode="content", max_workers=4)
-            )
-            assert res_sym.error is None
-            assert res_sym.effective_workers == 1
+        res_sym = cf.compare_folders(
+            sym_to_nfs, local_r, cf.FolderCompareOptions(mode="content", max_workers=4)
+        )
+        assert res_sym.error is None
+        assert res_sym.effective_workers == 1
 
-            # F-11: symlink followed by '..' must resolve the symlink BEFORE collapsing '..'.
-            res_dotdot = cf.compare_folders(
-                str(sym_to_nfs) + "/..",
-                local_r,
-                cf.FolderCompareOptions(mode="content", max_workers=4),
-            )
-            assert res_dotdot.error is None
-            assert res_dotdot.effective_workers == 1
+        # F-11: symlink followed by '..' must resolve the symlink BEFORE collapsing '..'.
+        res_dotdot = cf.compare_folders(
+            str(sym_to_nfs) + "/..",
+            local_r,
+            cf.FolderCompareOptions(mode="content", max_workers=4),
+        )
+        assert res_dotdot.error is None
+        assert res_dotdot.effective_workers == 1
 
-            # Prefix sibling mnt_smb_local is NOT under mnt_smb -> stays multi-worker.
-            res_sib = cf.compare_folders(
-                sib_dir, local_r, cf.FolderCompareOptions(mode="content", max_workers=4)
-            )
-            assert res_sib.error is None
-            assert res_sib.effective_workers == 4
-    finally:
-        importlib.reload(cf)
+        # Prefix sibling mnt_smb_local is NOT under mnt_smb -> stays multi-worker.
+        res_sib = cf.compare_folders(
+            sib_dir, local_r, cf.FolderCompareOptions(mode="content", max_workers=4)
+        )
+        assert res_sib.error is None
+        assert res_sib.effective_workers == 4
 
 
 def test_r_cmpf_015_local_roots_honor_max_workers_and_cap_at_max_workers_cap(

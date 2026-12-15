@@ -1508,33 +1508,34 @@ def test_r_cmpe_004_multifile_and_one_sided_dev_null_patch_applies_with_git_appl
     assert "\\ No newline at end of file" in patch_text
     assert "same.txt" not in patch_text
 
-    # Apply patch with real git apply on a fresh copy of left/
-    work = tmp_path / "work_copy"
-    shutil.copytree(left, work)
+    # Apply patch with real git apply on a fresh copy of left/ (F-11: autocrlf=false + git guard)
+    if shutil.which("git") is not None:
+        work = tmp_path / "work_copy"
+        shutil.copytree(left, work)
 
-    chk = subprocess.run(
-        ["git", "apply", "--check", str(patch_path)],
-        cwd=str(work),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert chk.returncode == 0, f"git apply --check failed:\n{chk.stderr}\nPATCH:\n{patch_text}"
+        chk = subprocess.run(
+            ["git", "-c", "core.autocrlf=false", "apply", "--check", str(patch_path)],
+            cwd=str(work),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert chk.returncode == 0, f"git apply --check failed:\n{chk.stderr}\nPATCH:\n{patch_text}"
 
-    apl = subprocess.run(
-        ["git", "apply", str(patch_path)],
-        cwd=str(work),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert apl.returncode == 0, f"git apply failed:\n{apl.stderr}\nPATCH:\n{patch_text}"
+        apl = subprocess.run(
+            ["git", "-c", "core.autocrlf=false", "apply", str(patch_path)],
+            cwd=str(work),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert apl.returncode == 0, f"git apply failed:\n{apl.stderr}\nPATCH:\n{patch_text}"
 
-    assert (work / "same.txt").read_bytes() == (right / "same.txt").read_bytes()
-    assert (work / "changed.txt").read_bytes() == (right / "changed.txt").read_bytes()
-    assert (work / "no_eol.txt").read_bytes() == (right / "no_eol.txt").read_bytes()
-    assert not (work / "sub" / "removed.txt").exists()
-    assert (work / "sub" / "added.txt").read_bytes() == (right / "sub" / "added.txt").read_bytes()
+        assert (work / "same.txt").read_bytes() == (right / "same.txt").read_bytes()
+        assert (work / "changed.txt").read_bytes() == (right / "changed.txt").read_bytes()
+        assert (work / "no_eol.txt").read_bytes() == (right / "no_eol.txt").read_bytes()
+        assert not (work / "sub" / "removed.txt").exists()
+        assert (work / "sub" / "added.txt").read_bytes() == (right / "sub" / "added.txt").read_bytes()
 
 
 def test_r_cmpe_004_single_file_diff_patch_and_non_ok_notices(tmp_path: Path) -> None:
@@ -1561,17 +1562,18 @@ def test_r_cmpe_004_single_file_diff_patch_and_non_ok_notices(tmp_path: Path) ->
     assert "+++ " in patch_text
     assert "@@ " in patch_text
 
-    work = tmp_path / "sf_work"
-    shutil.copytree(left, work)
-    apl = subprocess.run(
-        ["git", "apply", str(patch_path)],
-        cwd=str(work),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert apl.returncode == 0, f"git apply single-file patch failed:\n{apl.stderr}\n{patch_text}"
-    assert (work / "module.py").read_bytes() == r_file.read_bytes()
+    if shutil.which("git") is not None:
+        work = tmp_path / "sf_work"
+        shutil.copytree(left, work)
+        apl = subprocess.run(
+            ["git", "-c", "core.autocrlf=false", "apply", str(patch_path)],
+            cwd=str(work),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert apl.returncode == 0, f"git apply single-file patch failed:\n{apl.stderr}\n{patch_text}"
+        assert (work / "module.py").read_bytes() == r_file.read_bytes()
 
     # Non-ok / identical FileDiffResult emits non-crashing comment notice
     eq_res = cf.compare_text_files(l_file, l_file)
@@ -1667,14 +1669,28 @@ def test_r_cmpe_004_hostile_header_paths_strip_cr_lf_nul_and_c_quote_tabs(
             left_kind="file",
             right_kind="file",
         ),
+        FolderCompareRow(
+            rel_path="dir/ctrl\x1bname.txt",
+            status="right_only",
+            phase="meta-0B",
+            left_path=None,
+            right_path=str(f2_r),
+            left_size=None,
+            right_size=f2_r.stat().st_size,
+            left_mtime=None,
+            right_mtime=1700000001.0,
+            left_kind=None,
+            right_kind="file",
+        ),
     )
     folder_res = _make_folder_result(rows)
     patch_text, _, embedded, _ = ce.render_compare_unified_diff(
         folder_result=folder_res,
         options=ce.ExportOptions(fmt="unified_diff", scope="diff_only", include_inline_diffs=True),
     )
-    assert embedded == 2
+    assert embedded == 3
     assert "\x00" not in patch_text
+    assert "\x1b" not in patch_text  # F-12: C0/ESC bytes C-quoted cleanly in diff --git and +++ headers
 
     lines = patch_text.splitlines()
     for line in lines:
@@ -1915,10 +1931,11 @@ def test_r_cmpe_005_refuses_empty_whitespace_nul_and_windows_reserved_device_nam
     out_dir = tmp_path / "bad_paths"
     out_dir.mkdir()
 
-    bad_targets: list[str | Path] = [
+    bad_targets: list[Any] = [
         "",
         "   ",
         "\t\n ",
+        123,  # F-12: non-str/Path output_path must be rejected cleanly
         f"{out_dir}/bad\x00.html",
         out_dir / "CON",
         out_dir / "NUL",

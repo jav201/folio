@@ -417,15 +417,20 @@ def _align_line_keys(
     left_keys: Sequence[str],
     right_keys: Sequence[str],
 ) -> list[tuple[str, int, int, int, int]]:
-    """Iteratively align line keys via unique-line anchor split with bounded area guard."""
+    """Iteratively align line keys via bounded unique-line anchor split with cumulative area guard (F-1, F-10)."""
     raw_ops: list[tuple[str, int, int, int, int]] = []
-    # Stack items: (is_emit, tag, l1, l2, r1, r2)
-    stack: list[tuple[bool, str, int, int, int, int]] = [
-        (False, "", 0, len(left_keys), 0, len(right_keys))
+    # Stack items: (is_emit, tag, l1, l2, r1, r2, depth)
+    stack: list[tuple[bool, str, int, int, int, int, int]] = [
+        (False, "", 0, len(left_keys), 0, len(right_keys), 0)
     ]
+    max_cum_matcher_area = MAX_MATCHER_BLOCK_AREA * 2
+    cum_matcher_area = 0
+    max_anchor_work = max(8192, 16 * (len(left_keys) + len(right_keys)))
+    cum_anchor_work = 0
+    max_anchor_depth = 64
 
     while stack:
-        is_emit, tag, l1, l2, r1, r2 = stack.pop()
+        is_emit, tag, l1, l2, r1, r2, depth = stack.pop()
         if is_emit:
             if l1 < l2 or r1 < r2:
                 raw_ops.append((tag, l1, l2, r1, r2))
@@ -458,48 +463,66 @@ def _align_line_keys(
         l2_mid = l2 - suffix
         r2_mid = r2 - suffix
 
-        pieces: list[tuple[bool, str, int, int, int, int]] = []
+        pieces: list[tuple[bool, str, int, int, int, int, int]] = []
         if prefix > 0:
-            pieces.append((True, "equal", l1, l1_mid, r1, r1_mid))
+            pieces.append((True, "equal", l1, l1_mid, r1, r1_mid, depth))
 
         len_a = l2_mid - l1_mid
         len_b = r2_mid - r1_mid
 
         if len_a == 0 and len_b > 0:
-            pieces.append((True, "insert", l1_mid, l2_mid, r1_mid, r2_mid))
+            pieces.append((True, "insert", l1_mid, l2_mid, r1_mid, r2_mid, depth))
         elif len_b == 0 and len_a > 0:
-            pieces.append((True, "delete", l1_mid, l2_mid, r1_mid, r2_mid))
+            pieces.append((True, "delete", l1_mid, l2_mid, r1_mid, r2_mid, depth))
         elif len_a > 0 and len_b > 0:
-            anchors = _find_unique_lis_anchors(
-                left_keys, right_keys, l1_mid, l2_mid, r1_mid, r2_mid
-            )
+            anchors: list[tuple[int, int]] = []
+            if depth < max_anchor_depth and cum_anchor_work + len_a + len_b <= max_anchor_work:
+                cum_anchor_work += len_a + len_b
+                anchors = _find_unique_lis_anchors(
+                    left_keys, right_keys, l1_mid, l2_mid, r1_mid, r2_mid
+                )
             if anchors:
                 cur_l = l1_mid
                 cur_r = r1_mid
+                nxt_depth = depth + 1
                 for al, ar in anchors:
                     if cur_l < al or cur_r < ar:
-                        pieces.append((False, "", cur_l, al, cur_r, ar))
-                    pieces.append((True, "equal", al, al + 1, ar, ar + 1))
+                        pieces.append((False, "", cur_l, al, cur_r, ar, nxt_depth))
+                    pieces.append((True, "equal", al, al + 1, ar, ar + 1, nxt_depth))
                     cur_l = al + 1
                     cur_r = ar + 1
                 if cur_l < l2_mid or cur_r < r2_mid:
-                    pieces.append((False, "", cur_l, l2_mid, cur_r, r2_mid))
-            elif len_a * len_b <= MAX_MATCHER_BLOCK_AREA:
-                matcher = difflib.SequenceMatcher(
-                    None,
-                    left_keys[l1_mid:l2_mid],
-                    right_keys[r1_mid:r2_mid],
-                    autojunk=False,
-                )
-                for m_tag, i1, i2, j1, j2 in matcher.get_opcodes():
-                    pieces.append(
-                        (True, m_tag, l1_mid + i1, l1_mid + i2, r1_mid + j1, r1_mid + j2)
-                    )
+                    pieces.append((False, "", cur_l, l2_mid, cur_r, r2_mid, nxt_depth))
             else:
-                pieces.append((True, "replace", l1_mid, l2_mid, r1_mid, r2_mid))
+                block_area = len_a * len_b
+                if (
+                    block_area <= MAX_MATCHER_BLOCK_AREA
+                    and cum_matcher_area + block_area <= max_cum_matcher_area
+                ):
+                    cum_matcher_area += block_area
+                    matcher = difflib.SequenceMatcher(
+                        None,
+                        left_keys[l1_mid:l2_mid],
+                        right_keys[r1_mid:r2_mid],
+                        autojunk=False,
+                    )
+                    for m_tag, i1, i2, j1, j2 in matcher.get_opcodes():
+                        pieces.append(
+                            (
+                                True,
+                                m_tag,
+                                l1_mid + i1,
+                                l1_mid + i2,
+                                r1_mid + j1,
+                                r1_mid + j2,
+                                depth,
+                            )
+                        )
+                else:
+                    pieces.append((True, "replace", l1_mid, l2_mid, r1_mid, r2_mid, depth))
 
         if suffix > 0:
-            pieces.append((True, "equal", l2_mid, l2, r2_mid, r2))
+            pieces.append((True, "equal", l2_mid, l2, r2_mid, r2, depth))
 
         for item in reversed(pieces):
             stack.append(item)

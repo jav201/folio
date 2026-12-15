@@ -98,4 +98,4 @@ tests/test_v22_inc2_export.py::test_r_cmpe_007_rejects_invalid_nested_diff_optio
 tests/test_v22_inc2_export.py::test_r_cmpe_007_rejects_missing_source_dual_source_and_csv_with_file_result PASSED [ 98%]
 tests/test_v22_inc2_export.py::test_r_cmpe_007_rejected_exports_never_modify_existing_file_or_leave_temp_files PASSED [100%]
 
-============================== 89 passed in 0.46s ==============================
+============================== 89 passed in 0.82s ==============================

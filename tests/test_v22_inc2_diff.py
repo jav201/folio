@@ -212,7 +212,7 @@ def _apply_patch_with_git(
     target.write_bytes(initial_bytes)
 
     patch_bytes = ("\n".join(patch_lines) + "\n").encode("utf-8")
-    base_cmd = ["git", "apply"]
+    base_cmd = ["git", "-c", "core.autocrlf=false", "apply"]
     if unidiff_zero:
         base_cmd.append("--unidiff-zero")
 
@@ -488,6 +488,40 @@ def test_r_cmpd_001_repeating_2000_line_json_block_bounded_latency(tmp_path: Pat
     assert res.status == "ok"
     assert len(res.hunks) >= 1
     _assert_diff_invariants(res, left_lines, right_lines)
+
+    # F-10a: Multi-block 20 x (500x500) repeating sections separated by unique headers must stay < 1.5s
+    mb_left: list[str] = []
+    mb_right: list[str] = []
+    for sec in range(20):
+        mb_left.append(f"// SECTION_{sec:02d}")
+        mb_right.append(f"// SECTION_{sec:02d}")
+        for j in range(500):
+            mb_left.append("a" if j % 2 == 0 else "b")
+            mb_right.append("a" if j % 2 == 0 else "c")
+    mb_l = _write_bytes(tmp_path / "mb_l.txt", ("\n".join(mb_left) + "\n").encode("utf-8"))
+    mb_r = _write_bytes(tmp_path / "mb_r.txt", ("\n".join(mb_right) + "\n").encode("utf-8"))
+    t_mb = time.perf_counter()
+    res_mb = cf.compare_text_files(mb_l, mb_r)
+    dt_mb = time.perf_counter() - t_mb
+    assert dt_mb < 1.5, f"Multi-block cumulative matcher stall (F-10): took {dt_mb:.3f}s"
+    assert res_mb.status == "ok"
+    _assert_diff_invariants(res_mb, mb_left, mb_right)
+
+    # F-10b: Cascading unique anchors (k=3000) must stay bounded (< 0.8s, no O(N^2) anchor scan)
+    k = 3000
+    cas_left = [f"A_{i}" for i in range(k)] + [f"B_{i}" for i in range(k)]
+    cas_right = [f"C_{i}" for i in range(k)] + [f"A_{i}" for i in range(k)]
+    # Reverse one half of unique lines so cascading splits peel one anchor per level if uncapped:
+    cas_left = ["ROOT"] + [f"U_{i}" for i in range(k)] + [f"U_{i}" for i in range(k - 1, -1, -1)] + ["END"]
+    cas_right = ["ROOT"] + [f"U_{i}" for i in range(k - 1, -1, -1)] + [f"X_{i}" for i in range(k)] + ["END"]
+    cas_l = _write_bytes(tmp_path / "cas_l.txt", ("\n".join(cas_left) + "\n").encode("utf-8"))
+    cas_r = _write_bytes(tmp_path / "cas_r.txt", ("\n".join(cas_right) + "\n").encode("utf-8"))
+    t_cas = time.perf_counter()
+    res_cas = cf.compare_text_files(cas_l, cas_r)
+    dt_cas = time.perf_counter() - t_cas
+    assert dt_cas < 0.8, f"Cascading anchor O(N^2) stall (F-10): took {dt_cas:.3f}s"
+    assert res_cas.status == "ok"
+    _assert_diff_invariants(res_cas, cas_left, cas_right)
 
 
 def test_r_cmpd_001_deep_unique_anchor_chain_and_swapped_lis_alignment(tmp_path: Path) -> None:

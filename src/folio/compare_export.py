@@ -1152,13 +1152,9 @@ def _sanitize_patch_comment_text(text: str) -> str:
 
 
 def _format_git_diff_label(prefix: str, rel_path: str) -> str:
-    """Format a git-apply-compatible a/<rel> or b/<rel> header label with C-quoting."""
+    """Format a git-apply-compatible a/<rel> or b/<rel> header label with full C0/DEL C-quoting (F-12)."""
     clean_rel = rel_path.replace("\r", "").replace("\n", "").replace("\x00", "")
-    label = f"{prefix}{clean_rel}"
-    if any(ch in label for ch in ("\t", '"', "\\")):
-        escaped = label.replace("\\", "\\\\").replace('"', '\\"').replace("\t", "\\t")
-        return f'"{escaped}"'
-    return label
+    return compare_file._format_git_header_label(f"{prefix}{clean_rel}", fallback=f"{prefix}file")
 
 
 def _build_one_sided_patch_block(
@@ -1452,6 +1448,8 @@ def _prepare_output_destination(
     output_path: str | Path,
 ) -> tuple[str | None, str | None, str | None, str | None]:
     """Validate output_path without pre-resolving symlinks; return (abs_dst, native_dst, native_parent, err)."""
+    if not isinstance(output_path, (str, Path)):
+        return (None, None, None, "Invalid output path: expected str or Path")
     if not is_valid_path_input(output_path):
         return (None, None, None, "Invalid output path: empty, whitespace-only, or contains NUL")
 

@@ -1,0 +1,185 @@
+folio.__file__ = /home/javiergranados/Github/folio/src/folio/__init__.py
+...F..................................................................F. [ 80%]
+....F............                                                        [100%]
+=================================== FAILURES ===================================
+________ test_r_cmpd_001_repeating_2000_line_json_block_bounded_latency ________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-2383/test_r_cmpd_001_repeating_20000')
+
+    def test_r_cmpd_001_repeating_2000_line_json_block_bounded_latency(tmp_path: Path) -> None:
+        """F-1 / T-401: repeating 2,000-line JSON files with zero unique anchors finish in < 1.0s."""
+        from folio import compare_file as cf
+    
+        # Zero unique anchors and 2000 * 2000 = 4,000,000 > MAX_MATCHER_BLOCK_AREA (250,000)
+        left_lines = ['{"k": 1},' if i % 2 == 0 else '{"k": 2},' for i in range(2000)]
+        right_lines = ['{"k": 1},' if i % 2 == 0 else '{"k": 3},' for i in range(2000)]
+        left_file = _write_bytes(tmp_path / "rep_l.json", ("\n".join(left_lines) + "\n").encode("utf-8"))
+        right_file = _write_bytes(tmp_path / "rep_r.json", ("\n".join(right_lines) + "\n").encode("utf-8"))
+    
+        t0 = time.perf_counter()
+        res = cf.compare_text_files(left_file, right_file)
+        elapsed = time.perf_counter() - t0
+    
+        assert elapsed < 1.0, f"Cubic stall detected: repeating 2000-line JSON diff took {elapsed:.3f}s"
+        assert res.status == "ok"
+        assert len(res.hunks) >= 1
+        _assert_diff_invariants(res, left_lines, right_lines)
+    
+        # F-10a: Multi-block 20 x (500x500) repeating sections separated by unique headers must stay < 1.5s
+        mb_left: list[str] = []
+        mb_right: list[str] = []
+        for sec in range(20):
+            mb_left.append(f"// SECTION_{sec:02d}")
+            mb_right.append(f"// SECTION_{sec:02d}")
+            for j in range(500):
+                mb_left.append("a" if j % 2 == 0 else "b")
+                mb_right.append("a" if j % 2 == 0 else "c")
+        mb_l = _write_bytes(tmp_path / "mb_l.txt", ("\n".join(mb_left) + "\n").encode("utf-8"))
+        mb_r = _write_bytes(tmp_path / "mb_r.txt", ("\n".join(mb_right) + "\n").encode("utf-8"))
+        t_mb = time.perf_counter()
+        res_mb = cf.compare_text_files(mb_l, mb_r)
+        dt_mb = time.perf_counter() - t_mb
+>       assert dt_mb < 1.5, f"Multi-block cumulative matcher stall (F-10): took {dt_mb:.3f}s"
+E       AssertionError: Multi-block cumulative matcher stall (F-10): took 5.702s
+E       assert 5.70190983399516 < 1.5
+
+tests/test_v22_inc2_diff.py:506: AssertionError
+____ test_r_cmpe_004_hostile_header_paths_strip_cr_lf_nul_and_c_quote_tabs _____
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-2383/test_r_cmpe_004_hostile_header0')
+
+    def test_r_cmpe_004_hostile_header_paths_strip_cr_lf_nul_and_c_quote_tabs(
+        tmp_path: Path,
+    ) -> None:
+        """R-CMPE-004/4: F-4 strips CR/LF/NUL from header paths and C-quotes TAB paths."""
+        from folio import compare_export as ce
+    
+        f1_l = _write_text(tmp_path / "h1_l.txt", "old1\n")
+        f1_r = _write_text(tmp_path / "h1_r.txt", "new1\n")
+        f2_l = _write_text(tmp_path / "h2_l.txt", "old2\n")
+        f2_r = _write_text(tmp_path / "h2_r.txt", "new2\n")
+    
+        rows = (
+            FolderCompareRow(
+                rel_path="evil\r\n+++ b/pwned\x00.txt",
+                status="diff_content",
+                phase="chunk-64K",
+                left_path=str(f1_l),
+                right_path=str(f1_r),
+                left_size=f1_l.stat().st_size,
+                right_size=f1_r.stat().st_size,
+                left_mtime=1700000000.0,
+                right_mtime=1700000001.0,
+                left_kind="file",
+                right_kind="file",
+            ),
+            FolderCompareRow(
+                rel_path="dir/with\ttab.txt",
+                status="diff_content",
+                phase="chunk-64K",
+                left_path=str(f2_l),
+                right_path=str(f2_r),
+                left_size=f2_l.stat().st_size,
+                right_size=f2_r.stat().st_size,
+                left_mtime=1700000000.0,
+                right_mtime=1700000001.0,
+                left_kind="file",
+                right_kind="file",
+            ),
+            FolderCompareRow(
+                rel_path="dir/ctrl\x1bname.txt",
+                status="right_only",
+                phase="meta-0B",
+                left_path=None,
+                right_path=str(f2_r),
+                left_size=None,
+                right_size=f2_r.stat().st_size,
+                left_mtime=None,
+                right_mtime=1700000001.0,
+                left_kind=None,
+                right_kind="file",
+            ),
+        )
+        folder_res = _make_folder_result(rows)
+        patch_text, _, embedded, _ = ce.render_compare_unified_diff(
+            folder_result=folder_res,
+            options=ce.ExportOptions(fmt="unified_diff", scope="diff_only", include_inline_diffs=True),
+        )
+        assert embedded == 3
+        assert "\x00" not in patch_text
+>       assert "\x1b" not in patch_text  # F-12: C0/ESC bytes C-quoted cleanly in diff --git and +++ headers
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: assert '\x1b' not in '# Folio Com... @@\n+new2\n'
+E         
+E         '\x1b' is contained here:
+E           a/dir/ctrlname.txt b/dir/ctrlname.txt
+E         ?           +
+E           new file mode 100644
+E           --- /dev/null
+E           +++ b/dir/ctrlname.txt
+E           @@ -0,0 +1,1 @@
+E           +new2
+
+tests/test_v22_inc2_export.py:1693: AssertionError
+_ test_r_cmpe_005_refuses_empty_whitespace_nul_and_windows_reserved_device_names _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-2383/test_r_cmpe_005_refuses_empty_0')
+
+    def test_r_cmpe_005_refuses_empty_whitespace_nul_and_windows_reserved_device_names(
+        tmp_path: Path,
+    ) -> None:
+        """R-CMPE-005/5: Refuses empty, whitespace, NUL, and Windows reserved device names."""
+        from folio import compare_export as ce
+    
+        folder_res = _make_eight_status_folder_result(tmp_path)
+        out_dir = tmp_path / "bad_paths"
+        out_dir.mkdir()
+    
+        bad_targets: list[Any] = [
+            "",
+            "   ",
+            "\t\n ",
+            123,  # F-12: non-str/Path output_path must be rejected cleanly
+            f"{out_dir}/bad\x00.html",
+            out_dir / "CON",
+            out_dir / "NUL",
+            out_dir / "PRN",
+            out_dir / "AUX.html",
+            out_dir / "COM1.csv",
+            out_dir / "lpt9.diff",
+        ]
+        for target in bad_targets:
+            res = ce.export_compare_report(
+                target,
+                folder_result=folder_res,
+                options=ce.ExportOptions(fmt="html", include_inline_diffs=False),
+            )
+>           _assert_rejected_export(res, ce, out_dir)
+
+tests/test_v22_inc2_export.py:1953: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+res = ExportResult(ok=True, fmt='html', output_path='/home/javiergranados/Github/folio/123', bytes_written=5103, rows_exported=7, inline_diffs_embedded=0, inline_diffs_skipped=0, error=None)
+ce_mod = <module 'folio.compare_export' from '/home/javiergranados/Github/folio/src/folio/compare_export.py'>
+out_dir = PosixPath('/tmp/pytest-of-javiergranados/pytest-2383/test_r_cmpe_005_refuses_empty_0/bad_paths')
+expected_entries = None
+
+    def _assert_rejected_export(
+        res: Any,
+        ce_mod: Any,
+        out_dir: Path,
+        *,
+        expected_entries: set[str] | None = None,
+    ) -> None:
+        """Verify structured export rejection with zero writes and no stray temp files."""
+        assert isinstance(res, ce_mod.ExportResult)
+>       assert res.ok is False
+E       AssertionError: assert True is False
+E        +  where True = ExportResult(ok=True, fmt='html', output_path='/home/javiergranados/Github/folio/123', bytes_written=5103, rows_exported=7, inline_diffs_embedded=0, inline_diffs_skipped=0, error=None).ok
+
+tests/test_v22_inc2_export.py:421: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_v22_inc2_diff.py::test_r_cmpd_001_repeating_2000_line_json_block_bounded_latency
+FAILED tests/test_v22_inc2_export.py::test_r_cmpe_004_hostile_header_paths_strip_cr_lf_nul_and_c_quote_tabs
+FAILED tests/test_v22_inc2_export.py::test_r_cmpe_005_refuses_empty_whitespace_nul_and_windows_reserved_device_names
+3 failed, 86 passed in 5.95s
