@@ -16,6 +16,7 @@ from collections.abc import Iterator, Mapping
 import importlib.metadata
 import os
 from pathlib import Path
+import stat
 import threading
 from types import MappingProxyType
 from typing import Any, Callable
@@ -34,6 +35,7 @@ import folio.app as app_mod
 from folio.actions import ActionResult
 from folio.app import ExplorerPreviewMessage, FolioApp, FolioCommands
 from folio.explorer import AnchorRoot, FindHit
+from folio.fs_safe import is_network_path
 from folio.models import Entry, norm_key
 from folio.op_modals import HelpModal, KEYMAP_SECTIONS
 from folio.plugins import (
@@ -1403,13 +1405,37 @@ async def test_r_plgu_004_symlink_and_explorer_finder_lstat_skip(
         assert plug_find.dossier_calls == []
 
 
+def _make_nonregular_fifo(path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Create a real POSIX FIFO where supported, or a non-regular lstat target on Windows."""
+    if hasattr(os, "mkfifo"):
+        os.mkfifo(path)
+        return
+    path.write_bytes(b"")
+    orig_lstat = os.lstat
+    target_key = norm_key(str(path))
+
+    def _fifo_lstat(p: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+        st = orig_lstat(p, *args, **kwargs)
+        raw = os.fspath(p)
+        if isinstance(raw, str):
+            stripped = raw[4:] if raw.startswith("\\\\?\\") else raw
+            if norm_key(stripped) == target_key:
+                return os.stat_result((stat.S_IFIFO | 0o644, *st[1:]))
+        return st
+
+    monkeypatch.setattr(os, "lstat", _fifo_lstat)
+
+
 @pytest.mark.asyncio
-async def test_r_plgu_004_nonregular_fifo_file_skipped(tmp_path: Path) -> None:
-    """R-PLGU-004/5 (T-706, T-721): Local POSIX FIFO returns `nonregular` and skips plugins with 0 calls."""
+async def test_r_plgu_004_nonregular_fifo_file_skipped(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """R-PLGU-004/5 (T-706, T-721): Local non-regular FIFO returns `nonregular` and skips plugins with 0 calls."""
     root = tmp_path / "proj"
     root.mkdir()
     fifo = root / "pipe.s19"
-    os.mkfifo(fifo)
+    _make_nonregular_fifo(fifo, monkeypatch)
 
     probe = app_mod._probe_local_regular_file
     assert probe(str(fifo), is_dir=False, is_link=False) == "nonregular"
@@ -1445,14 +1471,14 @@ async def test_r_plgu_004_remote_unc_zero_stat_and_denied_offline_skip(
 
     def _spy_lstat(path: Any, *args: Any, **kwargs: Any) -> Any:
         s = os.fspath(path)
-        if isinstance(s, str) and (s.startswith("\\\\") or s.startswith("//")):
+        if isinstance(s, str) and is_network_path(s):
             stat_calls.append(("lstat", s))
             raise AssertionError(f"os.lstat called on remote UNC path: {s!r}")
         return orig_lstat(path, *args, **kwargs)
 
     def _spy_islink(path: Any) -> bool:
         s = os.fspath(path)
-        if isinstance(s, str) and (s.startswith("\\\\") or s.startswith("//")):
+        if isinstance(s, str) and is_network_path(s):
             stat_calls.append(("islink", s))
             raise AssertionError(f"os.path.islink called on remote UNC path: {s!r}")
         return orig_islink(path)
@@ -2031,19 +2057,26 @@ async def test_r_plgu_007_empty_registry_launch_notice(tmp_path: Path) -> None:
 @pytest.mark.asyncio
 async def test_r_plgu_007_unmatched_file_sanitized_basename_notice(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """R-PLGU-007/3 (T-712): Unmatched file with hostile ANSI/bidi basename logs sanitized notice (F-7)."""
     root = tmp_path / "proj"
     root.mkdir()
     hostile_name = "evil_\x1b[31m\u202e_file.txt"
-    (root / hostile_name).write_text("plain\n", encoding="utf-8")
+    disk_name = hostile_name if os.name != "nt" else "evil_\u202e_file.txt"
+    (root / disk_name).write_text("plain\n", encoding="utf-8")
 
     plug = _TestPlugin(plugin_id="s19", label="S19 Inspector")
     app = _make_app(tmp_path, root, plugin_registry=_registry(_loaded(plug)))
 
     async with app.run_test(size=(120, 34)) as pilot:
         await _wait_for_scan(pilot, app)
-        await _select_tree_file(pilot, app, hostile_name)
+        await _select_tree_file(pilot, app, disk_name)
+        if os.name == "nt":
+            # NTFS forbids C0 ESC in real filenames; exercise the full ANSI + bidi basename payload cleanly.
+            fake_path = str(root / hostile_name)
+            monkeypatch.setattr(app, "_active_plugin_target", lambda: (fake_path, False, False, None, 6))
+            monkeypatch.setattr(app_mod, "_probe_local_regular_file", lambda *a, **k: "ok")
         before_count = len(app.event_log.entries)
 
         await pilot.press("I")
@@ -2145,12 +2178,15 @@ async def test_r_plgu_007_directory_and_lstat_symlink_refusal(
 
 
 @pytest.mark.asyncio
-async def test_r_plgu_007_nonregular_fifo_launch_refusal(tmp_path: Path) -> None:
-    """R-PLGU-007/5 (T-712, T-721): Pressing `I` on local POSIX FIFO refuses with non-regular warning (F-2)."""
+async def test_r_plgu_007_nonregular_fifo_launch_refusal(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """R-PLGU-007/5 (T-712, T-721): Pressing `I` on local non-regular FIFO refuses with warning (F-2)."""
     root = tmp_path / "proj"
     root.mkdir()
     fifo = root / "pipe.s19"
-    os.mkfifo(fifo)
+    _make_nonregular_fifo(fifo, monkeypatch)
 
     plug = _TestPlugin(plugin_id="s19", label="S19 Inspector")
     app = _make_app(tmp_path, root, plugin_registry=_registry(_loaded(plug)))
@@ -2185,7 +2221,7 @@ async def test_r_plgu_007_remote_unc_launch_warning_zero_lstat(
 
     def _forbid_remote_lstat(path: Any, *args: Any, **kwargs: Any) -> Any:
         s = os.fspath(path)
-        if isinstance(s, str) and (s.startswith("\\\\") or s.startswith("//")):
+        if isinstance(s, str) and is_network_path(s):
             raise AssertionError(f"os.lstat must not run on remote path {s!r}")
         return orig_lstat(path, *args, **kwargs)
 
@@ -2513,6 +2549,7 @@ async def test_r_plgu_008_palette_hostile_markup_and_click_escaping_live(
 @pytest.mark.asyncio
 async def test_r_plgu_008_palette_omits_symlink_and_nonregular_targets(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """R-PLGU-008/4 (T-713, T-721): Symlink and FIFO targets omit matching plugin palette entries (F-2)."""
     root = tmp_path / "proj"
@@ -2522,7 +2559,7 @@ async def test_r_plgu_008_palette_omits_symlink_and_nonregular_targets(
     link = root / "link.s19"
     os.symlink(real, link)
     fifo = root / "pipe.s19"
-    os.mkfifo(fifo)
+    _make_nonregular_fifo(fifo, monkeypatch)
 
     plug = _TestPlugin(plugin_id="s19", label="S19 Inspector")
     app = _make_app(tmp_path, root, plugin_registry=_registry(_loaded(plug)))
