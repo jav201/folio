@@ -1,0 +1,67 @@
+folio.app: /home/javiergranados/Github/folio/src/folio/app.py
+folio.widgets: /home/javiergranados/Github/folio/src/folio/widgets.py
+folio.op_modals: /home/javiergranados/Github/folio/src/folio/op_modals.py
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/javiergranados/miniforge3/envs/deskenv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/javiergranados/Github/folio
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.9, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 53 items
+
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_001_zero_plugin_quiet_startup PASSED [  1%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_001_loaded_plugin_summary_log PASSED [  3%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_001_startup_warning_and_error_diagnostic_logging PASSED [  5%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_001_injected_plugin_registry_passthrough PASSED [  7%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_002_cli_no_plugins_flag_parsing PASSED [  9%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_002_app_constructor_no_plugins_propagation PASSED [ 11%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_002_env_disable_propagation PASSED [ 13%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_002_zero_entry_point_invocations_when_disabled PASSED [ 15%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_003_workbench_plugin_dossier_preview_and_chip PASSED [ 16%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_003_explorer_async_preview_ui_only_cache PASSED [ 18%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_003_dual_pane_b_plugin_dossier_preview PASSED [ 20%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_003_palette_resize_rescan_and_load_cache_invalidation PASSED [ 22%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_003_text_and_binary_content_match_priority PASSED [ 24%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_003_cjk_wide_label_header_clipping_and_alignment PASSED [ 26%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_004_none_return_fallback_keeps_inspect_bar PASSED [ 28%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_004_renderer_exception_fallback_and_sanitized_log PASSED [ 30%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_004_directory_target_skipped PASSED [ 32%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_004_symlink_and_explorer_finder_lstat_skip PASSED [ 33%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_004_nonregular_fifo_file_skipped PASSED [ 35%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_004_remote_unc_zero_stat_and_denied_offline_skip PASSED [ 37%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_004_deduplicated_diagnostic_logging_and_rescan_reset PASSED [ 39%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_005_shortcut_launch_workbench_readonly_palette PASSED [ 41%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_005_shortcut_launch_explorer_and_pane_b PASSED [ 43%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_005_wrapped_and_cjk_dossier_chip_click_launch PASSED [ 45%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_005_unmodified_dismiss_skips_rescan PASSED [ 47%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_005_modified_dismiss_triggers_forced_rescan PASSED [ 49%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_005_hostile_dismiss_payload_isolated PASSED [ 50%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_006_filter_input_focus_suppresses_shortcut PASSED [ 52%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_006_open_modal_suppresses_shortcut PASSED [ 54%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_006_pushed_plugin_screen_reentrancy_suppressed PASSED [ 56%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_006_tree_focus_restoration_reenables_shortcut PASSED [ 58%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_007_disabled_plugins_launch_notice PASSED [ 60%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_007_empty_registry_launch_notice PASSED [ 62%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_007_unmatched_file_sanitized_basename_notice PASSED [ 64%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_007_directory_and_lstat_symlink_refusal PASSED [ 66%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_007_nonregular_fifo_launch_refusal PASSED [ 67%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_007_remote_unc_launch_warning_zero_lstat PASSED [ 69%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_007_non_screen_none_unknown_and_opener_exception_isolated PASSED [ 71%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_007_synchronous_push_screen_exception_isolated PASSED [ 73%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_008_palette_multi_plugin_and_general_entries PASSED [ 75%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_008_palette_zero_plugin_and_disabled_status_help PASSED [ 77%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_008_palette_hostile_markup_and_click_escaping_live PASSED [ 79%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_008_palette_omits_symlink_and_nonregular_targets PASSED [ 81%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_008_palette_explicit_launch_from_focused_input PASSED [ 83%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_009_zero_plugin_quick_dock_silence PASSED [ 84%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_009_loaded_plugin_quick_dock_height_budget_and_h7 PASSED [ 86%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_009_disabled_plugin_quick_dock_line PASSED [ 88%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_009_explorer_120x34_and_focus_transition_match_sync PASSED [ 90%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_009_key_legend_inspect_chip_widths_104_120_145 PASSED [ 92%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_009_top_bar_exact_two_chip_invariant PASSED [ 94%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_010_keymap_sections_plugin_inspect_entry PASSED [ 96%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_010_live_action_plugin_inspect_resolution PASSED [ 98%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_010_help_modal_renders_inspect_at_120x34_and_80x24 PASSED [100%]
+
+============================= 53 passed in 19.55s ==============================

@@ -9,10 +9,11 @@ import subprocess
 import threading
 import time
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from types import MappingProxyType
+from typing import Literal
 
 from rich.cells import cell_len
 from rich.text import Text
@@ -22,6 +23,7 @@ from textual.command import DiscoveryHit, Hit, Hits, Provider
 from textual.containers import Horizontal, Vertical
 from textual.css.query import NoMatches
 from textual.events import AppFocus, Key, Resize
+from textual.markup import escape as textual_escape
 from textual.message import Message
 from textual.screen import ModalScreen
 from textual.theme import Theme
@@ -123,6 +125,19 @@ from folio.places import (
     discover_places,
     read_clipboard_text,
 )
+from folio.plugins import (
+    MAX_PLUGIN_DIAG_LEN,
+    MAX_PLUGIN_LABEL_LEN,
+    MIN_DOSSIER_WIDTH,
+    DossierPluginResult,
+    LoadedPlugin,
+    PluginDiagnostic,
+    PluginRegistry,
+    discover_plugins,
+    safe_open_screen,
+    safe_render_dossier,
+    sanitize_plugin_text,
+)
 from folio.preview import (
     BIG_HEX_BYTES,
     BIG_MAX_HEAD_LINES,
@@ -223,12 +238,20 @@ class ExplorerPreviewMessage(Message):
         path: str,
         preview: FilePreview | None,
         listing: DirListing | None,
+        plugin_dossier: DossierPluginResult | None = None,
+        plugin_match: LoadedPlugin | None = None,
+        plugin_diagnostics: tuple[PluginDiagnostic, ...] = (),
+        plugin_cache_key: tuple[str, str, float | None, int | None, int, str] | None = None,
     ) -> None:
         super().__init__()
         self.generation = generation
         self.path = path
         self.preview = preview
         self.listing = listing
+        self.plugin_dossier = plugin_dossier
+        self.plugin_match = plugin_match
+        self.plugin_diagnostics = plugin_diagnostics
+        self.plugin_cache_key = plugin_cache_key
 
 
 class ExplorerRightListingMessage(Message):
@@ -396,6 +419,39 @@ def _safe_norm_key(path: str) -> str:
         return norm_key(path)
     except (OSError, ValueError):
         return ""
+
+
+def _probe_local_regular_file(
+    path: str,
+    *,
+    is_dir: bool = False,
+    is_link: bool = False,
+) -> Literal["ok", "empty", "dir", "link", "remote", "nonregular"]:
+    """Validate path before any plugin hook without ever stating remote network paths."""
+    if not path or not is_valid_path_input(path):
+        return "empty"
+    if is_network_path(path):
+        return "remote"
+    if is_link:
+        return "link"
+    if is_dir:
+        return "dir"
+    native = to_native_path(path)
+    if not native:
+        return "empty"
+    try:
+        if os.path.islink(native):
+            return "link"
+        st = os.lstat(native)
+    except OSError:
+        return "nonregular"
+    if stat.S_ISLNK(st.st_mode):
+        return "link"
+    if stat.S_ISDIR(st.st_mode):
+        return "dir"
+    if not stat.S_ISREG(st.st_mode):
+        return "nonregular"
+    return "ok"
 
 
 def _paths_overlap(a: str, b: str) -> bool:
@@ -685,7 +741,44 @@ class AddFolderModal(ModalScreen[str | None]):
 class FolioCommands(Provider):
     def _items(self) -> list[tuple[str, str, object]]:
         app: FolioApp = self.screen.app  # type: ignore[assignment]
-        return [
+        plugin_items: list[tuple[str, str, object]] = []
+        reg = app.plugin_registry
+        if not reg.disabled and reg.plugins:
+            path, is_dir, is_link, _mod, _sz = app._active_plugin_target()
+            if _probe_local_regular_file(path, is_dir=is_dir, is_link=is_link) == "ok":
+                matches, _ = reg.match_all_for_path(path)
+                clean_base = sanitize_plugin_text(os.path.basename(path), max_len=80)
+                for loaded in matches:
+                    clean_lbl = sanitize_plugin_text(loaded.label, max_len=MAX_PLUGIN_LABEL_LEN)
+                    clean_id = sanitize_plugin_text(loaded.id, max_len=MAX_PLUGIN_LABEL_LEN)
+                    plugin_items.append(
+                        (
+                            f"Inspect with {clean_lbl} (I)",
+                            f"Plugin {clean_id} · {clean_base}",
+                            lambda pid=loaded.id: app.action_plugin_inspect(
+                                plugin_id=pid,
+                                allow_input_focus=True,
+                            ),
+                        )
+                    )
+        if reg.disabled:
+            general_help = "Plugins disabled (--no-plugins / FOLIO_NO_PLUGINS)"
+        elif reg.plugins:
+            loaded_labels = ", ".join(
+                sanitize_plugin_text(p.label, max_len=MAX_PLUGIN_LABEL_LEN)
+                for p in reg.plugins
+            )
+            general_help = f"{len(reg.plugins)} plugin(s) loaded: {loaded_labels}"
+        else:
+            general_help = "No plugins installed (entry-point group: folio.plugins)"
+        plugin_items.append(
+            (
+                "Inspect selected file with plugin (I)",
+                general_help,
+                lambda: app.action_plugin_inspect(allow_input_focus=True),
+            )
+        )
+        return plugin_items + [
             ("Toggle Explorer / Miller Crawler (f)", f"Current mode: {app.view_mode.upper()}", app.action_toggle_explorer),
             ("Toggle Explorer Places rail (J)", f"Places rail: {'ON' if app.explorer_places_rail else 'OFF'}", app.action_toggle_explorer_places_rail),
             ("Jump to clipboard path (Alt+V)", "Jump active pane to path currently on clipboard", app.action_jump_clipboard_path),
@@ -756,14 +849,35 @@ class FolioCommands(Provider):
 
     async def discover(self) -> Hits:
         for title, help_text, cb in self._items():
-            yield DiscoveryHit(title, cb, help=help_text)
+            yield DiscoveryHit(
+                Text(title),
+                cb,
+                text=title,
+                help=textual_escape(help_text),
+            )
 
     async def search(self, query: str) -> Hits:
         matcher = self.matcher(query)
+        match_style = getattr(matcher.match_style, "rich_style", matcher.match_style)
+        fuzzy = getattr(matcher, "fuzzy_search", None)
         for title, help_text, cb in self._items():
-            score = matcher.match(title)
+            if fuzzy is not None:
+                score, offsets = fuzzy.match(matcher.query, title)
+            else:
+                score = matcher.match(title)
+                offsets = ()
             if score > 0:
-                yield Hit(score, matcher.highlight(title), cb, help=help_text)
+                display = Text(title)
+                for offset in offsets:
+                    if 0 <= offset < len(title) and not title[offset].isspace():
+                        display.stylize(match_style, offset, offset + 1)
+                yield Hit(
+                    score,
+                    display,
+                    cb,
+                    text=title,
+                    help=textual_escape(help_text),
+                )
 
 
 class FolioApp(App[None]):
@@ -952,6 +1066,7 @@ class FolioApp(App[None]):
         Binding("y", "copy_path", "Path"),
         Binding("p", "pin_toggle", "Pin"),
         Binding("e", "open_os", "Open", show=False),
+        Binding("I", "plugin_inspect", "Inspect", show=False),
         Binding("x", "reveal_fm", "Folder", show=False),
         Binding("exclamation_mark", "open_shell", "Shell", show=False),
         Binding("grave_accent", "toggle_bash_drawer(False)", "Bash", show=False),
@@ -1017,6 +1132,8 @@ class FolioApp(App[None]):
         explore: bool = False,
         layout_mode: str | None = None,
         fs_watch_enabled: bool = True,
+        no_plugins: bool = False,
+        plugin_registry: PluginRegistry | None = None,
     ) -> None:
         super().__init__()
         if palette_name is not None and palette_name not in PALETTES:
@@ -1189,6 +1306,21 @@ class FolioApp(App[None]):
         self._fs_watch_in_flight: bool = False
         self._fs_watch_timer: Timer | None = None
 
+        # External plugin seam state (v2.3 inc-2)
+        self.no_plugins: bool = bool(no_plugins)
+        self.plugin_registry: PluginRegistry = (
+            plugin_registry
+            if plugin_registry is not None
+            else discover_plugins(cli_no_plugins=self.no_plugins)
+        )
+        self._active_plugin_match: LoadedPlugin | None = None
+        self._active_plugin_match_memo: tuple[tuple[str, bool, bool], LoadedPlugin | None] | None = None
+        self._plugin_dossier_cache: dict[
+            tuple[str, str, float | None, int | None, int, str],
+            DossierPluginResult,
+        ] = {}
+        self._logged_plugin_diag_keys: set[tuple[str, str | None, str]] = set()
+
         for p in PALETTES.values():
             t = p.tokens
             self.register_theme(Theme(
@@ -1268,6 +1400,20 @@ class FolioApp(App[None]):
         self.active_group = saved_grp if saved_grp in groups else groups[0]
         if self.bookmarks.storage_error:
             self.log_event(self.bookmarks.storage_error, severity="warning")
+
+        if self.plugin_registry.disabled:
+            self.log_event("Plugins disabled (--no-plugins / FOLIO_NO_PLUGINS)", severity="warning")
+        elif self.plugin_registry.plugins:
+            labels = ", ".join(
+                sanitize_plugin_text(p.label, max_len=MAX_PLUGIN_LABEL_LEN)
+                for p in self.plugin_registry.plugins
+            )
+            self.log_event(
+                f"Plugins loaded ({len(self.plugin_registry.plugins)}): {labels}",
+                severity="information",
+            )
+        for diag in self.plugin_registry.diagnostics:
+            self._log_plugin_diagnostic(diag, dedupe=False)
 
         if self.view_mode == "explorer":
             seed = self._resolve_startup_folder() or _safe_cwd()
@@ -2531,6 +2677,113 @@ class FolioApp(App[None]):
         if hasattr(self, "cockpit") and self.is_cockpit_open:
             self.cockpit.refresh_cockpit()
 
+    def _log_plugin_diagnostic(
+        self,
+        diag: PluginDiagnostic,
+        context_key: str = "",
+        dedupe: bool = False,
+    ) -> None:
+        who = sanitize_plugin_text(
+            diag.plugin_id or diag.entry_point,
+            max_len=MAX_PLUGIN_LABEL_LEN,
+        ) or "plugin"
+        msg = sanitize_plugin_text(diag.message, max_len=MAX_PLUGIN_DIAG_LEN)
+        if dedupe:
+            key: tuple[str, str | None, str] = (context_key, who, msg)
+            if key in self._logged_plugin_diag_keys:
+                return
+            if len(self._logged_plugin_diag_keys) >= 256:
+                self._logged_plugin_diag_keys.clear()
+            self._logged_plugin_diag_keys.add(key)
+        sev = diag.severity if diag.severity in {"warning", "error", "information"} else "warning"
+        self.log_event(f"Plugin [{who}]: {msg}", severity=sev)
+
+    def _active_plugin_target(self) -> tuple[str, bool, bool, float | None, int | None]:
+        if self._is_pane_b_active():
+            cur = self._pane_b_selected_entry()
+            if cur is None:
+                return ("", True, False, None, None)
+            return (cur.path, cur.kind == "folder", bool(cur.is_link), cur.modified, cur.size)
+        if self.view_mode == "explorer":
+            _name, path, is_dir, size, modified, _filetype, is_link, _grp, _existing, _is_finder = (
+                self._resolve_explorer_dossier_target()
+            )
+            if not path:
+                return ("", True, False, None, None)
+            return (path, bool(is_dir), bool(is_link), modified, size)
+        try:
+            cur = self.query_one("#tree", FolioTree).current_entry()
+        except Exception:
+            cur = None
+        if cur is None:
+            return ("", True, False, None, None)
+        return (cur.path, cur.kind == "folder", bool(cur.is_link), cur.modified, cur.size)
+
+    def _sync_active_plugin_match(self) -> LoadedPlugin | None:
+        if self.plugin_registry.disabled or not self.plugin_registry.plugins:
+            self._active_plugin_match = None
+            self._active_plugin_match_memo = None
+            return None
+        path, is_dir, is_link, _mod, _sz = self._active_plugin_target()
+        memo_key = (path, is_dir, is_link)
+        if self._active_plugin_match_memo is not None and self._active_plugin_match_memo[0] == memo_key:
+            self._active_plugin_match = self._active_plugin_match_memo[1]
+            return self._active_plugin_match
+        if _probe_local_regular_file(path, is_dir=is_dir, is_link=is_link) != "ok":
+            matched: LoadedPlugin | None = None
+        else:
+            matched, match_diags = self.plugin_registry.match_for_path(path)
+            for diag in match_diags:
+                self._log_plugin_diagnostic(diag, context_key=f"match:{path}", dedupe=True)
+        self._active_plugin_match = matched
+        self._active_plugin_match_memo = (memo_key, matched)
+        return matched
+
+    def _dossier_plugin_width(self) -> int:
+        try:
+            insp = self.query_one("#inspector", DossierInspector)
+            w = insp.size.width
+            return max(MIN_DOSSIER_WIDTH, (w - 2) if w > 2 else 40)
+        except Exception:
+            return 40
+
+    def _plugin_dossier_for_path(
+        self,
+        path: str,
+        modified: float | None,
+        size: int | None,
+        is_link: bool = False,
+        width: int = 40,
+    ) -> tuple[DossierPluginResult | None, LoadedPlugin | None]:
+        if self.plugin_registry.disabled or not self.plugin_registry.plugins:
+            return None, None
+        if _probe_local_regular_file(path, is_dir=False, is_link=is_link) != "ok":
+            return None, None
+        loaded, match_diags = self.plugin_registry.match_for_path(path)
+        for diag in match_diags:
+            self._log_plugin_diagnostic(diag, context_key=f"match:{path}", dedupe=True)
+        if loaded is None:
+            return None, None
+        clamped_w = max(MIN_DOSSIER_WIDTH, width)
+        ckey: tuple[str, str, float | None, int | None, int, str] = (
+            loaded.id,
+            path,
+            modified,
+            size,
+            clamped_w,
+            self.palette_name,
+        )
+        cached = self._plugin_dossier_cache.get(ckey)
+        if cached is not None:
+            return cached, loaded
+        res = safe_render_dossier(loaded, path, clamped_w, self.pal)
+        if len(self._plugin_dossier_cache) >= 64:
+            self._plugin_dossier_cache.clear()
+        self._plugin_dossier_cache[ckey] = res
+        if res.error is not None:
+            self._log_plugin_diagnostic(res.error, context_key=f"dossier:{path}", dedupe=True)
+        return res, loaded
+
     def load_folder(self, path: str | None) -> None:
         if not path:
             return
@@ -2591,6 +2844,8 @@ class FolioApp(App[None]):
         self.scan_found = 1
         self.scan_issues = 0
         self._preview_cache.clear()
+        self._plugin_dossier_cache.clear()
+        self._active_plugin_match_memo = None
         try:
             self.bookmarks.record_recent(resolved)
         except Exception as exc:
@@ -3231,6 +3486,18 @@ class FolioApp(App[None]):
                 pane_badge="PANE B DOSSIER",
             )
             return
+        plugin_dossier: DossierPluginResult | None = None
+        plugin_match: LoadedPlugin | None = None
+        if cur.state not in {"denied", "offline"}:
+            plugin_dossier, plugin_match = self._plugin_dossier_for_path(
+                cur.path,
+                cur.modified,
+                cur.size,
+                is_link=bool(cur.is_link),
+                width=self._dossier_plugin_width(),
+            )
+        has_plugin_body = plugin_dossier is not None and plugin_dossier.renderable is not None
+        preview = None if has_plugin_body else self._preview_for(cur)
         insp.update_explorer_view(
             name=cur.name,
             path=cur.path,
@@ -3239,9 +3506,11 @@ class FolioApp(App[None]):
             modified=cur.modified,
             filetype=cur.filetype,
             pinned_group=grp,
-            preview=self._preview_for(cur),
+            preview=preview,
             pending=False,
             pane_badge="PANE B DOSSIER",
+            plugin_dossier=plugin_dossier,
+            plugin_match=plugin_match,
         )
 
     def _focus_pane_a_widget(self) -> None:
@@ -5026,7 +5295,12 @@ class FolioApp(App[None]):
         is_link: bool,
     ) -> None:
         self._explorer_preview_timer = None
-        if gen != self._explorer_preview_gen or self.view_mode != "explorer" or not self.is_big_screen:
+        if (
+            gen != self._explorer_preview_gen
+            or self.view_mode != "explorer"
+            or not self.is_big_screen
+            or self._is_pane_b_active()
+        ):
             return
 
         if is_dir:
@@ -5050,26 +5324,74 @@ class FolioApp(App[None]):
             return
 
         tall, hex_w = self._preview_profile()
+        pal_name = self.palette_name
+        pal_snapshot = dict(self.pal)
+        dossier_w = self._dossier_plugin_width()
+        registry = self.plugin_registry
 
         def _read_file() -> None:
-            if tall:
-                pv = read_file_preview(
+            plugin_dossier: DossierPluginResult | None = None
+            plugin_match: LoadedPlugin | None = None
+            plugin_diags: list[PluginDiagnostic] = []
+            plugin_cache_key: tuple[str, str, float | None, int | None, int, str] | None = None
+
+            if (not registry.disabled) and registry.plugins:
+                if _probe_local_regular_file(path, is_dir=False, is_link=is_link) == "ok":
+                    loaded, match_diags = registry.match_for_path(path)
+                    if match_diags:
+                        plugin_diags.extend(match_diags)
+                    if loaded is not None:
+                        plugin_match = loaded
+                        clamped_w = max(MIN_DOSSIER_WIDTH, dossier_w)
+                        plugin_cache_key = (
+                            loaded.id,
+                            path,
+                            modified,
+                            size,
+                            clamped_w,
+                            pal_name,
+                        )
+                        plugin_dossier = safe_render_dossier(
+                            loaded,
+                            path,
+                            clamped_w,
+                            pal_snapshot,
+                        )
+                        if plugin_dossier.error is not None:
+                            plugin_diags.append(plugin_dossier.error)
+
+            pv: FilePreview | None = None
+            if plugin_dossier is None or plugin_dossier.renderable is None:
+                if tall:
+                    pv = read_file_preview(
+                        path,
+                        is_link=is_link,
+                        max_head_lines=BIG_MAX_HEAD_LINES,
+                        max_tail_lines=BIG_MAX_TAIL_LINES,
+                        hex_bytes=BIG_HEX_BYTES,
+                        hex_width=hex_w,
+                        max_strings=BIG_MAX_STRINGS,
+                        max_zip_lines=BIG_MAX_ZIP_LINES,
+                        max_line_len=BIG_MAX_LINE_LEN,
+                    )
+                else:
+                    pv = read_file_preview(path, is_link=is_link)
+                if len(self._preview_cache) > 64:
+                    self._preview_cache.clear()
+                self._preview_cache[(path, modified, size, tall, hex_w)] = pv
+
+            self.post_message(
+                ExplorerPreviewMessage(
+                    gen,
                     path,
-                    is_link=is_link,
-                    max_head_lines=BIG_MAX_HEAD_LINES,
-                    max_tail_lines=BIG_MAX_TAIL_LINES,
-                    hex_bytes=BIG_HEX_BYTES,
-                    hex_width=hex_w,
-                    max_strings=BIG_MAX_STRINGS,
-                    max_zip_lines=BIG_MAX_ZIP_LINES,
-                    max_line_len=BIG_MAX_LINE_LEN,
+                    pv,
+                    None,
+                    plugin_dossier=plugin_dossier,
+                    plugin_match=plugin_match,
+                    plugin_diagnostics=tuple(plugin_diags),
+                    plugin_cache_key=plugin_cache_key,
                 )
-            else:
-                pv = read_file_preview(path, is_link=is_link)
-            if len(self._preview_cache) > 64:
-                self._preview_cache.clear()
-            self._preview_cache[(path, modified, size, tall, hex_w)] = pv
-            self.post_message(ExplorerPreviewMessage(gen, path, pv, None))
+            )
 
         self.run_worker(_read_file, name=f"explorer-pv-{gen}", group="folio-explorer-preview", thread=True, exclusive=False)
 
@@ -5081,6 +5403,7 @@ class FolioApp(App[None]):
             self._resolve_explorer_dossier_target()
         )
         tall, hex_w = self._preview_profile()
+        dossier_w = self._dossier_plugin_width()
         active_content_hit = self._explorer_highlighted_content_hit() if self.explorer_content_active else None
         active_line_no = 0
         active_ex_idx = 0
@@ -5096,6 +5419,8 @@ class FolioApp(App[None]):
             self.explorer_content_active,
             active_line_no,
             active_ex_idx,
+            self.palette_name,
+            dossier_w,
         )
 
         if not path:
@@ -5188,26 +5513,68 @@ class FolioApp(App[None]):
             )
             return
 
-        cached = self._preview_cache.get((path, modified, size, tall, hex_w))
-        if cached is not None:
-            if self._explorer_preview_timer is not None:
-                self._explorer_preview_timer.stop()
-                self._explorer_preview_timer = None
-            self._explorer_preview_gen += 1
-            self._explorer_dossier_sig = sig
-            insp.update_explorer_view(
-                name=name,
-                path=path,
-                is_dir=False,
-                size=size,
-                modified=modified,
-                filetype=filetype,
-                pinned_group=grp,
-                preview=cached,
-                pending=False,
-                is_finder=is_finder,
-            )
-            return
+        plugins_active = (not self.plugin_registry.disabled) and bool(self.plugin_registry.plugins)
+        plugin_matched: LoadedPlugin | None = None
+        cached_plugin: DossierPluginResult | None = None
+        if plugins_active and _probe_local_regular_file(path, is_dir=False, is_link=is_link) == "ok":
+            plugin_matched, match_diags = self.plugin_registry.match_for_path(path)
+            for diag in match_diags:
+                self._log_plugin_diagnostic(diag, context_key=f"match:{path}", dedupe=True)
+            if plugin_matched is not None:
+                p_ckey = (
+                    plugin_matched.id,
+                    path,
+                    modified,
+                    size,
+                    max(MIN_DOSSIER_WIDTH, dossier_w),
+                    self.palette_name,
+                )
+                cached_plugin = self._plugin_dossier_cache.get(p_ckey)
+                if cached_plugin is not None and cached_plugin.renderable is not None:
+                    if self._explorer_preview_timer is not None:
+                        self._explorer_preview_timer.stop()
+                        self._explorer_preview_timer = None
+                    self._explorer_preview_gen += 1
+                    self._explorer_dossier_sig = sig
+                    insp.update_explorer_view(
+                        name=name,
+                        path=path,
+                        is_dir=False,
+                        size=size,
+                        modified=modified,
+                        filetype=filetype,
+                        pinned_group=grp,
+                        preview=None,
+                        pending=False,
+                        is_finder=is_finder,
+                        plugin_dossier=cached_plugin,
+                        plugin_match=plugin_matched,
+                    )
+                    return
+
+        if plugin_matched is None or cached_plugin is not None:
+            cached = self._preview_cache.get((path, modified, size, tall, hex_w))
+            if cached is not None:
+                if self._explorer_preview_timer is not None:
+                    self._explorer_preview_timer.stop()
+                    self._explorer_preview_timer = None
+                self._explorer_preview_gen += 1
+                self._explorer_dossier_sig = sig
+                insp.update_explorer_view(
+                    name=name,
+                    path=path,
+                    is_dir=False,
+                    size=size,
+                    modified=modified,
+                    filetype=filetype,
+                    pinned_group=grp,
+                    preview=cached,
+                    pending=False,
+                    is_finder=is_finder,
+                    plugin_dossier=cached_plugin,
+                    plugin_match=plugin_matched,
+                )
+                return
 
         if not force and sig == self._explorer_dossier_sig and self._explorer_preview_timer is not None:
             return
@@ -5238,12 +5605,31 @@ class FolioApp(App[None]):
     def on_explorer_preview_message(self, message: ExplorerPreviewMessage) -> None:
         if message.generation != self._explorer_preview_gen:
             return
-        if self.view_mode != "explorer" or not self.is_big_screen:
+        if self.view_mode != "explorer" or not self.is_big_screen or self._is_pane_b_active():
+            return
+        if self.explorer_content_active and self._explorer_highlighted_content_hit() is not None:
             return
         if message.listing is not None:
             if len(self._explorer_folder_cache) >= 32:
                 self._explorer_folder_cache.clear()
             self._explorer_folder_cache[norm_key(message.path)] = message.listing
+        ckey = message.plugin_cache_key
+        plugin_dossier = message.plugin_dossier
+        plugin_match = message.plugin_match
+        if ckey is not None and plugin_dossier is not None:
+            if len(ckey) >= 6 and ckey[5] != self.palette_name:
+                return
+            if len(self._plugin_dossier_cache) >= 64:
+                self._plugin_dossier_cache.clear()
+            self._plugin_dossier_cache[ckey] = plugin_dossier
+        for diag in message.plugin_diagnostics:
+            self._log_plugin_diagnostic(diag, context_key=f"explorer:{message.path}", dedupe=True)
+        if plugin_dossier is not None and plugin_dossier.error is not None:
+            self._log_plugin_diagnostic(
+                plugin_dossier.error,
+                context_key=f"explorer:{message.path}",
+                dedupe=True,
+            )
         name, path, is_dir, size, modified, filetype, _is_link, grp, _existing, is_finder = (
             self._resolve_explorer_dossier_target()
         )
@@ -5261,6 +5647,8 @@ class FolioApp(App[None]):
             preview=message.preview,
             pending=False,
             is_finder=is_finder,
+            plugin_dossier=plugin_dossier,
+            plugin_match=plugin_match,
         )
 
     def on_selection_changed(self) -> None:
@@ -5699,10 +6087,31 @@ class FolioApp(App[None]):
         if self._is_pane_b_active():
             self._refresh_pane_b_dossier(insp)
         else:
-            insp.update_view(cur, self._preview_for(cur))
+            plugin_dossier: DossierPluginResult | None = None
+            plugin_match: LoadedPlugin | None = None
+            if cur is not None and cur.kind == "file" and cur.state not in {"denied", "offline"}:
+                fmatch = self.content_matches.get(norm_key(cur.path)) if self.content_search_active else None
+                has_match_excerpts = bool(self.content_search_active and fmatch is not None and fmatch.excerpts)
+                if not has_match_excerpts:
+                    plugin_dossier, plugin_match = self._plugin_dossier_for_path(
+                        cur.path,
+                        cur.modified,
+                        cur.size,
+                        is_link=bool(cur.is_link),
+                        width=self._dossier_plugin_width(),
+                    )
+            has_plugin_body = plugin_dossier is not None and plugin_dossier.renderable is not None
+            preview = None if has_plugin_body else self._preview_for(cur)
+            insp.update_view(
+                cur,
+                preview,
+                plugin_dossier=plugin_dossier,
+                plugin_match=plugin_match,
+            )
         self.refresh_key_legend()
 
     def refresh_key_legend(self) -> None:
+        self._sync_active_plugin_match()
         try:
             self.query_one("#key-legend", KeyLegendBar).refresh()
         except Exception:
@@ -6435,6 +6844,92 @@ class FolioApp(App[None]):
         else:
             self.log_event(res.message)
 
+    def action_plugin_inspect(
+        self,
+        plugin_id: str | None = None,
+        *,
+        allow_input_focus: bool = False,
+    ) -> None:
+        if len(self.screen_stack) > 1:
+            return
+        if self.screen_stack:
+            if isinstance(self.screen, ModalScreen):
+                return
+            if not allow_input_focus and isinstance(self.focused, Input):
+                return
+
+        if self.plugin_registry.disabled:
+            self.log_event("Plugins disabled (--no-plugins / FOLIO_NO_PLUGINS)", severity="warning")
+            return
+        if not self.plugin_registry.plugins:
+            self.log_event("No plugins installed (entry-point group: folio.plugins)", severity="information")
+            return
+
+        path, is_dir, is_link, _mod, _sz = self._active_plugin_target()
+        status = _probe_local_regular_file(path, is_dir=is_dir, is_link=is_link)
+        if status in {"empty", "dir"}:
+            self.log_event("Select a local file to inspect with a plugin", severity="warning")
+            return
+        if status == "link":
+            self.log_event("Plugin inspect skipped on symbolic link", severity="warning")
+            return
+        if status == "remote":
+            self.log_event("Plugin inspect skipped on remote network path", severity="warning")
+            return
+        if status == "nonregular":
+            self.log_event("Plugin inspect skipped on non-regular or inaccessible file", severity="warning")
+            return
+
+        if plugin_id is not None:
+            loaded = self.plugin_registry.get(plugin_id)
+            if loaded is None:
+                clean_pid = sanitize_plugin_text(plugin_id, max_len=MAX_PLUGIN_LABEL_LEN)
+                self.log_event(f"Plugin not found: {clean_pid}", severity="warning")
+                return
+        else:
+            loaded, match_diags = self.plugin_registry.match_for_path(path)
+            for diag in match_diags:
+                self._log_plugin_diagnostic(diag, dedupe=False)
+            if loaded is None:
+                clean_base = sanitize_plugin_text(os.path.basename(path), max_len=80)
+                self.log_event(f"No installed plugin handles {clean_base}", severity="information")
+                return
+
+        res = safe_open_screen(loaded, path, self.pal)
+        if res.error is not None:
+            self._log_plugin_diagnostic(res.error, dedupe=False)
+            return
+        if res.screen is None:
+            return
+
+        def _on_plugin_screen_done(result: object) -> None:
+            try:
+                modified = result is True or (
+                    isinstance(result, Mapping) and result.get("modified") is True
+                )
+            except Exception:
+                modified = False
+            if modified:
+                clean_lbl = sanitize_plugin_text(loaded.label, max_len=MAX_PLUGIN_LABEL_LEN)
+                self.log_event(f"{clean_lbl} finished with changes · rescanning")
+                self.action_rescan(force=True)
+
+        try:
+            self.push_screen(res.screen, _on_plugin_screen_done)
+        except Exception as exc:
+            detail = sanitize_plugin_text(exc, max_len=MAX_PLUGIN_DIAG_LEN)
+            exc_type = type(exc).__name__
+            raw_msg = f"push_screen() failed: {exc_type}: {detail}" if detail else f"push_screen() failed: {exc_type}"
+            self._log_plugin_diagnostic(
+                PluginDiagnostic(
+                    entry_point=loaded.entry_point,
+                    plugin_id=loaded.id,
+                    severity="error",
+                    message=sanitize_plugin_text(raw_msg, max_len=MAX_PLUGIN_DIAG_LEN),
+                ),
+                dedupe=False,
+            )
+
     def action_reveal_fm(self) -> None:
         cur = self.selected_entry()
         if cur is None:
@@ -7071,7 +7566,10 @@ class FolioApp(App[None]):
         self._explorer_folder_cache.clear()
         self._pane_b_folder_cache.clear()
         self._preview_cache.clear()
-        self._explorer_dossier_sig = None
+        self._cancel_explorer_preview()
+        self._plugin_dossier_cache.clear()
+        self._logged_plugin_diag_keys.clear()
+        self._active_plugin_match_memo = None
         self._dispatch_pin_health_refresh()
         self._dispatch_places_refresh()
         self._refresh_clipboard_jump_path()
@@ -7218,6 +7716,7 @@ class FolioApp(App[None]):
         self._save_pref("palette", self.palette_name)
         self.theme = self.palette_name
         self.event_log.retheme()
+        self._explorer_dossier_sig = None
         self.refresh_surfaces()
         p = PALETTES[self.palette_name]
         self.log_event(f"Palette: {p.label} · {p.note}")
@@ -7589,7 +8088,7 @@ class FolioApp(App[None]):
         self.exit(result=target)
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="folio", description="Keyboard-first terminal file & folder workbench.")
     parser.add_argument("path", nargs="?", default="", help="Initial folder to open")
     parser.add_argument("--empty", action="store_true", help="Launch with no folder open")
@@ -7597,9 +8096,10 @@ def main() -> None:
     parser.add_argument("--palette", default=None, choices=PALETTE_ORDER, help="Override saved palette")
     parser.add_argument("--bars", default=None, choices=BAR_FORMS, help="Override saved bar style")
     parser.add_argument("--layout", default=None, choices=LAYOUT_MODES, help="Override Big-Screen layout mode")
+    parser.add_argument("--no-plugins", action="store_true", help="Disable external folio.plugins discovery")
     parser.add_argument("--cd-file", default="", help="Write target directory on Q (Quit & cd) for shell wrappers")
     parser.add_argument("--ready-file", default="", help=argparse.SUPPRESS)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     result = FolioApp(
         initial_path=args.path or None,
         empty=args.empty,
@@ -7609,6 +8109,7 @@ def main() -> None:
         cd_file=args.cd_file or None,
         explore=args.explore,
         layout_mode=args.layout,
+        no_plugins=args.no_plugins,
     ).run()
     if isinstance(result, str) and result and not args.cd_file:
         print(result)

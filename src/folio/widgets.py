@@ -9,6 +9,8 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from rich.cells import cell_len
+from rich.console import Console
+from rich.style import Style
 from rich.text import Text
 from textual import events
 from textual.app import ComposeResult
@@ -29,6 +31,12 @@ from folio.models import (
     fmt_time,
     format_profile,
     norm_key,
+)
+from folio.plugins import (
+    MAX_PLUGIN_LABEL_LEN,
+    DossierPluginResult,
+    LoadedPlugin,
+    sanitize_plugin_text,
 )
 from folio.preview import FilePreview
 from folio.themes import PALETTES, render_bar
@@ -83,6 +91,33 @@ def tail_clip(text: str, width: int) -> str:
     if width <= 2:
         return text[-width:]
     return "…" + text[-(width - 1) :]
+
+
+def _cell_clip(text: str, max_cells: int) -> str:
+    """Clip text so its rendered terminal cell width never exceeds `max_cells`."""
+    if max_cells <= 0 or not text:
+        return ""
+    if cell_len(text) <= max_cells:
+        return text
+    if max_cells == 1:
+        return "…"
+    limit = max_cells - 1
+    parts: list[str] = []
+    used = 0
+    for ch in text:
+        cw = cell_len(ch)
+        if used + cw > limit:
+            break
+        parts.append(ch)
+        used += cw
+    out = "".join(parts).rstrip() + "…"
+    while out and cell_len(out) > max_cells:
+        if parts:
+            parts.pop()
+            out = "".join(parts).rstrip() + "…"
+        else:
+            return ""
+    return out
 
 
 class QuickDock(Static):
@@ -323,8 +358,27 @@ class QuickDock(Static):
             if cur_row:
                 drive_rows.append(cur_row)
 
+        reg = getattr(app, "plugin_registry", None)
+        plugin_line_text: str | None = None
+        plugin_disabled = False
+        if reg is not None and getattr(reg, "disabled", False):
+            plugin_disabled = True
+            plugin_line_text = "PLG OFF (--no-plugins)"
+        elif reg is not None:
+            reg_plugins = tuple(getattr(reg, "plugins", ()) or ())
+            if reg_plugins:
+                lbls = ", ".join(
+                    sanitize_plugin_text(getattr(p, "label", ""), max_len=MAX_PLUGIN_LABEL_LEN)
+                    for p in reg_plugins
+                )
+                plugin_line_text = sanitize_plugin_text(
+                    f"PLG {len(reg_plugins)} · {lbls}",
+                    max_len=200,
+                )
+
         drives_reserve = (2 + len(drive_rows)) if drive_rows else 0
-        upper_budget = max(4, h - drives_reserve)
+        plugin_reserve = 1 if plugin_line_text else 0
+        upper_budget = max(4, h - drives_reserve - plugin_reserve)
 
         # Line 0: Group switcher pill
         self._pill_line = line_y
@@ -541,6 +595,22 @@ class QuickDock(Static):
                         line_y += 1
         elif mq_budget == 1:
             out.append(f"MARKED QUEUE ({mq.count})\n", style=f"bold {pal['accent']}")
+            line_y += 1
+
+        # Compact 1-line plugin status indicator (0 lines when enabled with 0 plugins)
+        if plugin_line_text is not None and line_y + 1 + ((1 + len(drive_rows)) if drive_rows else 0) <= h:
+            clipped_plg = _cell_clip(plugin_line_text, w)
+            if plugin_disabled:
+                out.append(clipped_plg, style=f"bold {pal['warn']}")
+            elif " · " in clipped_plg:
+                plg_head, plg_tail = clipped_plg.split(" · ", 1)
+                out.append(plg_head, style=f"bold {pal['accent']}")
+                out.append(" · ", style=str(pal["dim"]))
+                out.append(plg_tail, style=str(pal["source"]))
+            else:
+                out.append(clipped_plg, style=f"bold {pal['accent']}")
+            if drive_rows:
+                out.append("\n")
             line_y += 1
 
         # Bottom compact DRIVES strip (always fits within content_size.height)
@@ -1071,6 +1141,14 @@ class KeyLegendBar(Static):
                 ("?", "Keys"),
                 ("q", "Quit"),
             ]
+
+        matched_plugin = getattr(app, "_active_plugin_match", None)
+        if (
+            matched_plugin is not None
+            and fid not in {"filter-input", "dock"}
+            and not places_rail_focused
+        ):
+            pairs.insert(max(0, len(pairs) - 2), ("I", "Inspect"))
 
         pairs = _pack_chips(pairs, content_w)
         key_style = f"bold {pal['ground']} on {pal['accent']}"
@@ -1850,6 +1928,22 @@ class DossierInspector(VerticalScroll):
         Binding("left", "explorer_back", "Back to Explorer pane", show=False),
     ]
 
+    def __init__(self, *children, **kwargs) -> None:
+        super().__init__(*children, **kwargs)
+        self._inspect_chip_span: tuple[int, int, int] | None = None
+        self._last_resize_width: int = 0
+
+    def on_resize(self, _event: events.Resize) -> None:
+        new_w = self.size.width
+        prev_w = self._last_resize_width
+        self._last_resize_width = new_w
+        if prev_w <= 0 or new_w <= 0 or new_w == prev_w:
+            return
+        app: FolioApp = self.app  # type: ignore[assignment]
+        refresh_fn = getattr(app, "refresh_surfaces", None)
+        if callable(refresh_fn) and app.is_running:
+            app.call_after_refresh(refresh_fn)
+
     def action_explorer_open(self) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
         if app.view_mode == "explorer":
@@ -1871,8 +1965,22 @@ class DossierInspector(VerticalScroll):
     def compose(self) -> ComposeResult:
         yield Static(id="inspector-body")
 
-    def update_view(self, entry: Entry | None, preview: FilePreview | None) -> None:
-        self.query_one("#inspector-body", Static).update(self._build_text(entry, preview))
+    def update_view(
+        self,
+        entry: Entry | None,
+        preview: FilePreview | None,
+        *,
+        plugin_dossier: DossierPluginResult | None = None,
+        plugin_match: LoadedPlugin | None = None,
+    ) -> None:
+        self.query_one("#inspector-body", Static).update(
+            self._build_text(
+                entry,
+                preview,
+                plugin_dossier=plugin_dossier,
+                plugin_match=plugin_match,
+            )
+        )
 
     def update_explorer_view(
         self,
@@ -1889,6 +1997,8 @@ class DossierInspector(VerticalScroll):
         pending: bool = False,
         is_finder: bool = False,
         pane_badge: str = "",
+        plugin_dossier: DossierPluginResult | None = None,
+        plugin_match: LoadedPlugin | None = None,
     ) -> None:
         self.query_one("#inspector-body", Static).update(
             self._build_explorer_text(
@@ -1904,8 +2014,129 @@ class DossierInspector(VerticalScroll):
                 pending=pending,
                 is_finder=is_finder,
                 pane_badge=pane_badge,
+                plugin_dossier=plugin_dossier,
+                plugin_match=plugin_match,
             )
         )
+
+    def on_click(self, event: events.Click) -> None:
+        if self._inspect_chip_span is None:
+            return
+        line_y, x0, x1 = self._inspect_chip_span
+        style = getattr(event, "style", None)
+        meta_hit = bool(
+            style is not None
+            and getattr(style, "meta", None)
+            and style.meta.get("folio_plugin_inspect") is True
+        )
+        coord_hit = False
+        if not meta_hit:
+            try:
+                body = self.query_one("#inspector-body", Static)
+            except Exception:
+                body = None
+            if body is not None and hasattr(event, "get_content_offset"):
+                off = event.get_content_offset(body)
+                if off is not None and off.y == line_y and x0 <= off.x < x1:
+                    coord_hit = True
+        if meta_hit or coord_hit:
+            fn = getattr(self.app, "action_plugin_inspect", None)
+            if callable(fn):
+                fn()
+
+    def _append_plugin_dossier(
+        self,
+        out: Text,
+        plugin_dossier: DossierPluginResult | None,
+        plugin_match: LoadedPlugin | None,
+        w: int,
+        pal: dict[str, str],
+    ) -> bool:
+        self._inspect_chip_span = None
+        has_renderable = plugin_dossier is not None and plugin_dossier.renderable is not None
+        has_match_only = (
+            not has_renderable
+            and plugin_match is not None
+            and (plugin_dossier is None or plugin_dossier.error is None)
+        )
+        if not has_renderable and not has_match_only:
+            return False
+
+        try:
+            body = self.query_one("#inspector-body", Static)
+            body_w = body.content_size.width
+        except Exception:
+            body_w = 0
+        wrap_w = max(20, body_w if body_w > 0 else w)
+        header_w = max(20, min(wrap_w, max(20, w)))
+
+        if not out.plain:
+            visual_y = 0
+        else:
+            if not out.plain.endswith("\n"):
+                out.append("\n")
+            con = Console(width=wrap_w, height=1, force_terminal=False, _environ={})
+            visual_y = len(out.wrap(con, wrap_w)) - 1
+
+        chip_txt = "[I] Inspect"
+        chip_w = cell_len(chip_txt)
+        chip_style = Style(
+            color=str(pal["ground"]),
+            bgcolor=str(pal["accent"]),
+            bold=True,
+            meta={"folio_plugin_inspect": True},
+        )
+
+        if has_renderable:
+            assert plugin_dossier is not None and plugin_dossier.renderable is not None
+            raw_lbl = plugin_dossier.label or (
+                plugin_match.label if plugin_match is not None else plugin_dossier.plugin_id
+            )
+            clean_lbl = (
+                sanitize_plugin_text(raw_lbl, max_len=MAX_PLUGIN_LABEL_LEN).strip()
+                or sanitize_plugin_text(plugin_dossier.plugin_id, max_len=MAX_PLUGIN_LABEL_LEN).strip()
+                or "plugin"
+            )
+            prefix = "PLUGIN · "
+            avail_lbl = header_w - cell_len(prefix) - 1 - chip_w
+            if avail_lbl >= 1:
+                clipped_lbl = _cell_clip(clean_lbl, avail_lbl)
+                out.append("PLUGIN", style=f"bold {pal['accent']}")
+                out.append(" · ", style=str(pal["dim"]))
+                out.append(clipped_lbl, style=f"bold {pal['source']}")
+                left_cells = cell_len(prefix) + cell_len(clipped_lbl)
+            else:
+                out.append("PLUGIN", style=f"bold {pal['accent']}")
+                left_cells = cell_len("PLUGIN")
+            gap = max(1, header_w - left_cells - chip_w)
+            out.append(" " * gap)
+            chip_x0 = left_cells + gap
+            chip_x1 = chip_x0 + chip_w
+            out.append(chip_txt, style=chip_style)
+            out.append("\n")
+            self._inspect_chip_span = (visual_y, chip_x0, chip_x1)
+            out.append_text(plugin_dossier.renderable)
+            if not plugin_dossier.renderable.plain.endswith("\n"):
+                out.append("\n")
+            return True
+
+        assert plugin_match is not None
+        raw_lbl = plugin_match.label or plugin_match.id
+        clean_lbl = (
+            sanitize_plugin_text(raw_lbl, max_len=MAX_PLUGIN_LABEL_LEN).strip()
+            or sanitize_plugin_text(plugin_match.id, max_len=MAX_PLUGIN_LABEL_LEN).strip()
+            or "plugin"
+        )
+        sep = " · "
+        avail_lbl = header_w - chip_w - cell_len(sep)
+        clipped_lbl = _cell_clip(clean_lbl, avail_lbl)
+        out.append(chip_txt, style=chip_style)
+        if clipped_lbl:
+            out.append(sep, style=str(pal["dim"]))
+            out.append(clipped_lbl, style=f"bold {pal['source']}")
+        out.append("\n")
+        self._inspect_chip_span = (visual_y, 0, chip_w)
+        return False
 
     def _append_preview_body(self, out: Text, preview: FilePreview | None, w: int, pal: dict[str, str], big: bool) -> None:
         if preview is None:
@@ -1969,7 +2200,10 @@ class DossierInspector(VerticalScroll):
         pending: bool,
         is_finder: bool,
         pane_badge: str = "",
+        plugin_dossier: DossierPluginResult | None = None,
+        plugin_match: LoadedPlugin | None = None,
     ) -> Text:
+        self._inspect_chip_span = None
         app: FolioApp = self.app  # type: ignore[assignment]
         pal = app.pal
         w = max(24, self.size.width - 2)
@@ -2070,10 +2304,19 @@ class DossierInspector(VerticalScroll):
         if pending:
             out.append("Reading bounded preview…\n", style=str(pal["dim"]))
             return out
-        self._append_preview_body(out, preview, w, pal, big)
+        if not self._append_plugin_dossier(out, plugin_dossier, plugin_match, w, pal):
+            self._append_preview_body(out, preview, w, pal, big)
         return out
 
-    def _build_text(self, entry: Entry | None, preview: FilePreview | None) -> Text:
+    def _build_text(
+        self,
+        entry: Entry | None,
+        preview: FilePreview | None,
+        *,
+        plugin_dossier: DossierPluginResult | None = None,
+        plugin_match: LoadedPlugin | None = None,
+    ) -> Text:
+        self._inspect_chip_span = None
         app: FolioApp = self.app  # type: ignore[assignment]
         pal = app.pal
         w = max(24, self.size.width - 2)
@@ -2168,7 +2411,9 @@ class DossierInspector(VerticalScroll):
                 out.append(f"   {clip(ex.text, max(10, w - 4)).rstrip()}\n", style=str(pal["ink"]))
             out.append("\n")
 
-        self._append_preview_body(out, preview, w, pal, big)
+        allow_plugin = (not entry.is_link) and (entry.state not in {"denied", "offline"})
+        if not (allow_plugin and self._append_plugin_dossier(out, plugin_dossier, plugin_match, w, pal)):
+            self._append_preview_body(out, preview, w, pal, big)
         return out
 
 

@@ -126,6 +126,7 @@ KEYMAP_SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str, str], ...]], ...] =
             ("s", "Send to Tool / tools.json", "send_to_tool"),
             (":", "Ad-hoc cmd (Bash / Pwsh)", "adhoc_pwsh"),
             ("` / ^T", "Toggle Bash terminal drawer", "toggle_bash_drawer"),
+            ("I", "Inspect file with loaded plugin", "plugin_inspect"),
         ),
     ),
     (
