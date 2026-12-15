@@ -1,6 +1,6 @@
 # Folio v2 Revamp — Canonical Requirements
 
-Consolidated canonical requirements specification for `folio` (`v2` revamp `inc-1` through `inc-6` plus `v2.1` `inc-1`, 11 user stories, 87 active requirements).
+Consolidated canonical requirements specification for `folio` (`v2` revamp `inc-1` through `inc-6`, `v2.1` `inc-1`, and `v2.2` `inc-1` through `inc-3`, 15 user stories, 133 active requirements).
 
 ## User Stories
 
@@ -15,6 +15,10 @@ Consolidated canonical requirements specification for `folio` (`v2` revamp `inc-
 **US-9.** As a keyboard-first operator, I want `folio`'s colon command bar and custom tool specifications to run via Bash by default on hosts with Bash installed while allowing one-key switching to PowerShell and graceful PowerShell fallback on hosts without Bash, so that everyday commands work smoothly across Windows and Linux.
 **US-10.** As a user creating a new directory from the current folder in Explorer, Workbench, or Dual Split Pane B, I want the new folder created in the active folder and immediately visible and selected without restarting the app, with an always-accessible clickable chip and keyboard shortcut, so that folder creation feels instant and reliable.
 **US-11.** As a user whose folders change externally or from the built-in Bash drawer, I want both an always-accessible manual refresh control that works even during an active scan and non-blocking local filesystem auto-detection that quietly syncs visible views without hanging network drives, so that I never have to restart the app to see new folders or files.
+**US-12.** As an engineer comparing two large project or release folders without WinMerge or Beyond Compare installed, I want a fast progressive pure-Python folder comparison engine that skips unchanged files at zero byte-read cost, probes same-size edges before short-circuit streaming, protects against symlinks, loops, special files, remote shares, and oversized trees, supports live progress and cancellation, and filters rows deterministically, so that folder diffs finish rapidly and never hang or exhaust memory.
+**US-13.** As an engineer inspecting changed text or binary files in folio without WinMerge or Beyond Compare, I want a fast anchor-split line diff engine with whitespace, case, and line-ending controls, lazy viewport-only intra-line character highlights, bounded 64 KB windowed binary Hex Diff for firmware and large files, and safe atomic single-hunk copy, so that large source files and multi-megabyte binaries open instantaneously without UI freezes or out-of-memory errors.
+**US-14.** As an engineer comparing release folders, source code, and firmware binaries directly inside folio without WinMerge or Beyond Compare, I want an interactive Option A Classic Modal Compare Workbench launchable via `C`, Dual Split, two marked items, or a path picker with a responsive symmetric folder table, filter chips, full-width Side-by-Side and Unified text diff, 64 KB Binary Hex Diff, hunk stepping, and reviewed Left-Right copy actions, so that I inspect differences and synchronize changes rapidly and safely without leaving the terminal.
+**US-15.** As an engineer sharing or archiving comparison results with teammates or auditors, I want to export any folder comparison or file diff on demand via `E`, `Ctrl+E`, or the compare header `[E Export]` chip to self-contained HTML Side-by-Side, Markdown, CSV, or Unified `.diff` files written atomically with XSS, CSV formula-injection, and symlink-overwrite protections, so that compare evidence is portable, accurate, and safe to open anywhere.
 
 ## INC-1 — Network & Access Safety (21 requirements)
 
@@ -634,3 +638,331 @@ Consolidated canonical requirements specification for `folio` (`v2` revamp `inc-
 - **Statement:** When the application unmounts, the system shall stop the background directory watch timer and signal any active watch worker to cancel without raising an exception.
 - **Pass threshold:** 2/2 timer stop and cancel-event cleanup cases
 - **Negative control:** a mutant that leaves the watch timer active or fails to signal the watch cancel event on unmount
+
+## V2.2 INC-1 — Fast Progressive Folder Compare Engine (16 requirements)
+
+### R-CMPF-001 Recursive directory discovery and deterministic alignment
+
+- **Story:** US-12
+- **Statement:** When two accessible directories are compared, the system shall walk both directory trees without opening file contents during discovery, align entries by normalized relative path with per-side entry kind metadata, classify one-sided entries as `left_only` or `right_only`, classify file-versus-directory pairs as `type_mismatch` and prune descendants strictly under the mismatched directory boundary, and return rows sorted deterministically by relative path and tie-breakers.
+- **Pass threshold:** 6/6 alignment, one-sided file and empty-dir, type-mismatch boundary pruning, nested-path, and deterministic-sort cases
+- **Negative control:** a mutant that reverses deterministic relative-path sorting or misclassifies `type_mismatch` or prunes sibling prefix paths
+
+### R-CMPF-002 Hostile, missing, and non-directory root rejection
+
+- **Story:** US-12
+- **Statement:** If either comparison root path is empty, whitespace-only, contains a NUL character, fails home-directory expansion, does not exist, is not a directory, or raises a permission or operating-system error during root validation, then the system shall return a structured error result with zero file bytes read and without raising an unhandled exception.
+- **Pass threshold:** 7/7 empty, whitespace, NUL, bad-tilde, missing, file-as-root, and permission-denied root cases
+- **Negative control:** a mutant that allows invalid, unexpandable, or missing root paths to raise an unhandled exception instead of returning a structured error result
+
+### R-CMPF-003 Tier 0 zero-byte metadata triage
+
+- **Story:** US-12
+- **Statement:** When paired regular files are evaluated during metadata triage, the system shall classify differing file sizes as `diff_size` with zero bytes read, classify equal-size pairs in `size_only` mode as `same` with zero bytes read, and classify equal-size pairs whose modification timestamps match within the configured timestamp tolerance in `fast` mode as `same` with zero bytes read.
+- **Pass threshold:** 4/4 size-mismatch, size-only equal, fast-mode mtime-match, and fast-mode mtime-mismatch cases
+- **Negative control:** a mutant that opens and reads file contents for size-mismatched pairs or for matching size-and-mtime pairs in `fast` mode
+
+### R-CMPF-004 Tier 1 bounded 4 KB head-and-tail edge probe
+
+- **Story:** US-12
+- **Statement:** When paired equal-size files require content verification and each file is larger than twice the configured edge-probe window, the system shall compare the head window and tail window bytes before full streaming, classify mismatching pairs as `diff_content` at the `edge-4K` phase, and read at most twice the edge window per file on edge mismatch.
+- **Pass threshold:** 3/3 head-difference, tail-difference, and byte-read-ceiling cases
+- **Negative control:** a mutant that skips the tail edge probe or reads the entire file even when the first or last 4096 bytes differ
+
+### R-CMPF-005 Tier 2 bounded 64 KB short-circuit streaming and live-size TOCTOU safety
+
+- **Story:** US-12
+- **Statement:** When paired equal-size files pass Tier 1 edge probing or fit within twice the edge-probe window, the system shall verify regular-file descriptors and live file sizes before and after bounded 64 KB chunk streaming without loading full files into memory, stop immediately on the first differing chunk to classify `diff_content` at the `chunk-64K` phase, classify concurrent size drift as `diff_size`, and classify verified matching streams as `same`.
+- **Pass threshold:** 5/5 interior-diff short-circuit, matching-content, small-file content, concurrent size-drift, and byte-ceiling cases
+- **Negative control:** a mutant that continues reading remaining chunks after finding a differing chunk or misclassifies an interior-byte difference or concurrent file growth as `same`
+
+### R-CMPF-006 Zero-byte empty file pair fast-path
+
+- **Story:** US-12
+- **Statement:** When both files in a paired regular-file entry have a size of zero bytes, the system shall classify the pair as `same` at the `meta-0B` phase with zero bytes read and without opening either file.
+- **Pass threshold:** 2/2 fast-mode and content-mode zero-byte pair cases
+- **Negative control:** a mutant that opens empty zero-byte files for chunk streaming instead of short-circuiting at Tier 0
+
+### R-CMPF-007 Symbolic link, NTFS reparse-point, and special-file safety
+
+- **Story:** US-12
+- **Statement:** If directory discovery or file opening encounters a symbolic link or NTFS reparse point with link-following disabled or encounters a non-regular special file such as a named pipe, socket, or device node, then the system shall record links as `link` without descending into link targets or opening link file targets, prune descendants beneath a paired directory-versus-link entry, and isolate non-regular special files as sanitized `error` rows without blocking.
+- **Pass threshold:** 5/5 symlinked directory loop, one-sided and paired symlink, link-versus-dir pruning, NTFS reparse-point, and non-blocking special-file cases
+- **Negative control:** a mutant that descends into symbolic-link directories, opens symlink targets without no-follow protection, or opens a FIFO special file as a regular file
+
+### R-CMPF-008 Per-entry permission and operating-system error isolation
+
+- **Story:** US-12
+- **Statement:** If scanning a subdirectory or opening a paired file raises a permission error or operating-system error, then the system shall record a side-attributed `error` row carrying a sanitized message stripped of ANSI escape sequences and control characters, suppress duplicate empty-directory rows for that errored directory, and continue comparing all remaining accessible entries.
+- **Pass threshold:** 4/4 unreadable subdirectory, unreadable file pair, side-path attribution, and control-character error sanitization cases
+- **Negative control:** a mutant that aborts the entire folder comparison or leaks raw ANSI or terminal control characters when an entry raises a permission error
+
+### R-CMPF-009 Depth, entry-count, and exclude-pattern bounds
+
+- **Story:** US-12
+- **Statement:** If directory traversal reaches the configured maximum recursion depth on a subdirectory or reaches the per-tree maximum entry cap or encounters an entry matching a configured exclude pattern, then the system shall prune and omit excluded entries, stop traversal at the cap including error rows in the entry count, and mark the comparison result truncated for any triggered depth or entry cap.
+- **Pass threshold:** 5/5 exclude-pattern directory pruning, case-aware exclude matching, max-depth truncation, max-entries truncation, and uncapped non-truncated cases
+- **Negative control:** a mutant that ignores exclude patterns or fails to set the truncated flag when the maximum entry or depth cap is hit
+
+### R-CMPF-010 Cooperative cancellation during walk and byte verification
+
+- **Story:** US-12
+- **Statement:** When the cancellation signal is triggered before or during directory traversal or chunked byte comparison, the system shall stop pending work promptly, omit unverified cancelled file pairs rather than misclassifying them as equal or errored, mark the comparison result cancelled, and return partial rows and telemetry without raising an exception.
+- **Pass threshold:** 3/3 pre-cancelled, mid-walk cancelled, and mid-stream cancelled omission cases
+- **Negative control:** a mutant that ignores the cancellation event during chunked file verification or emits cancelled pairs as `same`
+
+### R-CMPF-011 Serialized progress callbacks and aggregate efficiency telemetry
+
+- **Story:** US-12
+- **Statement:** When a progress callback is supplied for folder comparison, the system shall deliver serialized monotonic progress snapshots on the orchestrator thread reporting discovered entries, verified pairs, bytes read, and zero-byte skipped counts, isolate callback exceptions without leaking worker threads, and finalize exact per-status totals and non-negative elapsed seconds in the returned result.
+- **Pass threshold:** 5/5 callback delivery, monotonicity, callback-exception safety, status-count reconciliation, and zero-byte skip accounting cases
+- **Negative control:** a mutant that never invokes the progress callback or miscounts status totals and zero-byte skipped pairs
+
+### R-CMPF-012 Case-sensitivity pairing, collision determinism, and forward-slash normalization
+
+- **Story:** US-12
+- **Statement:** When directories are compared under case-insensitive or case-sensitive mode, the system shall align entries using case-folded keys under case-insensitive mode using left-side display casing, resolve same-side case-folded collisions deterministically by keeping the lexicographically smallest exact path and emitting a sanitized `error` row for the colliding entry, align by exact keys under case-sensitive mode, and join path segments with forward slashes without rewriting literal filename characters.
+- **Pass threshold:** 4/4 case-insensitive pairing, same-side collision determinism, case-sensitive separation, and forward-slash segment joining cases
+- **Negative control:** a mutant that hardcodes case-sensitive alignment or silently overwrites same-side case-folded colliding entries
+
+### R-CMPF-013 Deterministic row filtering and substring query projection
+
+- **Story:** US-12
+- **Statement:** When folder comparison rows are filtered by canonical status category (`all`, `diff`, `left_only`, `right_only`, `same`, `link`, `error`) and an optional case-insensitive relative-path substring query, the system shall return a new tuple containing only matching rows in their original order without mutating the source rows and return an empty tuple for unrecognized filter categories.
+- **Pass threshold:** 8/8 category filter modes, unrecognized category, substring query, combined filter, and non-mutation cases
+- **Negative control:** a mutant that drops `diff_size` or `type_mismatch` rows from the `diff` category filter or ignores the substring query
+
+### R-CMPF-014 Binary hint classification during byte verification
+
+- **Story:** US-12
+- **Statement:** When paired files are probed during Tier 1 or Tier 2 byte reads, the system shall flag a file pair as binary-hinted upon observing a NUL byte in the initial sampled bytes without issuing extra disk reads.
+- **Pass threshold:** 2/2 binary NUL-byte detection and clean UTF-8 text non-binary detection cases
+- **Negative control:** a mutant that fails to set the binary hint on NUL-containing files during byte verification
+
+### R-CMPF-015 Remote-share single-worker concurrency cap
+
+- **Story:** US-12
+- **Statement:** If either comparison root is classified as a remote network share including device-UNC, padded-UNC, Linux remote mounts, symlinked remote ancestors, or a failing remote-detection probe, then the system shall cap file-verification worker concurrency to a single worker for that run.
+- **Pass threshold:** 4/4 UNC and device-UNC remote cap, Linux remote-mount cap, failing-probe fail-closed cap, and local-root multi-worker cases
+- **Negative control:** a mutant that spawns multiple concurrent file-verification workers against a remote network share or device-UNC path
+
+### R-CMPF-016 Invalid compare option bounds rejection
+
+- **Story:** US-12
+- **Statement:** If folder comparison receives an unknown compare mode, non-positive or oversized chunk size, negative or oversized edge window, negative max depth, non-positive max entries, non-positive max workers, or negative or non-finite time tolerances, then the system shall return a structured error result with zero bytes read and without raising an unhandled exception.
+- **Pass threshold:** 6/6 invalid mode, zero and negative chunk size, negative edge size, invalid depth or entries cap, invalid workers, and NaN or negative tolerance cases
+- **Negative control:** a mutant that accepts `chunk_bytes=0` or an invalid compare mode without returning a structured error result
+
+## V2.2 INC-2 — Fast File/Hex Diff Engine & Atomic Compare Exporters (16 requirements)
+
+### R-CMPD-001 Anchor-split fast line diff, bounded matcher area, and hunk indexing
+
+- **Story:** US-13
+- **Statement:** When two text files are compared, the system shall split lines strictly on `CRLF`, `LF`, and `CR` boundaries, align lines using iterative unique-line anchor splitting with bounded block-matcher area fallback to prevent cubic stalls, emit deterministically paired side-by-side rows (`equal`, `replace`, `delete`, `insert`) with 1-based line numbers and contiguous 1-based hunk indices, and report exact added, deleted, and replaced line counts.
+- **Pass threshold:** 6/6 equal, replace, insert, delete, form-feed non-split, and bounded-time repetitive-block cases
+- **Negative control:** a mutant that collapses all hunks into hunk zero or misclassifies replaced lines as equal
+
+### R-CMPD-002 Whitespace, case, and line-ending comparison options
+
+- **Story:** US-13
+- **Statement:** When text file comparison runs with ignore-whitespace, ignore-case, or ignore-EOL options enabled, the system shall normalize comparison keys on line bodies independently of preserved line endings according to the active flags so lines differing only in ignored horizontal whitespace, letter casing, or CRLF-versus-LF endings classify as `equal` and preserve original raw line text for display.
+- **Pass threshold:** 4/4 ignore-whitespace, ignore-case, ignore-EOL, and strict-default cases
+- **Negative control:** a mutant that ignores the whitespace, case, or line-ending normalization flags during line comparison
+
+### R-CMPD-003 Viewport-lazy bounded intra-line character-span highlighting
+
+- **Story:** US-13
+- **Statement:** When intra-line highlight spans are requested for a replaced line pair, the system shall trim common character prefix and suffix, compute bounded non-overlapping character highlight spans lazily with an area-bounded fallback preventing cubic stalls on long lines, and return empty span tuples for identical strings or inputs exceeding the configured character cap.
+- **Pass threshold:** 5/5 single-token replace, multi-token replace, identical strings, over-cap safety, and bounded-time long-line cases
+- **Negative control:** a mutant that returns empty highlight spans for every replaced line pair
+
+### R-CMPD-004 Safe text decoding, binary detection, and oversized-file cap
+
+- **Story:** US-13
+- **Statement:** If a file compared in text mode contains NUL bytes, exceeds the configured text-diff byte ceiling, is a non-regular special file, is a symbolic link with link-following disabled, or fails to open, then the system shall reject full text loading without exceeding the byte cap and return a structured result reporting exact bytes read and binary, oversized, link, or sanitized error status.
+- **Pass threshold:** 5/5 NUL-binary, oversized-cap, symlink-blocked, special-file, and missing-or-denied error cases
+- **Negative control:** a mutant that loads oversized or NUL-containing binary files completely into text-diff memory instead of returning a bounded rejection status
+
+### R-CMPD-005 Bounded 64 KB windowed binary Hex Diff
+
+- **Story:** US-13
+- **Statement:** When two files are compared in binary hex mode at a requested byte offset and window size, the system shall align the offset to 16 bytes, read strictly at most the configured window size per file from disk using descriptor-safe regular-file opens, emit 16-byte rows with per-byte difference flags and printable ASCII projections, and report exact total file sizes, changed byte count, and `ok` or `identical_window` status.
+- **Pass threshold:** 5/5 offset alignment, changed-byte mask, ASCII projection, different-length EOF padding, and byte-read ceiling cases
+- **Negative control:** a mutant that reads past the requested window size or marks differing hex bytes as unchanged
+
+### R-CMPD-006 Next and previous differing binary offset search
+
+- **Story:** US-13
+- **Statement:** When a caller searches forward inclusively from a byte offset or backward exclusively before a byte offset for a differing window in two binary files, the system shall scan sequentially in bounded 64 KB chunks without loading full files into RAM including unequal-length tail bytes, return the 16-byte aligned offset of the matching differing byte or `None` for identical remaining streams, and honor cooperative cancellation.
+- **Pass threshold:** 5/5 forward hit, backward exclusive hit, unequal-length tail hit, identical-tail none, and cancellation cases
+- **Negative control:** a mutant that always returns offset zero or ignores backward search direction
+
+### R-CMPD-007 Git-compatible unified diff hunk generation and hunk navigation
+
+- **Story:** US-13
+- **Statement:** When unified diff lines or hunk-jump targets are requested from a file diff result, the system shall generate `git apply`-compatible unified context hunks with accurate zero-count line arithmetic, merged overlapping windows, C-quoted special header paths, and missing-trailing-newline markers, and step between hunk start rows without index errors on zero-hunk files.
+- **Pass threshold:** 5/5 unified hunk headers, zero-count insertion arithmetic, no-trailing-newline marker, next-and-prev hunk stepping, and zero-hunk safety cases
+- **Negative control:** a mutant that emits malformed unified hunk headers or raises an index error on zero-hunk navigation
+
+### R-CMPD-008 Atomic single-hunk copy with digest guard, permissions, and EOL preservation
+
+- **Story:** US-13
+- **Statement:** When a caller applies a single indexed hunk from left to right or right to left, the system shall open the destination descriptor-safely refusing symbolic links and stale external modifications via full-file digest verification, splice only that hunk preserving untouched lines, encoding, UTF-8 BOM, permissions, and destination dominant line endings (`LF` or `CRLF`), write via an atomic temporary file and replace, and reject out-of-range or boolean hunk indices without modifying either file.
+- **Pass threshold:** 6/6 L-to-R splice, R-to-L splice, CRLF and BOM preservation, stale-edit refusal on pure insert, symlink refusal, and invalid-hunk refusal cases
+- **Negative control:** a mutant that overwrites a symbolic-link target or skips stale-edit verification or corrupts lines outside the selected hunk during hunk copy
+
+### R-CMPD-009 Invalid diff option and hostile path rejection
+
+- **Story:** US-13
+- **Statement:** If file diff or hex diff receives invalid numeric or boolean bounds (non-positive window or max-bytes, boolean passed as integer, negative offset, negative or oversized context lines) or empty, whitespace-only, or NUL-containing paths, then the system shall return a structured error result with zero bytes read and without raising an unhandled exception.
+- **Pass threshold:** 5/5 hostile paths, negative offset, zero and bool window, oversized window cap, and negative context cases
+- **Negative control:** a mutant that accepts negative offsets or non-positive window sizes without returning a structured error result
+
+### R-CMPE-001 Self-contained XSS-safe HTML Side-by-Side compare report
+
+- **Story:** US-15
+- **Statement:** When a folder comparison or file diff is exported as `html`, the system shall generate a standalone offline HTML document containing zero external resource URLs and zero script tags, summary counts, filtered comparison rows, optional bounded inline file diffs with intra-line spans sliced before entity escaping, and full HTML entity escaping across all filenames, paths, error messages, and file contents.
+- **Pass threshold:** 5/5 offline zero-CDN and zero-script check, summary counts, scope filtering, optional inline diff, and XSS script-tag escaping cases
+- **Negative control:** a mutant that emits unescaped script tags from hostile filenames or file lines into HTML output
+
+### R-CMPE-002 Markdown compare report generation
+
+- **Story:** US-15
+- **Statement:** When a folder comparison or file diff is exported as `markdown`, the system shall generate a structured Markdown report with newline-sanitized root header metadata, status summary table, pipe-and-HTML-escaped row table honoring the selected scope filter, and optional dynamically-fenced unified diff blocks for changed text files.
+- **Pass threshold:** 4/4 header metadata, status summary, pipe-and-HTML escaping in filenames, and optional inline diff block cases
+- **Negative control:** a mutant that fails to escape pipe characters in filenames or omits rows from the Markdown table
+
+### R-CMPE-003 RFC-4180 CSV export with spreadsheet formula-injection neutralization
+
+- **Story:** US-15
+- **Statement:** When a folder comparison is exported as `csv`, the system shall write UTF-8 RFC-4180 CSV rows carrying canonical columns (`rel_path`, `status`, `phase`, `left_size`, `right_size`, `left_mtime`, `right_mtime`, `left_kind`, `right_kind`, `is_binary_hint`, `error`) and neutralize spreadsheet formula triggers (`=`, `+`, `-`, `@`, tab, CR, LF, including after leading whitespace) on all string cells by prefixing a single quote.
+- **Pass threshold:** 5/5 header schema, round-trip CSV parsing, formula-trigger and leading-whitespace neutralization, scope filtering, and clean-cell preservation cases
+- **Negative control:** a mutant that writes raw formula-prefixed filenames into CSV cells without formula-injection neutralization
+
+### R-CMPE-004 Git-apply-compatible Unified patch export
+
+- **Story:** US-15
+- **Statement:** When a folder comparison or file diff is exported as `unified_diff`, the system shall generate `git apply`-compatible unified patch headers (`--- a/<rel_path>` and `+++ b/<rel_path>`, with `/dev/null` for one-sided text files) and valid `@@` hunks for changed text files, emit header notices skipping binary or oversized files without crashing, and sanitize CR, LF, NUL, and tab characters in header paths.
+- **Pass threshold:** 5/5 multi-file unified patch format, one-sided `/dev/null` patch, single-file diff patch, binary-file skip notice, and hostile-filename sanitization cases
+- **Negative control:** a mutant that omits unified patch file headers or crashes on binary files during unified patch export
+
+### R-CMPE-005 Atomic temp-file write and symlink, special-file, and device-name refusal
+
+- **Story:** US-15
+- **Statement:** When writing any exported compare report to a destination path, the system shall refuse empty, NUL-containing, trailing-separator, directory, symbolic-link, non-regular special-file, or Windows reserved device-name destinations without modifying the target, write full UTF-8 bytes to a sibling temporary file with clean error cleanup, and commit via atomic replace returning exact written byte count and absolute path.
+- **Pass threshold:** 6/6 atomic write success, bare relative path, symlink refusal without prior resolve, directory and trailing-slash refusal, special-file refusal, and temp-file cleanup on write error cases
+- **Negative control:** a mutant that overwrites a symbolic-link target or writes directly to the destination file without atomic replace
+
+### R-CMPE-006 Scope selection, inline-diff byte budget, and deterministic sanitized export naming
+
+- **Story:** US-15
+- **Statement:** When exporting a folder comparison with scope `diff_only` (all non-`same` rows) or `all` and optional inline diffs, the system shall export only rows matching the selected scope, cap embedded inline diffs at the configured per-file and total rendered UTF-8 byte budgets, and produce a sanitized deterministic default filename sanitizing roots and timestamp without path traversal or reserved device names.
+- **Pass threshold:** 5/5 diff-only versus all scope, total inline budget cap, root and timestamp traversal sanitization, empty-root fallback, and format extension mapping cases
+- **Negative control:** a mutant that ignores `diff_only` scope or embeds inline diffs past the configured total inline byte budget or leaves traversal characters in the suggested filename
+
+### R-CMPE-007 Invalid export format, scope, dual-source, and budget rejection
+
+- **Story:** US-15
+- **Statement:** If export is invoked with an unknown format, unknown scope, invalid inline budget, invalid nested diff options, missing source compare result, or both folder and file results supplied simultaneously, then the system shall return a structured error outcome without creating or modifying any file on disk and without raising an unhandled exception.
+- **Pass threshold:** 6/6 unknown format, unknown scope, negative and bool budget, missing source, dual-source rejection, and zero disk writes on rejection cases
+- **Negative control:** a mutant that accepts an unknown export format or dual source without returning a structured error outcome
+
+## V2.2 INC-3 — Interactive Option A Classic Modal Compare TUI (14 requirements)
+
+### R-CMPU-001 Smart compare launch from Dual Split, two marked items, or picker modal
+
+- **Story:** US-14
+- **Statement:** When the operator invokes compare via the `C` shortcut or command palette with no modal or text input focused, the system shall launch folder comparison automatically for two marked folders or active Dual Split folders, launch direct file comparison automatically for two marked files, or open the compare path picker modal pre-filled with the active folder.
+- **Pass threshold:** 4/4 two-marked-folders, two-marked-files, Dual Split auto-pair, and picker-fallback cases
+- **Negative control:** a mutant that always opens the picker modal and ignores active Dual Split folders and two marked items
+
+### R-CMPU-002 Compare launch guards and picker modal hostile-path validation
+
+- **Story:** US-14
+- **Statement:** If the operator invokes the `C` shortcut with a modal or text input focused, or submits empty, missing, NUL-containing, or mismatched file-versus-folder paths in the compare path picker modal, then the system shall block compare launch and display a sanitized inline validation error without modifying files or crashing.
+- **Pass threshold:** 5/5 modal guard, input-focus guard, missing path, NUL path, and file-versus-folder mismatch cases
+- **Negative control:** a mutant that launches compare while a text input is focused or accepts mismatched file-and-folder paths in the picker
+
+### R-CMPU-003 Progressive background folder comparison with cancellation and generation guard
+
+- **Story:** US-14
+- **Statement:** When folder comparison starts, changes mode, or refreshes in the compare workbench, the system shall execute folder scanning off the UI thread with live progress updates, discard stale worker results from superseded generations, and cancel active workers cooperatively on `Esc`, re-run, or screen unmount without leaking background threads.
+- **Pass threshold:** 4/4 progressive completion, mid-scan `Esc` cancellation, stale-generation discard, and unmount cleanup cases
+- **Negative control:** a mutant that accepts stale generation worker results or ignores the cancellation event on `Esc`
+
+### R-CMPU-004 Option A symmetric folder table, responsive column tucking, and escape sanitization
+
+- **Story:** US-14
+- **Statement:** When rendering folder comparison results in the compare workbench, the system shall display the Option A symmetric `Left | Status | Right` table with status badges, sizes, and modified dates on wide desktop viewports (`>= 140` columns), automatically tuck modified dates on narrower laptop viewports (`<= 120` columns) with zero line wrapping or horizontal overflow, and sanitize all displayed filenames and error messages against terminal escape sequences.
+- **Pass threshold:** 4/4 wide 150x44 layout, laptop 120x34 column tucking, zero-overflow cell bounds, and ANSI/OSC filename sanitization cases
+- **Negative control:** a mutant that keeps modified dates uncompressed at narrow width causing overflow or emits raw ANSI escape sequences in table rows
+
+### R-CMPU-005 Folder status filter chips, inline path filter, mode cycling, and re-compare
+
+- **Story:** US-14
+- **Statement:** When the operator activates a status filter key (`1` All, `2` Diff, `3` Left, `4` Right, `5` Same, `6` Links/Errors) or clickable header filter chip, types in the `/` inline path filter, cycles compare mode (`m`), or refreshes (`r`), the system shall update visible folder rows deterministically without re-reading disk for filter changes, suppress single-key navigation shortcuts during inline filter text entry, and clamp cursor bounds cleanly on empty matches.
+- **Pass threshold:** 6/6 status filter keys, header chip click, `/` substring filter, input-focus shortcut suppression, `m` mode cycle, and empty-filter cursor safety cases
+- **Negative control:** a mutant that ignores the active status filter or fires single-key shortcuts while typing inside the inline filter input
+
+### R-CMPU-006 Option A Side-by-Side and Unified text diff with viewport-lazy intra-line highlights
+
+- **Story:** US-14
+- **Statement:** When the operator opens a compared text file pair from the folder table or direct two-file launch, the system shall run text diff off the UI thread, render Option A full-width Side-by-Side rows with `u` Unified toggle and `w`/`i`/`l` (whitespace, case, EOL) re-diff toggles, compute intra-line highlight spans lazily strictly for visible viewport rows, and return to the folder table on `Esc` or dismiss on direct two-file launch.
+- **Pass threshold:** 6/6 side-by-side render, `u` unified toggle, `w`/`i`/`l` option toggles, viewport-lazy span cap on large file, folder drill-back `Esc`, and direct-file dismiss cases
+- **Negative control:** a mutant that computes intra-line spans eagerly for every row of a multi-thousand-line file or ignores the `u` unified toggle
+
+### R-CMPU-007 Bounded 64 KB Binary Hex Diff view, automatic binary routing, and offset paging
+
+- **Story:** US-14
+- **Statement:** When a compared file pair classifies as binary or oversized or the operator toggles Hex Diff (`h`), the system shall render a bounded 64 KB 16-byte-aligned Hex Diff view showing offset, left and right hex bytes, per-byte diff highlights, and printable ASCII projections with `PgUp` and `PgDn` window paging without reading the full file into memory.
+- **Pass threshold:** 5/5 automatic binary routing, automatic oversized routing, manual `h` toggle, 64 KB window paging, and per-byte diff highlight cases
+- **Negative control:** a mutant that fails to switch binary files to Hex Diff or breaks 64 KB window paging offsets
+
+### R-CMPU-008 Hunk navigation and cancellable binary diff offset jumping
+
+- **Story:** US-14
+- **Statement:** When the operator presses `]` or `[` in text File Diff or Binary Hex Diff mode, the system shall jump to the next or previous text hunk start row or 16-byte aligned differing binary offset via a cancellable chunked scan, scroll the target row into view, and display a non-crashing boundary notice on zero hunks or identical remaining bytes.
+- **Pass threshold:** 5/5 text next/prev hunk jump, zero-hunk safety, binary forward jump, binary backward exclusive jump, and identical-tail boundary notice cases
+- **Negative control:** a mutant that fails to advance the viewport on `]` or raises an index error on a zero-hunk file
+
+### R-CMPU-009 Reviewed folder-level Left-to-Right and Right-to-Left safe copy
+
+- **Story:** US-14
+- **Statement:** When the operator triggers folder-level copy (`>` left-to-right or `<` right-to-left) on a regular file or directory row, the system shall present an explicit pre-flight review dialog showing source, destination, collision status, and transfer policy without creating directories before commit, refuse symbolic links, symlink destination targets, error rows, type mismatches, and missing-source rows with a status notice, execute atomic non-symlink-following file copy on commit, and trigger re-compare on committed writes.
+- **Pass threshold:** 6/6 L-to-R copy review commit, R-to-L copy review commit, cancel writes zero bytes or dirs, collision policy handling, symlink source and destination refusal, and missing-source refusal cases
+- **Negative control:** a mutant that copies files immediately without pre-flight confirmation or overwrites a symbolic-link target during folder copy
+
+### R-CMPU-010 Confirmed single-hunk copy in File Diff mode
+
+- **Story:** US-14
+- **Statement:** When the operator triggers single-hunk copy (`>` left-to-right or `<` right-to-left) on a hunk in text File Diff mode, the system shall require explicit confirmation before executing atomic single-hunk splice, re-diff immediately and mark the session modified on success, and surface stale-edit or symlink refusal errors cleanly without modifying either file.
+- **Pass threshold:** 5/5 L-to-R confirmed hunk splice, R-to-L confirmed hunk splice, cancel writes zero bytes, stale-edit refusal error, and non-text/zero-hunk refusal cases
+- **Negative control:** a mutant that applies hunk copy without confirmation or ignores stale-edit refusal errors
+
+### R-CMPU-011 Export Report modal entrypoints across folder and file diff views
+
+- **Story:** US-15
+- **Statement:** When the operator presses `E` or `Ctrl+E` or left-clicks the compare header `[E Export]` chip from a loaded folder comparison or file diff with no text input focused, the system shall open the Option A centered Export Report modal bound to the active comparison result, and display a non-blocking notice during an active scan without opening a partial export.
+- **Pass threshold:** 5/5 `E` key in folder view, `Ctrl+E` key in file diff view, clickable header `[E Export]` chip, text-input guard, and active-scan busy guard cases
+- **Negative control:** a mutant that ignores the header `[E Export]` chip click or opens the export modal during an incomplete scan
+
+### R-CMPU-012 Centered Export Report modal format, scope, inline-diff, and clipboard path copy
+
+- **Story:** US-15
+- **Statement:** When the Option A centered Export Report modal is open, the system shall allow choosing `HTML`, `Markdown`, `CSV` (folder comparisons only), or `Unified .diff`, toggling `diff_only` versus `all` scope and inline diff embedding, auto-suggesting a sanitized output filename whose extension updates with the selected format, and writing the report atomically off the UI thread on `Enter` or exporting and copying the output path to clipboard on `y`.
+- **Pass threshold:** 6/6 all 4 formats from folder compare, CSV disabled notice in single-file mode, scope and inline toggles, extension auto-tracking, atomic `Enter` export, and `y` export-plus-clipboard copy cases
+- **Negative control:** a mutant that writes the wrong format or leaves the previous format extension stale after switching formats in the export modal
+
+### R-CMPU-013 Hostile export destination refusal inside Export Report modal
+
+- **Story:** US-15
+- **Statement:** If the operator submits an export destination pointing to a symbolic link, existing directory, missing parent directory, reserved device name, or empty path inside the Export Report modal, then the system shall keep the modal open, display the sanitized refusal error inline, and leave any existing file or symlink target untouched.
+- **Pass threshold:** 5/5 symlink refusal, directory refusal, missing-parent refusal, empty-path refusal, and target-untouched invariant cases
+- **Negative control:** a mutant that dismisses the modal silently on export failure or overwrites a symbolic-link target from the export modal
+
+### R-CMPU-014 Non-intrusive shell discoverability cues and post-edit active-pane rescan
+
+- **Story:** US-14
+- **Statement:** When two items are marked in the main workbench, the command palette is queried, or the compare workbench closes after committed file or hunk writes, the system shall surface the `C` Compare shortcut cue without overflowing the key legend bar or altering existing top-bar action chip counts, and trigger an active-pane rescan to reflect committed writes.
+- **Pass threshold:** 4/4 two-marked `C Cmp` legend cue with zero overflow, command palette entry, top-bar 2-chip preservation, and post-modify rescan trigger cases
+- **Negative control:** a mutant that skips the active-pane rescan after modified compare exit or overflows the key legend bar with the compare cue
