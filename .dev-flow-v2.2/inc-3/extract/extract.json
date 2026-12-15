@@ -1,0 +1,2625 @@
+{
+  "marks": [
+    {
+      "name": "suggest_export_filename",
+      "reqs": [
+        "R-CMPE-006"
+      ],
+      "file": "src/folio/compare_export.py",
+      "line": 196,
+      "def": {
+        "qualname": "suggest_export_filename",
+        "line": 197,
+        "params": [
+          {
+            "name": "left_root",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "right_root",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "fmt",
+            "type": "str",
+            "default": "'html'"
+          },
+          {
+            "name": "timestamp",
+            "type": "str | None",
+            "default": "None"
+          }
+        ],
+        "returns": "str"
+      }
+    },
+    {
+      "name": "render_compare_html",
+      "reqs": [
+        "R-CMPE-001",
+        "R-CMPE-006"
+      ],
+      "file": "src/folio/compare_export.py",
+      "line": 614,
+      "def": {
+        "qualname": "render_compare_html",
+        "line": 615,
+        "params": [
+          {
+            "name": "folder_result",
+            "type": "FolderCompareResult | None",
+            "default": "None"
+          },
+          {
+            "name": "file_result",
+            "type": "FileDiffResult | None",
+            "default": "None"
+          },
+          {
+            "name": "options",
+            "type": "ExportOptions | None",
+            "default": "None"
+          }
+        ],
+        "returns": "tuple[str, int, int, int]"
+      }
+    },
+    {
+      "name": "render_compare_markdown",
+      "reqs": [
+        "R-CMPE-002",
+        "R-CMPE-006"
+      ],
+      "file": "src/folio/compare_export.py",
+      "line": 891,
+      "def": {
+        "qualname": "render_compare_markdown",
+        "line": 892,
+        "params": [
+          {
+            "name": "folder_result",
+            "type": "FolderCompareResult | None",
+            "default": "None"
+          },
+          {
+            "name": "file_result",
+            "type": "FileDiffResult | None",
+            "default": "None"
+          },
+          {
+            "name": "options",
+            "type": "ExportOptions | None",
+            "default": "None"
+          }
+        ],
+        "returns": "tuple[str, int, int, int]"
+      }
+    },
+    {
+      "name": "render_compare_csv",
+      "reqs": [
+        "R-CMPE-003",
+        "R-CMPE-006"
+      ],
+      "file": "src/folio/compare_export.py",
+      "line": 1115,
+      "def": {
+        "qualname": "render_compare_csv",
+        "line": 1116,
+        "params": [
+          {
+            "name": "folder_result",
+            "type": "FolderCompareResult",
+            "default": null
+          },
+          {
+            "name": "options",
+            "type": "ExportOptions | None",
+            "default": "None"
+          }
+        ],
+        "returns": "tuple[str, int]"
+      }
+    },
+    {
+      "name": "render_compare_unified_diff",
+      "reqs": [
+        "R-CMPE-004",
+        "R-CMPE-006"
+      ],
+      "file": "src/folio/compare_export.py",
+      "line": 1210,
+      "def": {
+        "qualname": "render_compare_unified_diff",
+        "line": 1211,
+        "params": [
+          {
+            "name": "folder_result",
+            "type": "FolderCompareResult | None",
+            "default": "None"
+          },
+          {
+            "name": "file_result",
+            "type": "FileDiffResult | None",
+            "default": "None"
+          },
+          {
+            "name": "options",
+            "type": "ExportOptions | None",
+            "default": "None"
+          }
+        ],
+        "returns": "tuple[str, int, int, int]"
+      }
+    },
+    {
+      "name": "export_compare_report",
+      "reqs": [
+        "R-CMPE-001",
+        "R-CMPE-002",
+        "R-CMPE-003",
+        "R-CMPE-004",
+        "R-CMPE-005",
+        "R-CMPE-006",
+        "R-CMPE-007"
+      ],
+      "file": "src/folio/compare_export.py",
+      "line": 1536,
+      "def": {
+        "qualname": "export_compare_report",
+        "line": 1537,
+        "params": [
+          {
+            "name": "output_path",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "folder_result",
+            "type": "FolderCompareResult | None",
+            "default": "None"
+          },
+          {
+            "name": "file_result",
+            "type": "FileDiffResult | None",
+            "default": "None"
+          },
+          {
+            "name": "options",
+            "type": "ExportOptions | None",
+            "default": "None"
+          }
+        ],
+        "returns": "ExportResult"
+      }
+    },
+    {
+      "name": "compare_text_files",
+      "reqs": [
+        "R-CMPD-001",
+        "R-CMPD-002",
+        "R-CMPD-004",
+        "R-CMPD-009"
+      ],
+      "file": "src/folio/compare_file.py",
+      "line": 582,
+      "def": {
+        "qualname": "compare_text_files",
+        "line": 583,
+        "params": [
+          {
+            "name": "left_path",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "right_path",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "options",
+            "type": "FileDiffOptions | None",
+            "default": "None"
+          }
+        ],
+        "returns": "FileDiffResult"
+      }
+    },
+    {
+      "name": "compute_intraline_spans",
+      "reqs": [
+        "R-CMPD-003"
+      ],
+      "file": "src/folio/compare_file.py",
+      "line": 892,
+      "def": {
+        "qualname": "compute_intraline_spans",
+        "line": 893,
+        "params": [
+          {
+            "name": "left_text",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "right_text",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "max_chars",
+            "type": "int",
+            "default": "DEFAULT_MAX_INTRALINE_CHARS"
+          }
+        ],
+        "returns": "tuple[tuple[tuple[int, int], ...], tuple[tuple[int, int], ...]]"
+      }
+    },
+    {
+      "name": "format_unified_diff",
+      "reqs": [
+        "R-CMPD-007"
+      ],
+      "file": "src/folio/compare_file.py",
+      "line": 996,
+      "def": {
+        "qualname": "format_unified_diff",
+        "line": 997,
+        "params": [
+          {
+            "name": "result",
+            "type": "FileDiffResult",
+            "default": null
+          },
+          {
+            "name": "context_lines",
+            "type": "int | None",
+            "default": "None"
+          },
+          {
+            "name": "left_label",
+            "type": "str | None",
+            "default": "None"
+          },
+          {
+            "name": "right_label",
+            "type": "str | None",
+            "default": "None"
+          }
+        ],
+        "returns": "tuple[str, ...]"
+      }
+    },
+    {
+      "name": "step_hunk_index",
+      "reqs": [
+        "R-CMPD-007"
+      ],
+      "file": "src/folio/compare_file.py",
+      "line": 1120,
+      "def": {
+        "qualname": "step_hunk_index",
+        "line": 1121,
+        "params": [
+          {
+            "name": "hunks",
+            "type": "Sequence[FileDiffHunk]",
+            "default": null
+          },
+          {
+            "name": "current_row",
+            "type": "int",
+            "default": null
+          },
+          {
+            "name": "direction",
+            "type": "str",
+            "default": "'next'"
+          },
+          {
+            "name": "wrap",
+            "type": "bool",
+            "default": "True"
+          }
+        ],
+        "returns": "int | None"
+      }
+    },
+    {
+      "name": "compare_binary_window",
+      "reqs": [
+        "R-CMPD-005",
+        "R-CMPD-009"
+      ],
+      "file": "src/folio/compare_file.py",
+      "line": 1149,
+      "def": {
+        "qualname": "compare_binary_window",
+        "line": 1150,
+        "params": [
+          {
+            "name": "left_path",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "right_path",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "offset",
+            "type": "int",
+            "default": "0"
+          },
+          {
+            "name": "window_bytes",
+            "type": "int",
+            "default": "DEFAULT_HEX_WINDOW_BYTES"
+          },
+          {
+            "name": "follow_symlinks",
+            "type": "bool",
+            "default": "False"
+          }
+        ],
+        "returns": "HexDiffResult"
+      }
+    },
+    {
+      "name": "find_next_binary_diff_offset",
+      "reqs": [
+        "R-CMPD-006",
+        "R-CMPD-009"
+      ],
+      "file": "src/folio/compare_file.py",
+      "line": 1345,
+      "def": {
+        "qualname": "find_next_binary_diff_offset",
+        "line": 1346,
+        "params": [
+          {
+            "name": "left_path",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "right_path",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "start_offset",
+            "type": "int",
+            "default": "0"
+          },
+          {
+            "name": "direction",
+            "type": "str",
+            "default": "'next'"
+          },
+          {
+            "name": "chunk_bytes",
+            "type": "int",
+            "default": "DEFAULT_BINARY_SCAN_CHUNK"
+          },
+          {
+            "name": "follow_symlinks",
+            "type": "bool",
+            "default": "False"
+          },
+          {
+            "name": "cancel_event",
+            "type": "threading.Event | None",
+            "default": "None"
+          }
+        ],
+        "returns": "int | None"
+      }
+    },
+    {
+      "name": "apply_hunk_copy",
+      "reqs": [
+        "R-CMPD-008"
+      ],
+      "file": "src/folio/compare_file.py",
+      "line": 1483,
+      "def": {
+        "qualname": "apply_hunk_copy",
+        "line": 1484,
+        "params": [
+          {
+            "name": "diff_result",
+            "type": "FileDiffResult",
+            "default": null
+          },
+          {
+            "name": "hunk_id",
+            "type": "int",
+            "default": null
+          },
+          {
+            "name": "direction",
+            "type": "str",
+            "default": null
+          }
+        ],
+        "returns": "HunkCopyResult"
+      }
+    },
+    {
+      "name": "_sanitize_error_text",
+      "reqs": [
+        "R-CMPF-008"
+      ],
+      "file": "src/folio/compare_folder.py",
+      "line": 326,
+      "def": {
+        "qualname": "_sanitize_error_text",
+        "line": 327,
+        "params": [
+          {
+            "name": "exc",
+            "type": "BaseException | str",
+            "default": null
+          }
+        ],
+        "returns": "str"
+      }
+    },
+    {
+      "name": "_validate_options",
+      "reqs": [
+        "R-CMPF-016"
+      ],
+      "file": "src/folio/compare_folder.py",
+      "line": 346,
+      "def": {
+        "qualname": "_validate_options",
+        "line": 347,
+        "params": [
+          {
+            "name": "options",
+            "type": "FolderCompareOptions",
+            "default": null
+          }
+        ],
+        "returns": "str | None"
+      }
+    },
+    {
+      "name": "_validate_root_dir",
+      "reqs": [
+        "R-CMPF-002",
+        "R-CMPF-015"
+      ],
+      "file": "src/folio/compare_folder.py",
+      "line": 394,
+      "def": {
+        "qualname": "_validate_root_dir",
+        "line": 395,
+        "params": [
+          {
+            "name": "path",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "is_remote_fn",
+            "type": "Callable[[str | Path], bool] | None",
+            "default": "None"
+          }
+        ],
+        "returns": "tuple[str | None, bool, str | None]"
+      }
+    },
+    {
+      "name": "_walk_tree_entries",
+      "reqs": [
+        "R-CMPF-001",
+        "R-CMPF-007",
+        "R-CMPF-008",
+        "R-CMPF-009",
+        "R-CMPF-010",
+        "R-CMPF-012"
+      ],
+      "file": "src/folio/compare_folder.py",
+      "line": 474,
+      "def": {
+        "qualname": "_walk_tree_entries",
+        "line": 475,
+        "params": [
+          {
+            "name": "root",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "side",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "options",
+            "type": "FolderCompareOptions",
+            "default": null
+          },
+          {
+            "name": "cancel_event",
+            "type": "threading.Event | None",
+            "default": "None"
+          },
+          {
+            "name": "on_discover",
+            "type": "Callable[[int], None] | None",
+            "default": "None"
+          }
+        ],
+        "returns": "tuple[dict[str, _ScannedEntry], tuple[FolderCompareRow, ...], set[str], bool, bool]"
+      }
+    },
+    {
+      "name": "_compare_file_pair",
+      "reqs": [
+        "R-CMPF-003",
+        "R-CMPF-004",
+        "R-CMPF-005",
+        "R-CMPF-006",
+        "R-CMPF-007",
+        "R-CMPF-008",
+        "R-CMPF-010",
+        "R-CMPF-014"
+      ],
+      "file": "src/folio/compare_folder.py",
+      "line": 955,
+      "def": {
+        "qualname": "_compare_file_pair",
+        "line": 956,
+        "params": [
+          {
+            "name": "rel_path",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "left",
+            "type": "_ScannedEntry",
+            "default": null
+          },
+          {
+            "name": "right",
+            "type": "_ScannedEntry",
+            "default": null
+          },
+          {
+            "name": "options",
+            "type": "FolderCompareOptions",
+            "default": null
+          },
+          {
+            "name": "cancel_event",
+            "type": "threading.Event | None",
+            "default": "None"
+          }
+        ],
+        "returns": "tuple[FolderCompareRow | None, int, bool]"
+      }
+    },
+    {
+      "name": "compare_folders",
+      "reqs": [
+        "R-CMPF-001",
+        "R-CMPF-002",
+        "R-CMPF-003",
+        "R-CMPF-004",
+        "R-CMPF-005",
+        "R-CMPF-006",
+        "R-CMPF-007",
+        "R-CMPF-008",
+        "R-CMPF-009",
+        "R-CMPF-010",
+        "R-CMPF-011",
+        "R-CMPF-012",
+        "R-CMPF-014",
+        "R-CMPF-015",
+        "R-CMPF-016"
+      ],
+      "file": "src/folio/compare_folder.py",
+      "line": 1313,
+      "def": {
+        "qualname": "compare_folders",
+        "line": 1314,
+        "params": [
+          {
+            "name": "left_root",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "right_root",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "options",
+            "type": "FolderCompareOptions | None",
+            "default": "None"
+          },
+          {
+            "name": "cancel_event",
+            "type": "threading.Event | None",
+            "default": "None"
+          },
+          {
+            "name": "on_progress",
+            "type": "Callable[[FolderCompareProgress], None] | None",
+            "default": "None"
+          },
+          {
+            "name": "is_remote_fn",
+            "type": "Callable[[str | Path], bool] | None",
+            "default": "None"
+          }
+        ],
+        "returns": "FolderCompareResult"
+      }
+    },
+    {
+      "name": "filter_compare_rows",
+      "reqs": [
+        "R-CMPF-013"
+      ],
+      "file": "src/folio/compare_folder.py",
+      "line": 1977,
+      "def": {
+        "qualname": "filter_compare_rows",
+        "line": 1978,
+        "params": [
+          {
+            "name": "rows",
+            "type": "Sequence[FolderCompareRow]",
+            "default": null
+          },
+          {
+            "name": "kind",
+            "type": "str",
+            "default": "'all'"
+          },
+          {
+            "name": "query",
+            "type": "str",
+            "default": "''"
+          }
+        ],
+        "returns": "tuple[FolderCompareRow, ...]"
+      }
+    }
+  ],
+  "graph_nodes": [
+    {
+      "name": "FolderCompareOptions",
+      "reqs": [
+        "R-CMPF-003",
+        "R-CMPF-004",
+        "R-CMPF-005",
+        "R-CMPF-007",
+        "R-CMPF-009",
+        "R-CMPF-012",
+        "R-CMPF-015",
+        "R-CMPF-016"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "mode",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "edge_bytes",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "chunk_bytes",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "float",
+          "name": "mtime_tolerance_s",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "follow_symlinks",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[bool]",
+          "name": "case_sensitive",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "tuple[str,...]",
+          "name": "exclude_patterns",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "max_depth",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "max_entries",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "max_workers",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "float",
+          "name": "progress_interval_s",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "FolderCompareOptions"
+        ],
+        "raw": "FolderCompareOptions"
+      },
+      "module": "src/folio/compare_folder.py",
+      "examples": [
+        "(T-301) `FolderCompareOptions()` -> `mode=\"fast\"`, `edge_bytes=4096`, `chunk_bytes=65536`, `follow_symlinks=False`, `max_workers=4`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "immutable configuration contract holding compare mode, bounded edge and chunk sizes, timestamp tolerance, symlink policy, case sensitivity, exclude globs, traversal caps, and worker concurrency bounds",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolderCompareOptions"
+    },
+    {
+      "name": "FolderCompareRow",
+      "reqs": [
+        "R-CMPF-001",
+        "R-CMPF-003",
+        "R-CMPF-004",
+        "R-CMPF-005",
+        "R-CMPF-006",
+        "R-CMPF-007",
+        "R-CMPF-008",
+        "R-CMPF-012",
+        "R-CMPF-014"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "rel_path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "status",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "phase",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[str]",
+          "name": "left_path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[str]",
+          "name": "right_path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[int]",
+          "name": "left_size",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[int]",
+          "name": "right_size",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[float]",
+          "name": "left_mtime",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[float]",
+          "name": "right_mtime",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[str]",
+          "name": "left_kind",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[str]",
+          "name": "right_kind",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "is_dir",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "is_link",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "is_binary_hint",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[str]",
+          "name": "error",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "FolderCompareRow"
+        ],
+        "raw": "FolderCompareRow"
+      },
+      "module": "src/folio/compare_folder.py",
+      "examples": [
+        "(T-302) paired differing binary file -> `rel_path=\"fw/app.bin\"`, `status=\"diff_content\"`, `phase=\"edge-4K\"`, `left_kind=\"file\"`, `right_kind=\"file\"`, `is_binary_hint=True`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "immutable aligned comparison row carrying forward-slash relative path, status, detection phase, per-side paths, sizes, timestamps, per-side entry kinds, link/dir/binary flags, and sanitized error detail",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolderCompareRow"
+    },
+    {
+      "name": "FolderCompareProgress",
+      "reqs": [
+        "R-CMPF-011"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "phase",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "discovered_entries",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "verified_pairs",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "total_pairs",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "bytes_read",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "zero_byte_skipped",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "FolderCompareProgress"
+        ],
+        "raw": "FolderCompareProgress"
+      },
+      "module": "src/folio/compare_folder.py",
+      "examples": [
+        "(T-303) progress update mid-verify -> `phase=\"verify\"`, `verified_pairs=5`, `total_pairs=10`, `bytes_read=16384`, `zero_byte_skipped=4`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "immutable monotonic progress snapshot emitted on the orchestrator thread during discovery, verification, and completion with 0 <= zero_byte_skipped <= verified_pairs <= total_pairs",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolderCompareProgress"
+    },
+    {
+      "name": "FolderCompareResult",
+      "reqs": [
+        "R-CMPF-001",
+        "R-CMPF-002",
+        "R-CMPF-009",
+        "R-CMPF-010",
+        "R-CMPF-011",
+        "R-CMPF-016"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "left_root",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "right_root",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "mode",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "tuple[FolderCompareRow,...]",
+          "name": "rows",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "dict[str,int]",
+          "name": "counts",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "bytes_read",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "zero_byte_skipped",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "float",
+          "name": "elapsed_s",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "effective_workers",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "truncated",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "cancelled",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[str]",
+          "name": "error",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "FolderCompareResult"
+        ],
+        "raw": "FolderCompareResult"
+      },
+      "module": "src/folio/compare_folder.py",
+      "examples": [
+        "(T-304) invalid root or invalid option -> `rows=()`, `bytes_read=0`, `error=\"<reason>\"`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "immutable comparison outcome carrying deterministically sorted rows, exact per-status counts, byte and skip telemetry, elapsed duration, effective worker count, truncation/cancellation flags, and top-level error",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolderCompareResult"
+    },
+    {
+      "name": "_sanitize_error_text",
+      "reqs": [
+        "R-CMPF-008"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "BaseException|str",
+          "name": "exc",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "str"
+        ],
+        "raw": "str"
+      },
+      "module": "src/folio/compare_folder.py",
+      "examples": [
+        "(T-305) `PermissionError(\"denied \\x1b[31mred\\x1b[0m\\x1b]0;t\\x07\\r\\nfoo\")` -> `\"denied red foo\"`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "strips OSC, DCS, CSI, 2-byte ESC sequences, and C0/C1 control characters from error strings, collapses whitespace, and caps length at 200 chars",
+      "volatile": [],
+      "oracle": [],
+      "key": "_sanitize_error_text"
+    },
+    {
+      "name": "_validate_options",
+      "reqs": [
+        "R-CMPF-016"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "FolderCompareOptions",
+          "name": "options",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "str?"
+        ],
+        "raw": "str?"
+      },
+      "module": "src/folio/compare_folder.py",
+      "examples": [
+        "(T-311) `FolderCompareOptions(chunk_bytes=0)` or `mode=\"bogus\"` or `mtime_tolerance_s=float(\"nan\")` -> non-empty error string; defaults -> `None`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "validates compare mode, chunk_bytes (1..16 MiB), edge_bytes (0..16 MiB), max_depth (>=0), max_entries (>=1), max_workers (>=1), and finite non-negative time tolerances, returning a sanitized error string on violation or None when valid",
+      "volatile": [],
+      "oracle": [],
+      "key": "_validate_options"
+    },
+    {
+      "name": "_validate_root_dir",
+      "reqs": [
+        "R-CMPF-002",
+        "R-CMPF-015"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[Callable]",
+          "name": "is_remote_fn",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "tuple[str?,bool,str?]"
+        ],
+        "raw": "tuple[str?,bool,str?]"
+      },
+      "module": "src/folio/compare_folder.py",
+      "examples": [
+        "(T-306) `\"\"`, `\"   \"`, `\"/tmp\\x00a\"`, `\"~no_such_user_zz999\"`, missing dir, or file -> `(None, False, \"<reason>\")`; device-UNC or remote mount -> `(root, True, None)`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "validates a comparison root against empty, whitespace, NUL, unexpandable tilde, missing, non-directory, and permission-denied errors while classifying UNC, device-UNC, padded-UNC, Linux remote mounts, symlinked remote ancestors, and failing remote probes fail-closed as remote without raising",
+      "volatile": [],
+      "oracle": [],
+      "key": "_validate_root_dir"
+    },
+    {
+      "name": "_walk_tree_entries",
+      "reqs": [
+        "R-CMPF-001",
+        "R-CMPF-007",
+        "R-CMPF-008",
+        "R-CMPF-009",
+        "R-CMPF-010",
+        "R-CMPF-012"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "root",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "side",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "FolderCompareOptions",
+          "name": "options",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[Event]",
+          "name": "cancel_event",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[Callable]",
+          "name": "on_discover",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "tuple[dict[str,_ScannedEntry],tuple[FolderCompareRow,...],set[str],bool,bool]"
+        ],
+        "raw": "tuple[dict[str,_ScannedEntry],tuple[FolderCompareRow,...],set[str],bool,bool]"
+      },
+      "module": "src/folio/compare_folder.py",
+      "examples": [
+        "(T-307) tree with symlink loop, FIFO special file, excluded `*.tmp`, colliding `A.txt`/`a.txt`, and unreadable subdir -> loop not descended, FIFO and unreadable subdir and colliding `a.txt` emitted as side-attributed `error` rows, `*.tmp` pruned"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "iteratively walks one directory tree with os.scandir without opening file contents, joins segments with \"/\", prunes case-aware exclude globs, records symlinks and NTFS reparse points without descending when disabled, seeds root inode or canonical path cycle guard when link-following is enabled, isolates special files and OS errors into side-attributed sanitized error rows counted toward per-tree max_entries, resolves same-side case-insensitive collisions deterministically, tracks errored dir keys, and honors max_depth and cancel_event",
+      "volatile": [],
+      "oracle": [],
+      "key": "_walk_tree_entries"
+    },
+    {
+      "name": "_compare_file_pair",
+      "reqs": [
+        "R-CMPF-003",
+        "R-CMPF-004",
+        "R-CMPF-005",
+        "R-CMPF-006",
+        "R-CMPF-007",
+        "R-CMPF-008",
+        "R-CMPF-010",
+        "R-CMPF-014"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "rel_path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "_ScannedEntry",
+          "name": "left",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "_ScannedEntry",
+          "name": "right",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "FolderCompareOptions",
+          "name": "options",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[Event]",
+          "name": "cancel_event",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "tuple[FolderCompareRow?,int,bool]"
+        ],
+        "raw": "tuple[FolderCompareRow?,int,bool]"
+      },
+      "module": "src/folio/compare_folder.py",
+      "examples": [
+        "(T-308) differing size -> `(\"diff_size\", \"size-0B\", bytes_read=0, zero_byte_skipped=True)`; 100 KB differing at tail -> `(\"diff_content\", \"edge-4K\", bytes_read<=16384)`; concurrent growth -> `(\"diff_size\", \"size-0B\")`; mid-stream cancel -> `(None, bytes_read, False)`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "executes 3-tier progressive comparison on a paired regular-file entry: symlink guard, Tier 0 zero-byte size/empty/mtime triage, descriptor-safe O_NOFOLLOW/O_NONBLOCK open with fstat S_ISREG and live size verification, Tier 1 4 KB head-and-tail edge probe with NUL binary hint, and Tier 2 bounded 64 KB short-circuit interior streaming with post-read size stability check, returning None row on mid-stream cancellation and isolating OS errors",
+      "volatile": [],
+      "oracle": [],
+      "key": "_compare_file_pair"
+    },
+    {
+      "name": "compare_folders",
+      "reqs": [
+        "R-CMPF-001",
+        "R-CMPF-002",
+        "R-CMPF-003",
+        "R-CMPF-004",
+        "R-CMPF-005",
+        "R-CMPF-006",
+        "R-CMPF-007",
+        "R-CMPF-008",
+        "R-CMPF-009",
+        "R-CMPF-010",
+        "R-CMPF-011",
+        "R-CMPF-012",
+        "R-CMPF-014",
+        "R-CMPF-015",
+        "R-CMPF-016"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "left_root",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "right_root",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[FolderCompareOptions]",
+          "name": "options",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[Event]",
+          "name": "cancel_event",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[Callable]",
+          "name": "on_progress",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[Callable]",
+          "name": "is_remote_fn",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "FolderCompareResult"
+        ],
+        "raw": "FolderCompareResult"
+      },
+      "module": "src/folio/compare_folder.py",
+      "examples": [
+        "(T-309) local V41 vs V42 folders -> sorted `rows`, exact `counts`, `bytes_read=0` for unchanged fast-mode pairs, `effective_workers=1` when `is_remote_fn` returns `True` or raises"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "orchestrates option and root validation, remote single-worker cap (capped at MAX_WORKERS_CAP locally), tree discovery, case-policy alignment with left-side display casing, exact segment-boundary type_mismatch and link-vs-dir pruning, empty-dir suppression on errored dirs, Tier 0 triage, bounded-window concurrent Tier 1/2 verification with cancel_futures shutdown, orchestrator-serialized exception-safe progress emission, deterministic tie-broken sorting, and exact aggregate telemetry",
+      "volatile": [],
+      "oracle": [],
+      "key": "compare_folders"
+    },
+    {
+      "name": "filter_compare_rows",
+      "reqs": [
+        "R-CMPF-013"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Sequence[FolderCompareRow]",
+          "name": "rows",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "kind",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "query",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "tuple[FolderCompareRow,...]"
+        ],
+        "raw": "tuple[FolderCompareRow,...]"
+      },
+      "module": "src/folio/compare_folder.py",
+      "examples": [
+        "(T-310) `filter_compare_rows(rows, kind=\"diff\", query=\"ctrl\")` -> returns only `diff_size`/`diff_content`/`type_mismatch` rows containing `\"ctrl\"` in original order; `kind=\"bogus\"` -> `()`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "filters comparison rows by canonical status category (`all`, `diff`, `left_only`, `right_only`, `same`, `link`, `error`, returning empty tuple for unrecognized kind) and optional case-insensitive relative-path substring without mutating input rows",
+      "volatile": [],
+      "oracle": [],
+      "key": "filter_compare_rows"
+    },
+    {
+      "name": "compare_text_files",
+      "reqs": [
+        "R-CMPD-001",
+        "R-CMPD-002",
+        "R-CMPD-004",
+        "R-CMPD-009"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "left_path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "right_path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[FileDiffOptions]",
+          "name": "options",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "FileDiffResult",
+        "names": [
+          "result"
+        ],
+        "raw": "FileDiffResult result"
+      },
+      "module": "src/folio/compare_file.py",
+      "examples": [
+        "(T-401) two C files differing in 2 blocks -> `status=\"ok\"`, `len(hunks)==2`; repeating 2000-line block finishes in `< 0.5s`; `ignore_whitespace=True` on indent edit -> `status=\"identical\"`; NUL bytes -> `status=\"binary\"`; size > `max_text_bytes` -> `status=\"oversized\"`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "validates options and paths, opens regular files descriptor-safely under max_text_bytes recording bytes_read and raw SHA-256 digests, rejects NUL binaries, oversized files, links, and special files, splits strictly on CRLF/LF/CR, normalizes line bodies by whitespace/case/EOL options, aligns lines via iterative unique-line anchor splitting with bounded block-area fallback, and returns deterministically paired FileDiffLine rows and 1-based FileDiffHunk spans",
+      "volatile": [],
+      "oracle": [],
+      "key": "compare_text_files"
+    },
+    {
+      "name": "compute_intraline_spans",
+      "reqs": [
+        "R-CMPD-003"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "left_text",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "right_text",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "max_chars",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "tuple[tuple[tuple[int,int],...],tuple[tuple[int,int],...]]",
+        "names": [
+          "spans"
+        ],
+        "raw": "tuple[tuple[tuple[int,int],...],tuple[tuple[int,int],...]] spans"
+      },
+      "module": "src/folio/compare_file.py",
+      "examples": [
+        "(T-402) `\"TORQUE_LIM_410\"` vs `\"TORQUE_LIM_420\"` -> `(((12, 13),), ((12, 13),))`; identical strings, bool `max_chars`, or length > `max_chars` -> `((), ())`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "lazily trims common prefix and suffix and computes bounded non-overlapping character highlight spans with area-cap O(L) fallback, returning empty tuples for identical strings or inputs exceeding max_chars",
+      "volatile": [],
+      "oracle": [],
+      "key": "compute_intraline_spans"
+    },
+    {
+      "name": "format_unified_diff",
+      "reqs": [
+        "R-CMPD-007"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "FileDiffResult",
+          "name": "result",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[int]",
+          "name": "context_lines",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[str]",
+          "name": "left_label",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[str]",
+          "name": "right_label",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "tuple[str,...]",
+        "names": [
+          "lines"
+        ],
+        "raw": "tuple[str,...] lines"
+      },
+      "module": "src/folio/compare_file.py",
+      "examples": [
+        "(T-403) pure insertion between lines 1 and 2 with `context_lines=0` -> header `@@ -1,0 +2,1 @@`; unterminated final line -> includes `\\ No newline at end of file`; identical result -> `()`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "formats git-apply-compatible unified diff headers with C-quoted special paths, merged context windows, accurate zero-count hunk arithmetic, and missing-trailing-newline markers, returning empty tuple on identical or non-ok results",
+      "volatile": [],
+      "oracle": [],
+      "key": "format_unified_diff"
+    },
+    {
+      "name": "step_hunk_index",
+      "reqs": [
+        "R-CMPD-007"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Sequence[FileDiffHunk]",
+          "name": "hunks",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "current_row",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "direction",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "wrap",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "Optional[int]",
+        "names": [
+          "target_row"
+        ],
+        "raw": "int? target_row"
+      },
+      "module": "src/folio/compare_file.py",
+      "examples": [
+        "(T-404) hunks at rows `(2, 10)` from `current_row=2`, `direction=\"next\"` -> `10`; empty hunks or `current_row=True` -> `None`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "validates strict-int current_row and direction, returns smallest row_start > current_row for next or largest row_start < current_row for prev with optional wraparound, and returns None on empty hunks or invalid inputs",
+      "volatile": [],
+      "oracle": [],
+      "key": "step_hunk_index"
+    },
+    {
+      "name": "compare_binary_window",
+      "reqs": [
+        "R-CMPD-005",
+        "R-CMPD-009"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "left_path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "right_path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "offset",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "window_bytes",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "follow_symlinks",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "HexDiffResult",
+        "names": [
+          "result"
+        ],
+        "raw": "HexDiffResult result"
+      },
+      "module": "src/folio/compare_file.py",
+      "examples": [
+        "(T-405) two 256 KB bins differing at `0x1008` with `offset=0x1000`, `window_bytes=64` -> `status=\"ok\"`, `bytes_read <= 128`, `rows[0].diff_mask[8] is True`; identical window -> `status=\"identical_window\"`; negative offset or bool `window_bytes` -> `status=\"error\"`, `bytes_read=0`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "validates strict-int bounds and paths, opens both files descriptor-safely with guaranteed FD cleanup, aligns offset to 16 bytes, reads at most window_bytes per file, and emits 16-byte HexDiffRow tuples with diff masks, safe ASCII projections, total sizes, changed byte count, and ok or identical_window status",
+      "volatile": [],
+      "oracle": [],
+      "key": "compare_binary_window"
+    },
+    {
+      "name": "find_next_binary_diff_offset",
+      "reqs": [
+        "R-CMPD-006",
+        "R-CMPD-009"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "left_path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "right_path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "start_offset",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "direction",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "chunk_bytes",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "follow_symlinks",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[Event]",
+          "name": "cancel_event",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "Optional[int]",
+        "names": [
+          "offset"
+        ],
+        "raw": "int? offset"
+      },
+      "module": "src/folio/compare_file.py",
+      "examples": [
+        "(T-406) 200 KB bins differing at `0x20005` -> forward from `0` returns `0x20000`, backward from `0x30000` returns `0x20000`, backward from `0x20000` returns `None`, forward from `0x20010` returns `None`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "scans binary files sequentially forward inclusively or backward strictly exclusively in bounded 64 KB chunks including unequal-length tail bytes and honoring cancel_event, returning the 16-byte aligned differing offset or None",
+      "volatile": [],
+      "oracle": [],
+      "key": "find_next_binary_diff_offset"
+    },
+    {
+      "name": "apply_hunk_copy",
+      "reqs": [
+        "R-CMPD-008"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "FileDiffResult",
+          "name": "diff_result",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "hunk_id",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "direction",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "HunkCopyResult",
+        "names": [
+          "result"
+        ],
+        "raw": "HunkCopyResult result"
+      },
+      "module": "src/folio/compare_file.py",
+      "examples": [
+        "(T-407) applying hunk 1 `\"left_to_right\"` on a 2-hunk CRLF UTF-8-BOM file updates only hunk 1 preserving BOM, CRLF, and permissions; stale edit on pure-insert hunk or symlink destination or `hunk_id=True` -> `ok=False`, destination untouched"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "validates strict-int hunk_id and direction, opens destination descriptor-safely refusing symlinks and stale external edits via full-file SHA-256 verification, splices only the selected hunk preserving untouched lines, encoding, BOM, permissions, and destination dominant EOL, and commits atomically via sibling temp file and os.replace",
+      "volatile": [],
+      "oracle": [],
+      "key": "apply_hunk_copy"
+    },
+    {
+      "name": "suggest_export_filename",
+      "reqs": [
+        "R-CMPE-006"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "left_root",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "right_root",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "fmt",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[str]",
+          "name": "timestamp",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "str",
+        "names": [
+          "filename"
+        ],
+        "raw": "str filename"
+      },
+      "module": "src/folio/compare_export.py",
+      "examples": [
+        "(T-408) `suggest_export_filename(\"/rel/EV_V41\", \"/rel/EV_V42\", \"html\", timestamp=\"20261214\")` -> `\"compare_EV_V41_vs_EV_V42_20261214.html\"`; `timestamp=\"../../evil\"` sanitized cleanly without `/` or `..`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "generates a sanitized deterministic export filename splitting left and right basenames across `/` and `\\`, sanitizing roots and caller timestamp against traversal, control chars, and Windows device names, with empty-slug fallbacks and canonical format extension",
+      "volatile": [],
+      "oracle": [],
+      "key": "suggest_export_filename"
+    },
+    {
+      "name": "render_compare_html",
+      "reqs": [
+        "R-CMPE-001",
+        "R-CMPE-006"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Optional[FolderCompareResult]",
+          "name": "folder_result",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[FileDiffResult]",
+          "name": "file_result",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[ExportOptions]",
+          "name": "options",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "tuple[str,int,int,int]",
+        "names": [
+          "rendered"
+        ],
+        "raw": "tuple[str,int,int,int] rendered"
+      },
+      "module": "src/folio/compare_export.py",
+      "examples": [
+        "(T-409) folder result containing `<script>alert(1)</script>.txt` -> HTML contains `&lt;script&gt;`, zero raw `<script>`, and zero `http(s)://` URLs"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "renders a 100% offline standalone HTML Side-by-Side compare report with zero external URLs and zero script tags, slicing intra-line highlights before HTML entity escaping, applying diff_only as non-same rows, handling non-ok file diffs cleanly, and enforcing per-file and total rendered UTF-8 inline byte budgets",
+      "volatile": [],
+      "oracle": [],
+      "key": "render_compare_html"
+    },
+    {
+      "name": "render_compare_markdown",
+      "reqs": [
+        "R-CMPE-002",
+        "R-CMPE-006"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Optional[FolderCompareResult]",
+          "name": "folder_result",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[FileDiffResult]",
+          "name": "file_result",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[ExportOptions]",
+          "name": "options",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "tuple[str,int,int,int]",
+        "names": [
+          "rendered"
+        ],
+        "raw": "tuple[str,int,int,int] rendered"
+      },
+      "module": "src/folio/compare_export.py",
+      "examples": [
+        "(T-410) folder result with `a|<b>.c` -> Markdown table escapes pipe and angle brackets and honors `scope=\"diff_only\"` (`status != \"same\"`)"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "renders a structured Markdown compare report with newline-sanitized headers, pipe-and-HTML-escaped scoped row table, and budget-capped dynamically-fenced unified diff blocks",
+      "volatile": [],
+      "oracle": [],
+      "key": "render_compare_markdown"
+    },
+    {
+      "name": "render_compare_csv",
+      "reqs": [
+        "R-CMPE-003",
+        "R-CMPE-006"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "FolderCompareResult",
+          "name": "folder_result",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[ExportOptions]",
+          "name": "options",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "tuple[str,int]",
+        "names": [
+          "rendered"
+        ],
+        "raw": "tuple[str,int] rendered"
+      },
+      "module": "src/folio/compare_export.py",
+      "examples": [
+        "(T-411) row `rel_path=\" =CMD|'/C calc'!A0\"` -> CSV cell begins with `\"' =CMD\"` while numeric `left_size=42` stays `\"42\"`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "renders RFC-4180 UTF-8 CSV rows with canonical columns applying diff_only (`status != \"same\"`) and neutralizing spreadsheet formula triggers (`=`, `+`, `-`, `@`, tab, CR, LF, including after leading whitespace) on all string cells",
+      "volatile": [],
+      "oracle": [],
+      "key": "render_compare_csv"
+    },
+    {
+      "name": "render_compare_unified_diff",
+      "reqs": [
+        "R-CMPE-004",
+        "R-CMPE-006"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Optional[FolderCompareResult]",
+          "name": "folder_result",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[FileDiffResult]",
+          "name": "file_result",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[ExportOptions]",
+          "name": "options",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "tuple[str,int,int,int]",
+        "names": [
+          "rendered"
+        ],
+        "raw": "tuple[str,int,int,int] rendered"
+      },
+      "module": "src/folio/compare_export.py",
+      "examples": [
+        "(T-412) changed text file + right-only text file + binary `.bin` -> emits valid `git apply` hunks including `--- /dev/null` and a non-crashing skip comment for `.bin`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "renders git-apply-compatible unified patch text with C-quoted special paths, `/dev/null` headers for one-sided text files, valid @@ hunks within rendered UTF-8 inline byte budgets, and safe skip comments for binary, oversized, or non-inline entries",
+      "volatile": [],
+      "oracle": [],
+      "key": "render_compare_unified_diff"
+    },
+    {
+      "name": "export_compare_report",
+      "reqs": [
+        "R-CMPE-001",
+        "R-CMPE-002",
+        "R-CMPE-003",
+        "R-CMPE-004",
+        "R-CMPE-005",
+        "R-CMPE-006",
+        "R-CMPE-007"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "output_path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[FolderCompareResult]",
+          "name": "folder_result",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[FileDiffResult]",
+          "name": "file_result",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[ExportOptions]",
+          "name": "options",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "ExportResult",
+        "names": [
+          "result"
+        ],
+        "raw": "ExportResult result"
+      },
+      "module": "src/folio/compare_export.py",
+      "examples": [
+        "(T-413) valid `fmt=\"html\"` destination (including bare `\"report.html\"`) -> `ok=True`, `bytes_written > 0`; symlink, FIFO, dual-source, or `fmt=\"bogus\"` -> `ok=False`, `bytes_written=0`, target untouched"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "validates export options, nested diff options, single-source presence, and destination path without pre-resolving symlinks, refuses trailing separators, symlinks, reparse points, directories, special files, and Windows reserved device names, renders the selected format, and commits atomically via closed sibling temp file and os.replace with guaranteed temp cleanup",
+      "volatile": [],
+      "oracle": [],
+      "key": "export_compare_report"
+    }
+  ],
+  "calls": [
+    {
+      "caller": "_compare_file_pair",
+      "callee": "_sanitize_error_text",
+      "sites": [
+        "src/folio/compare_folder.py:1236",
+        "src/folio/compare_folder.py:1250"
+      ]
+    },
+    {
+      "caller": "_validate_options",
+      "callee": "_sanitize_error_text",
+      "sites": [
+        "src/folio/compare_folder.py:352",
+        "src/folio/compare_folder.py:356",
+        "src/folio/compare_folder.py:360",
+        "src/folio/compare_folder.py:364",
+        "src/folio/compare_folder.py:368",
+        "src/folio/compare_folder.py:372",
+        "src/folio/compare_folder.py:376",
+        "src/folio/compare_folder.py:380"
+      ]
+    },
+    {
+      "caller": "_validate_root_dir",
+      "callee": "_sanitize_error_text",
+      "sites": [
+        "src/folio/compare_folder.py:408",
+        "src/folio/compare_folder.py:448",
+        "src/folio/compare_folder.py:451"
+      ]
+    },
+    {
+      "caller": "_walk_tree_entries",
+      "callee": "_sanitize_error_text",
+      "sites": [
+        "src/folio/compare_folder.py:508"
+      ]
+    },
+    {
+      "caller": "apply_hunk_copy",
+      "callee": "_sanitize_error_text",
+      "sites": [
+        "src/folio/compare_file.py:1512",
+        "src/folio/compare_file.py:1529",
+        "src/folio/compare_file.py:1542",
+        "src/folio/compare_file.py:1609",
+        "src/folio/compare_file.py:1746",
+        "src/folio/compare_file.py:1790",
+        "src/folio/compare_file.py:223"
+      ]
+    },
+    {
+      "caller": "compare_binary_window",
+      "callee": "_sanitize_error_text",
+      "sites": [
+        "src/folio/compare_file.py:1174",
+        "src/folio/compare_file.py:1191",
+        "src/folio/compare_file.py:1289",
+        "src/folio/compare_file.py:223"
+      ]
+    },
+    {
+      "caller": "compare_folders",
+      "callee": "_compare_file_pair",
+      "sites": [
+        "src/folio/compare_folder.py:1844",
+        "src/folio/compare_folder.py:1889 (ref)"
+      ]
+    },
+    {
+      "caller": "compare_folders",
+      "callee": "_sanitize_error_text",
+      "sites": [
+        "src/folio/compare_folder.py:1362",
+        "src/folio/compare_folder.py:1379",
+        "src/folio/compare_folder.py:1572"
+      ]
+    },
+    {
+      "caller": "compare_folders",
+      "callee": "_validate_options",
+      "sites": [
+        "src/folio/compare_folder.py:1331"
+      ]
+    },
+    {
+      "caller": "compare_folders",
+      "callee": "_validate_root_dir",
+      "sites": [
+        "src/folio/compare_folder.py:1348",
+        "src/folio/compare_folder.py:1365"
+      ]
+    },
+    {
+      "caller": "compare_folders",
+      "callee": "_walk_tree_entries",
+      "sites": [
+        "src/folio/compare_folder.py:1485",
+        "src/folio/compare_folder.py:1499",
+        "src/folio/compare_folder.py:1521 (ref)",
+        "src/folio/compare_folder.py:1529 (ref)"
+      ]
+    },
+    {
+      "caller": "compare_text_files",
+      "callee": "_sanitize_error_text",
+      "sites": [
+        "src/folio/compare_file.py:223",
+        "src/folio/compare_file.py:244",
+        "src/folio/compare_file.py:251",
+        "src/folio/compare_file.py:258",
+        "src/folio/compare_file.py:650",
+        "src/folio/compare_file.py:673",
+        "src/folio/compare_file.py:749"
+      ]
+    },
+    {
+      "caller": "export_compare_report",
+      "callee": "_sanitize_error_text",
+      "sites": [
+        "src/folio/compare_export.py:1442",
+        "src/folio/compare_export.py:1473",
+        "src/folio/compare_export.py:1503",
+        "src/folio/compare_export.py:1528",
+        "src/folio/compare_export.py:1562",
+        "src/folio/compare_export.py:1607",
+        "src/folio/compare_export.py:1656",
+        "src/folio/compare_export.py:227",
+        "src/folio/compare_export.py:234",
+        "src/folio/compare_export.py:241",
+        "src/folio/compare_export.py:253",
+        "src/folio/compare_export.py:257",
+        "src/folio/compare_export.py:265",
+        "src/folio/compare_export.py:272"
+      ]
+    },
+    {
+      "caller": "export_compare_report",
+      "callee": "render_compare_csv",
+      "sites": [
+        "src/folio/compare_export.py:1596"
+      ]
+    },
+    {
+      "caller": "export_compare_report",
+      "callee": "render_compare_html",
+      "sites": [
+        "src/folio/compare_export.py:1583"
+      ]
+    },
+    {
+      "caller": "export_compare_report",
+      "callee": "render_compare_markdown",
+      "sites": [
+        "src/folio/compare_export.py:1589"
+      ]
+    },
+    {
+      "caller": "export_compare_report",
+      "callee": "render_compare_unified_diff",
+      "sites": [
+        "src/folio/compare_export.py:1600"
+      ]
+    },
+    {
+      "caller": "find_next_binary_diff_offset",
+      "callee": "_sanitize_error_text",
+      "sites": [
+        "src/folio/compare_file.py:223"
+      ]
+    },
+    {
+      "caller": "render_compare_csv",
+      "callee": "_sanitize_error_text",
+      "sites": [
+        "src/folio/compare_export.py:227",
+        "src/folio/compare_export.py:234",
+        "src/folio/compare_export.py:241",
+        "src/folio/compare_export.py:253",
+        "src/folio/compare_export.py:257",
+        "src/folio/compare_export.py:265",
+        "src/folio/compare_export.py:272"
+      ]
+    },
+    {
+      "caller": "render_compare_html",
+      "callee": "_sanitize_error_text",
+      "sites": [
+        "src/folio/compare_export.py:227",
+        "src/folio/compare_export.py:234",
+        "src/folio/compare_export.py:241",
+        "src/folio/compare_export.py:253",
+        "src/folio/compare_export.py:257",
+        "src/folio/compare_export.py:265",
+        "src/folio/compare_export.py:272"
+      ]
+    },
+    {
+      "caller": "render_compare_html",
+      "callee": "compare_text_files",
+      "sites": [
+        "src/folio/compare_export.py:753"
+      ]
+    },
+    {
+      "caller": "render_compare_html",
+      "callee": "compute_intraline_spans",
+      "sites": [
+        "src/folio/compare_export.py:484"
+      ]
+    },
+    {
+      "caller": "render_compare_markdown",
+      "callee": "_sanitize_error_text",
+      "sites": [
+        "src/folio/compare_export.py:227",
+        "src/folio/compare_export.py:234",
+        "src/folio/compare_export.py:241",
+        "src/folio/compare_export.py:253",
+        "src/folio/compare_export.py:257",
+        "src/folio/compare_export.py:265",
+        "src/folio/compare_export.py:272"
+      ]
+    },
+    {
+      "caller": "render_compare_markdown",
+      "callee": "compare_text_files",
+      "sites": [
+        "src/folio/compare_export.py:1013"
+      ]
+    },
+    {
+      "caller": "render_compare_markdown",
+      "callee": "format_unified_diff",
+      "sites": [
+        "src/folio/compare_export.py:1025",
+        "src/folio/compare_export.py:1078"
+      ]
+    },
+    {
+      "caller": "render_compare_unified_diff",
+      "callee": "_sanitize_error_text",
+      "sites": [
+        "src/folio/compare_export.py:1155",
+        "src/folio/compare_export.py:227",
+        "src/folio/compare_export.py:234",
+        "src/folio/compare_export.py:241",
+        "src/folio/compare_export.py:253",
+        "src/folio/compare_export.py:257",
+        "src/folio/compare_export.py:265",
+        "src/folio/compare_export.py:272",
+        "src/folio/compare_export.py:432"
+      ]
+    },
+    {
+      "caller": "render_compare_unified_diff",
+      "callee": "compare_text_files",
+      "sites": [
+        "src/folio/compare_export.py:1307"
+      ]
+    },
+    {
+      "caller": "render_compare_unified_diff",
+      "callee": "format_unified_diff",
+      "sites": [
+        "src/folio/compare_export.py:1323",
+        "src/folio/compare_export.py:1421"
+      ]
+    }
+  ],
+  "top_level_sites": {},
+  "findings": [
+    {
+      "kind": "graph_node_without_mark",
+      "where": "src/folio/compare_folder.py",
+      "msg": "`FolderCompareOptions`"
+    },
+    {
+      "kind": "graph_node_without_mark",
+      "where": "src/folio/compare_folder.py",
+      "msg": "`FolderCompareRow`"
+    },
+    {
+      "kind": "graph_node_without_mark",
+      "where": "src/folio/compare_folder.py",
+      "msg": "`FolderCompareProgress`"
+    },
+    {
+      "kind": "graph_node_without_mark",
+      "where": "src/folio/compare_folder.py",
+      "msg": "`FolderCompareResult`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/compare_folder.py:326",
+      "msg": "graph `None` vs code `str`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/compare_folder.py:346",
+      "msg": "graph `None` vs code `str | None`"
+    },
+    {
+      "kind": "input_type_mismatch",
+      "where": "src/folio/compare_folder.py:394",
+      "msg": "`is_remote_fn`: graph `Optional[Callable]` vs code `Callable[[str | Path], bool] | None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_folder.py:394",
+      "msg": "`is_remote_fn`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/compare_folder.py:394",
+      "msg": "graph `None` vs code `tuple[str | None, bool, str | None]`"
+    },
+    {
+      "kind": "input_type_mismatch",
+      "where": "src/folio/compare_folder.py:474",
+      "msg": "`cancel_event`: graph `Optional[Event]` vs code `threading.Event | None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_folder.py:474",
+      "msg": "`cancel_event`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "input_type_mismatch",
+      "where": "src/folio/compare_folder.py:474",
+      "msg": "`on_discover`: graph `Optional[Callable]` vs code `Callable[[int], None] | None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_folder.py:474",
+      "msg": "`on_discover`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/compare_folder.py:474",
+      "msg": "graph `None` vs code `tuple[dict[str, _ScannedEntry], tuple[FolderCompareRow, ...], set[str], bool, bool]`"
+    },
+    {
+      "kind": "input_type_mismatch",
+      "where": "src/folio/compare_folder.py:955",
+      "msg": "`cancel_event`: graph `Optional[Event]` vs code `threading.Event | None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_folder.py:955",
+      "msg": "`cancel_event`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/compare_folder.py:955",
+      "msg": "graph `None` vs code `tuple[FolderCompareRow | None, int, bool]`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_folder.py:1313",
+      "msg": "`options`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "input_type_mismatch",
+      "where": "src/folio/compare_folder.py:1313",
+      "msg": "`cancel_event`: graph `Optional[Event]` vs code `threading.Event | None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_folder.py:1313",
+      "msg": "`cancel_event`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "input_type_mismatch",
+      "where": "src/folio/compare_folder.py:1313",
+      "msg": "`on_progress`: graph `Optional[Callable]` vs code `Callable[[FolderCompareProgress], None] | None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_folder.py:1313",
+      "msg": "`on_progress`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "input_type_mismatch",
+      "where": "src/folio/compare_folder.py:1313",
+      "msg": "`is_remote_fn`: graph `Optional[Callable]` vs code `Callable[[str | Path], bool] | None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_folder.py:1313",
+      "msg": "`is_remote_fn`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/compare_folder.py:1313",
+      "msg": "graph `None` vs code `FolderCompareResult`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_folder.py:1977",
+      "msg": "`kind`: graph no default vs code default `'all'`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_folder.py:1977",
+      "msg": "`query`: graph no default vs code default `''`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/compare_folder.py:1977",
+      "msg": "graph `None` vs code `tuple[FolderCompareRow, ...]`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_file.py:582",
+      "msg": "`options`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_file.py:892",
+      "msg": "`max_chars`: graph no default vs code default `DEFAULT_MAX_INTRALINE_CHARS`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_file.py:996",
+      "msg": "`context_lines`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_file.py:996",
+      "msg": "`left_label`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_file.py:996",
+      "msg": "`right_label`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_file.py:1120",
+      "msg": "`direction`: graph no default vs code default `'next'`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_file.py:1120",
+      "msg": "`wrap`: graph no default vs code default `True`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_file.py:1149",
+      "msg": "`offset`: graph no default vs code default `0`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_file.py:1149",
+      "msg": "`window_bytes`: graph no default vs code default `DEFAULT_HEX_WINDOW_BYTES`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_file.py:1149",
+      "msg": "`follow_symlinks`: graph no default vs code default `False`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_file.py:1345",
+      "msg": "`start_offset`: graph no default vs code default `0`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_file.py:1345",
+      "msg": "`direction`: graph no default vs code default `'next'`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_file.py:1345",
+      "msg": "`chunk_bytes`: graph no default vs code default `DEFAULT_BINARY_SCAN_CHUNK`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_file.py:1345",
+      "msg": "`follow_symlinks`: graph no default vs code default `False`"
+    },
+    {
+      "kind": "input_type_mismatch",
+      "where": "src/folio/compare_file.py:1345",
+      "msg": "`cancel_event`: graph `Optional[Event]` vs code `threading.Event | None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_file.py:1345",
+      "msg": "`cancel_event`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_export.py:196",
+      "msg": "`fmt`: graph no default vs code default `'html'`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_export.py:196",
+      "msg": "`timestamp`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_export.py:614",
+      "msg": "`folder_result`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_export.py:614",
+      "msg": "`file_result`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_export.py:614",
+      "msg": "`options`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_export.py:891",
+      "msg": "`folder_result`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_export.py:891",
+      "msg": "`file_result`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_export.py:891",
+      "msg": "`options`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_export.py:1115",
+      "msg": "`options`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_export.py:1210",
+      "msg": "`folder_result`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_export.py:1210",
+      "msg": "`file_result`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_export.py:1210",
+      "msg": "`options`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_export.py:1536",
+      "msg": "`folder_result`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_export.py:1536",
+      "msg": "`file_result`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_export.py:1536",
+      "msg": "`options`: graph no default vs code default `None`"
+    }
+  ],
+  "parse_failures": []
+}
