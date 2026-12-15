@@ -4,6 +4,16 @@ All notable changes to `folio` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.1] - 2026-12-15
+
+### Added
+- **In-App Keymap & Docs Sync:** Updated `HelpModal` (`?`) with `C` (Compare folders/files & export), `r / F5` (Refresh folder with auto-detect), and `` ` / ^T `` (Bash terminal drawer), and synced `README.md` with 3 live GNOME VTE Compare screenshots (`docs/assets/compare-*.png`), terminology, architecture map, and keymap entries.
+
+### Fixed
+- **App Shutdown `ScanMessage` Guard (`src/folio/app.py`):** Bumped scanner/search/bash generations in `on_unmount()` and guarded `on_scan_message()` against unmounted `#tree` DOM teardown (`NoMatches`), preventing crashes when quitting while a folder scan is in flight.
+- **Startup Smart Places `[GIT]` Budget (`src/folio/places.py`):** Widened background `discover_places()` default budget (`0.8s` → `2.0s`, Step-1 known/repo cap `0.4s` → `1.5s` / `75%`) so transient startup CPU/GIL pauses no longer drop `[GIT]` repositories during initial mount.
+- **Cross-Platform CI Test Stability:** Hardened Smart Places discovery polling in `tests/test_inc4_ui.py` and awaited nested `CompareScreen` child mounts in `_open_compare_via_picker` (`tests/test_v22_inc3_ui.py`, `tests/test_v22_inc3_export_ui.py`).
+
 ## [2.2.0] - 2026-12-15
 
 ### Added

@@ -422,7 +422,7 @@ src/folio/
 
 ## Development & Testing
 
-Install development dependencies and run the full test suite (728 unit and Textual Pilot integration tests across 33 files):
+Install development dependencies and run the full test suite (729 unit and Textual Pilot integration tests across 33 files):
 
 ```bash
 pip install -e ".[dev]"
