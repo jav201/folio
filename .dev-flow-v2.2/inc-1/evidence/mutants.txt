@@ -1,49 +1,49 @@
 mutant-run: 16 mutant(s)
 R-CMPF-001: KILLED
-    1 failed, 2 passed in 0.18s
+    1 failed, 2 passed in 0.19s
 
 R-CMPF-002: KILLED
     1 failed, 7 passed in 0.20s
 
 R-CMPF-003: KILLED
-    1 failed, 11 passed in 0.18s
+    1 failed, 11 passed in 0.20s
 
 R-CMPF-004: KILLED
-    1 failed, 14 passed in 0.19s
+    1 failed, 14 passed in 0.20s
 
 R-CMPF-005: KILLED
-    1 failed, 12 passed in 0.18s
+    1 failed, 12 passed in 0.20s
 
 R-CMPF-006: KILLED
-    1 failed, 20 passed in 0.20s
+    1 failed, 20 passed in 0.22s
 
 R-CMPF-007: KILLED
-    1 failed, 22 passed in 0.24s
+    1 failed, 22 passed in 0.23s
 
 R-CMPF-008: KILLED
     1 failed, 30 passed in 0.23s
 
 R-CMPF-009: KILLED
-    1 failed, 32 passed in 0.22s
+    1 failed, 32 passed in 0.23s
 
 R-CMPF-010: KILLED
-    1 failed, 39 passed in 0.25s
+    1 failed, 39 passed in 0.24s
 
 R-CMPF-011: KILLED
-    1 failed, 40 passed in 0.23s
+    1 failed, 40 passed in 0.24s
 
 R-CMPF-012: KILLED
-    1 failed, 33 passed in 0.22s
+    1 failed, 33 passed in 0.23s
 
 R-CMPF-013: KILLED
-    1 failed, 48 passed in 0.24s
+    1 failed, 48 passed in 0.27s
 
 R-CMPF-014: KILLED
-    1 failed, 51 passed in 0.24s
+    1 failed, 51 passed in 0.27s
 
 R-CMPF-015: KILLED
-    1 failed, 53 passed in 0.25s
+    1 failed, 37 passed in 0.24s
 
 R-CMPF-016: KILLED
-    1 failed, 57 passed in 0.27s
+    1 failed, 57 passed in 0.29s
 

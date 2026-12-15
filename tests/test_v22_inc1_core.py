@@ -432,9 +432,12 @@ def test_r_cmpf_001_deterministic_sorting_and_tie_breakers(tmp_path: Path) -> No
     right = tmp_path / "right"
 
     # Create files in deliberately unsorted mixed-case nested order.
-    for rel in ("z_last.txt", "B/mid.txt", "a/b.txt", "a/a.txt", "alpha.txt", "Alpha.txt"):
+    # Place "Alpha.txt" in left and "alpha.txt" in right so case-sensitive tie-breaking
+    # works identically on case-insensitive filesystems (Windows NTFS / macOS APFS) (F-12).
+    for rel in ("z_last.txt", "B/mid.txt", "a/b.txt", "a/a.txt", "Alpha.txt"):
         _write_bytes(left / rel, b"x")
     _write_bytes(right / "a" / "a.txt", b"x")
+    _write_bytes(right / "alpha.txt", b"x")
 
     opts = cf.FolderCompareOptions(case_sensitive=True)
     res = cf.compare_folders(left, right, opts)
@@ -1093,12 +1096,23 @@ def test_r_cmpf_007_symlink_dir_loop_safe_when_not_following_and_when_following(
     assert by_rel["sub/ok.txt"].status == "same"
     assert not any(r.rel_path.startswith("sub/loop_root/") for r in res_no_follow.rows)
 
-    # follow_symlinks=True: root inode/canonical cycle guard prevents infinite recursion.
+    # follow_symlinks=True: ancestor cycle guard prevents infinite recursion WITHOUT
+    # dropping legitimate non-symlink sibling directories when a symlink sorts earlier (F-14).
+    _write_bytes(left / "real_dir" / "data.txt", b"payload")
+    os.symlink(str(left / "real_dir"), str(left / "a_link"))
+
     res_follow = cf.compare_folders(
         left, right, cf.FolderCompareOptions(follow_symlinks=True, max_depth=8)
     )
     assert res_follow.error is None
-    assert any(r.rel_path == "sub/ok.txt" for r in res_follow.rows)
+    assert res_follow.truncated is False
+    follow_by_rel = {r.rel_path: r for r in res_follow.rows}
+    assert "sub/ok.txt" in follow_by_rel
+    assert not any(r.rel_path.startswith("sub/loop_root/") for r in res_follow.rows)
+    assert "a_link/data.txt" in follow_by_rel
+    assert "real_dir/data.txt" in follow_by_rel
+    assert follow_by_rel["real_dir/data.txt"].status == "left_only"
+    assert "real_dir" not in follow_by_rel
 
 
 def test_r_cmpf_007_one_sided_and_paired_symlinks_zero_bytes_no_target_open(
@@ -1559,12 +1573,15 @@ def test_r_cmpf_008_error_sanitization_strips_osc_dcs_csi_esc_controls_and_caps_
     )
     assert t305 == "denied red foo"
 
-    # Full 4-stage ANSI + C0/C1 stripping check.
+    # Full 4-stage ANSI + 8-bit C1 sequence + C0/C1 control stripping check (F-15).
     hostile = (
         "err \x1b]2;window_title\x1b\\"
         "\x1bPdcs_body\x1b\\"
         "\x1b[1;31mbold\x1b[0m"
         "\x1bM"
+        "\x9d0;c1_title\x9c"
+        "\x90c1_dcs\x9c"
+        "\x9b31mc1red\x9b0m"
         "\x00\x07\x1f\x7f\x85\x9b"
         "   tail\t\nend"
     )
@@ -1572,7 +1589,19 @@ def test_r_cmpf_008_error_sanitization_strips_osc_dcs_csi_esc_controls_and_caps_
     _assert_no_terminal_controls(cleaned)
     assert "window_title" not in cleaned
     assert "dcs_body" not in cleaned
-    assert "err" in cleaned and "bold" in cleaned and "tail end" in cleaned
+    assert "c1_title" not in cleaned
+    assert "c1_dcs" not in cleaned
+    assert "31m" not in cleaned
+    assert "err" in cleaned and "bold" in cleaned and "c1red" in cleaned and "tail end" in cleaned
+
+    # F-17: _read_exact on non-blocking stream returning None must raise EAGAIN, never spin.
+    class _NoneStream:
+        def read(self, _n: int = -1) -> Any:
+            return None
+
+    with pytest.raises(OSError) as exc_info:
+        cf._read_exact(_NoneStream(), 16)  # type: ignore[arg-type]
+    assert exc_info.value.errno == errno.EAGAIN
 
     # Length cap at 200 characters.
     long_msg = "x" * 500
@@ -1795,11 +1824,27 @@ def test_r_cmpf_010_precancelled_returns_empty_cancelled_zero_io(
     assert scans == []
     _assert_counts_reconcile(res)
 
+    # F-13: pre-cancelled call still validates roots & respects remote single-worker cap.
+    res_bad = cf.compare_folders("", right, cancel_event=ev)
+    assert res_bad.error is not None
+    assert res_bad.bytes_read == 0
+
+    res_remote = cf.compare_folders(
+        left,
+        right,
+        cf.FolderCompareOptions(max_workers=4),
+        cancel_event=ev,
+        is_remote_fn=lambda _p: True,
+    )
+    assert res_remote.cancelled is True
+    assert res_remote.effective_workers == 1
+    assert scans == []
+
 
 def test_r_cmpf_010_mid_walk_cancel_stops_promptly_and_marks_cancelled(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """R-CMPF-010: Mid-walk cancellation stops directory scanning promptly and returns cancelled=True."""
+    """R-CMPF-010 (F-13): Mid-walk cancel inside _walk_tree_entries stops subdir scanning promptly."""
     from folio import compare_folder as cf
 
     left = tmp_path / "left"
@@ -1809,13 +1854,18 @@ def test_r_cmpf_010_mid_walk_cancel_stops_promptly_and_marks_cancelled(
     right.mkdir()
 
     ev = threading.Event()
-    scanned = {"count": 0}
+    scanned_paths: list[str] = []
+    subdir_scans = {"count": 0}
     orig_scandir = os.scandir
 
     def cancelling_scandir(path: Any = ".") -> Any:
-        scanned["count"] += 1
-        if scanned["count"] >= 2:
-            ev.set()
+        p = os.path.normpath(_strip_win_long_prefix(os.fspath(path)))
+        scanned_paths.append(p)
+        base = os.path.basename(p)
+        if base.startswith("d"):
+            subdir_scans["count"] += 1
+            if subdir_scans["count"] >= 2:
+                ev.set()
         return orig_scandir(path)
 
     monkeypatch.setattr(os, "scandir", cancelling_scandir)
@@ -1824,7 +1874,10 @@ def test_r_cmpf_010_mid_walk_cancel_stops_promptly_and_marks_cancelled(
     )
     assert res.cancelled is True
     assert res.error is None
-    assert scanned["count"] < 15
+    # Non-vacuous proof that _walk_tree_entries actually ran into subdirs and stopped early (F-13).
+    assert subdir_scans["count"] >= 2
+    assert subdir_scans["count"] < 15
+    assert len(scanned_paths) < 16
     _assert_counts_reconcile(res)
 
 
@@ -1925,6 +1978,35 @@ def test_r_cmpf_010_progress_triggered_cancel_omits_remaining_pairs(
     assert len(res.rows) < total_files
     assert all(r.status == "same" for r in res.rows)
     _assert_counts_reconcile(res)
+
+    # F-16: Also exercise multi-worker (max_workers=4) progress-triggered cancellation with no thread leak.
+    left_mw = tmp_path / "left_mw"
+    right_mw = tmp_path / "right_mw"
+    mw_total = 32
+    mw_payload = b"M" * 150_000
+    for i in range(mw_total):
+        _write_bytes(left_mw / f"mw_{i:02d}.bin", mw_payload)
+        _write_bytes(right_mw / f"mw_{i:02d}.bin", mw_payload)
+    ev_mw = threading.Event()
+    threads_before = set(threading.enumerate())
+
+    def on_progress_mw(snap: Any) -> None:
+        if snap.phase == "verify" and snap.verified_pairs >= 1:
+            ev_mw.set()
+
+    res_mw = cf.compare_folders(
+        left_mw,
+        right_mw,
+        cf.FolderCompareOptions(mode="content", max_workers=4, progress_interval_s=0.0),
+        cancel_event=ev_mw,
+        on_progress=on_progress_mw,
+    )
+    assert res_mw.cancelled is True
+    assert res_mw.error is None
+    assert len(res_mw.rows) < mw_total
+    assert all(r.status == "same" for r in res_mw.rows)
+    _assert_counts_reconcile(res_mw)
+    assert set(threading.enumerate()) - threads_before == set()
 
 
 # ---------------------------------------------------------------------------
@@ -2640,6 +2722,15 @@ def test_r_cmpf_015_linux_proc_mounts_and_symlinked_remote_ancestor_single_worke
             )
             assert res_sym.error is None
             assert res_sym.effective_workers == 1
+
+            # F-11: symlink followed by '..' must resolve the symlink BEFORE collapsing '..'.
+            res_dotdot = cf.compare_folders(
+                str(sym_to_nfs) + "/..",
+                local_r,
+                cf.FolderCompareOptions(mode="content", max_workers=4),
+            )
+            assert res_dotdot.error is None
+            assert res_dotdot.effective_workers == 1
 
             # Prefix sibling mnt_smb_local is NOT under mnt_smb -> stays multi-worker.
             res_sib = cf.compare_folders(

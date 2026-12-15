@@ -1,0 +1,219 @@
+folio.__file__ = /home/javiergranados/Github/folio/src/folio/__init__.py
+......................F........F.....F.................F.....            [100%]
+=================================== FAILURES ===================================
+_ test_r_cmpf_007_symlink_dir_loop_safe_when_not_following_and_when_following __
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-2258/test_r_cmpf_007_symlink_dir_lo0')
+
+    def test_r_cmpf_007_symlink_dir_loop_safe_when_not_following_and_when_following(
+        tmp_path: Path,
+    ) -> None:
+        """R-CMPF-007 (T-307, F-6): Symlinked parent loop never recurses infinitely under either policy."""
+        from folio import compare_folder as cf
+    
+        left = tmp_path / "left"
+        right = tmp_path / "right"
+        _write_bytes(left / "sub" / "ok.txt", b"hello")
+        _write_bytes(right / "sub" / "ok.txt", b"hello")
+        try:
+            os.symlink(str(left), str(left / "sub" / "loop_root"))
+        except (OSError, NotImplementedError) as exc:
+            pytest.skip(f"symlinks unavailable: {exc}")
+    
+        # Default follow_symlinks=False: recorded as link and never descended.
+        res_no_follow = cf.compare_folders(left, right, cf.FolderCompareOptions(follow_symlinks=False))
+        assert res_no_follow.error is None
+        by_rel = {r.rel_path: r for r in res_no_follow.rows}
+        assert by_rel["sub/loop_root"].status == "link"
+        assert by_rel["sub/loop_root"].phase == "link"
+        assert by_rel["sub/loop_root"].is_link is True
+        assert by_rel["sub/loop_root"].left_kind == "link"
+        assert by_rel["sub/ok.txt"].status == "same"
+        assert not any(r.rel_path.startswith("sub/loop_root/") for r in res_no_follow.rows)
+    
+        # follow_symlinks=True: ancestor cycle guard prevents infinite recursion WITHOUT
+        # dropping legitimate non-symlink sibling directories when a symlink sorts earlier (F-14).
+        _write_bytes(left / "real_dir" / "data.txt", b"payload")
+        os.symlink(str(left / "real_dir"), str(left / "a_link"))
+    
+        res_follow = cf.compare_folders(
+            left, right, cf.FolderCompareOptions(follow_symlinks=True, max_depth=8)
+        )
+        assert res_follow.error is None
+        assert res_follow.truncated is False
+        follow_by_rel = {r.rel_path: r for r in res_follow.rows}
+        assert "sub/ok.txt" in follow_by_rel
+        assert not any(r.rel_path.startswith("sub/loop_root/") for r in res_follow.rows)
+        assert "a_link/data.txt" in follow_by_rel
+>       assert "real_dir/data.txt" in follow_by_rel
+E       AssertionError: assert 'real_dir/data.txt' in {'a_link/data.txt': FolderCompareRow(rel_path='a_link/data.txt', status='left_only', phase='meta-0B', left_path='/tmp/...797301289.4832401, left_kind='file', right_kind='file', is_dir=False, is_link=False, is_binary_hint=False, error=None)}
+
+tests/test_v22_inc1_core.py:1113: AssertionError
+_ test_r_cmpf_008_error_sanitization_strips_osc_dcs_csi_esc_controls_and_caps_200 _
+
+    def test_r_cmpf_008_error_sanitization_strips_osc_dcs_csi_esc_controls_and_caps_200() -> None:
+        """R-CMPF-008 (T-305, F-10): _sanitize_error_text strips OSC/DCS/CSI/ESC/C0/C1 and caps at 200 chars."""
+        from folio import compare_folder as cf
+    
+        # Exact graph example T-305.
+        t305 = cf._sanitize_error_text(
+            PermissionError("denied \x1b[31mred\x1b[0m\x1b]0;t\x07\r\nfoo")
+        )
+        assert t305 == "denied red foo"
+    
+        # Full 4-stage ANSI + 8-bit C1 sequence + C0/C1 control stripping check (F-15).
+        hostile = (
+            "err \x1b]2;window_title\x1b\\"
+            "\x1bPdcs_body\x1b\\"
+            "\x1b[1;31mbold\x1b[0m"
+            "\x1bM"
+            "\x9d0;c1_title\x9c"
+            "\x90c1_dcs\x9c"
+            "\x9b31mc1red\x9b0m"
+            "\x00\x07\x1f\x7f\x85\x9b"
+            "   tail\t\nend"
+        )
+        cleaned = cf._sanitize_error_text(hostile)
+        _assert_no_terminal_controls(cleaned)
+        assert "window_title" not in cleaned
+        assert "dcs_body" not in cleaned
+>       assert "c1_title" not in cleaned
+E       AssertionError: assert 'c1_title' not in 'err bold0;c...d0m tail end'
+E         
+E         'c1_title' is contained here:
+E           err bold0;c1_titlec1_dcs31mc1red0m tail end
+E         ?           ++++++++
+
+tests/test_v22_inc1_core.py:1592: AssertionError
+_________ test_r_cmpf_010_precancelled_returns_empty_cancelled_zero_io _________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-2258/test_r_cmpf_010_precancelled_r0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72d4199bca70>
+
+    def test_r_cmpf_010_precancelled_returns_empty_cancelled_zero_io(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """R-CMPF-010: Pre-set cancel_event returns cancelled=True, rows=(), bytes_read=0, 0 scans."""
+        from folio import compare_folder as cf
+    
+        left = tmp_path / "left"
+        right = tmp_path / "right"
+        _write_bytes(left / "a.txt", b"hello")
+        _write_bytes(right / "a.txt", b"hello")
+    
+        scans: list[str] = []
+        orig_scandir = os.scandir
+    
+        def spy_scandir(path: Any = ".") -> Any:
+            scans.append(os.fspath(path))
+            return orig_scandir(path)
+    
+        monkeypatch.setattr(os, "scandir", spy_scandir)
+        ev = threading.Event()
+        ev.set()
+    
+        res = cf.compare_folders(left, right, cancel_event=ev)
+        assert res.cancelled is True
+        assert res.error is None
+        assert res.rows == ()
+        assert res.bytes_read == 0
+        assert scans == []
+        _assert_counts_reconcile(res)
+    
+        # F-13: pre-cancelled call still validates roots & respects remote single-worker cap.
+        res_bad = cf.compare_folders("", right, cancel_event=ev)
+>       assert res_bad.error is not None
+E       AssertionError: assert None is not None
+E        +  where None = FolderCompareResult(left_root='', right_root='/tmp/pytest-of-javiergranados/pytest-2258/test_r_cmpf_010_precancelled_r...zero_byte_skipped=0, elapsed_s=4.129979060962796e-06, effective_workers=4, truncated=False, cancelled=True, error=None).error
+
+tests/test_v22_inc1_core.py:1829: AssertionError
+_ test_r_cmpf_015_linux_proc_mounts_and_symlinked_remote_ancestor_single_worker _
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-2258/test_r_cmpf_015_linux_proc_mou0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72d4199bdc40>
+
+    @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux /proc/mounts check")
+    def test_r_cmpf_015_linux_proc_mounts_and_symlinked_remote_ancestor_single_worker(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """R-CMPF-015 (F-4): Mocked Linux /proc/mounts remote fs and symlinked remote ancestor cap workers to 1."""
+        from folio import compare_folder as cf
+    
+        smb_dir = tmp_path / "mnt_smb"
+        nfs_dir = tmp_path / "mnt_nfs"
+        nfs_sub = nfs_dir / "project"
+        sib_dir = tmp_path / "mnt_smb_local"
+        local_r = tmp_path / "local_right"
+        for d in (smb_dir, nfs_sub, sib_dir, local_r):
+            d.mkdir(parents=True)
+            _write_bytes(d / "item.txt", b"data")
+    
+        sym_to_nfs = tmp_path / "sym_nfs_root"
+        os.symlink(str(nfs_sub), str(sym_to_nfs))
+    
+        smb_real = os.path.realpath(str(smb_dir)).replace(" ", "\\040")
+        nfs_real = os.path.realpath(str(nfs_dir)).replace(" ", "\\040")
+        fake_mounts = "\n".join(
+            [
+                "/dev/sda1 / ext4 rw,relatime 0 0",
+                f"//fileserver/share {smb_real} cifs rw,relatime 0 0",
+                f"10.0.0.5:/export {nfs_real} nfs4 rw,relatime 0 0",
+            ]
+        ) + "\n"
+    
+        orig_open = builtins.open
+        orig_io_open = io.open
+        orig_path_open = pathlib.Path.open
+    
+        def fake_open(file: Any, *args: Any, **kwargs: Any) -> Any:
+            if isinstance(file, (str, os.PathLike)) and os.fspath(file) in _PROC_MOUNTS_PATHS:
+                return io.StringIO(fake_mounts)
+            return orig_open(file, *args, **kwargs)
+    
+        def fake_io_open(file: Any, *args: Any, **kwargs: Any) -> Any:
+            if isinstance(file, (str, os.PathLike)) and os.fspath(file) in _PROC_MOUNTS_PATHS:
+                return io.StringIO(fake_mounts)
+            return orig_io_open(file, *args, **kwargs)
+    
+        def fake_path_open(self: pathlib.Path, *args: Any, **kwargs: Any) -> Any:
+            if os.fspath(self) in _PROC_MOUNTS_PATHS:
+                return io.StringIO(fake_mounts)
+            return orig_path_open(self, *args, **kwargs)
+    
+        try:
+            with monkeypatch.context() as mp:
+                mp.setattr(builtins, "open", fake_open)
+                mp.setattr(io, "open", fake_io_open)
+                mp.setattr(pathlib.Path, "open", fake_path_open)
+                importlib.reload(cf)
+    
+                res_smb = cf.compare_folders(
+                    smb_dir, local_r, cf.FolderCompareOptions(mode="content", max_workers=4)
+                )
+                assert res_smb.error is None
+                assert res_smb.effective_workers == 1
+    
+                res_sym = cf.compare_folders(
+                    sym_to_nfs, local_r, cf.FolderCompareOptions(mode="content", max_workers=4)
+                )
+                assert res_sym.error is None
+                assert res_sym.effective_workers == 1
+    
+                # F-11: symlink followed by '..' must resolve the symlink BEFORE collapsing '..'.
+                res_dotdot = cf.compare_folders(
+                    str(sym_to_nfs) + "/..",
+                    local_r,
+                    cf.FolderCompareOptions(mode="content", max_workers=4),
+                )
+                assert res_dotdot.error is None
+>               assert res_dotdot.effective_workers == 1
+E               AssertionError: assert 4 == 1
+E                +  where 4 = FolderCompareResult(left_root='/tmp/pytest-of-javiergranados/pytest-2258/test_r_cmpf_015_linux_proc_mou0/sym_nfs_root/...ero_byte_skipped=0, elapsed_s=0.0004541160014923662, effective_workers=4, truncated=False, cancelled=False, error=None).effective_workers
+
+tests/test_v22_inc1_core.py:2733: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_v22_inc1_core.py::test_r_cmpf_007_symlink_dir_loop_safe_when_not_following_and_when_following
+FAILED tests/test_v22_inc1_core.py::test_r_cmpf_008_error_sanitization_strips_osc_dcs_csi_esc_controls_and_caps_200
+FAILED tests/test_v22_inc1_core.py::test_r_cmpf_010_precancelled_returns_empty_cancelled_zero_io
+FAILED tests/test_v22_inc1_core.py::test_r_cmpf_015_linux_proc_mounts_and_symlinked_remote_ancestor_single_worker
+4 failed, 57 passed in 0.34s

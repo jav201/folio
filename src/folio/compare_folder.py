@@ -46,7 +46,6 @@ DIFF_STATUSES: frozenset[str] = frozenset({"diff_size", "diff_content", "type_mi
 _FILE_ATTRIBUTE_REPARSE_POINT: int = 0x0400
 _MAX_ERROR_LEN: int = 200
 _PROC_MOUNTS_PATH: str = "/proc/mounts"
-_REAL_OS_STAT = os.stat
 
 _LINUX_REMOTE_FS_TYPES: frozenset[str] = frozenset(
     {
@@ -67,10 +66,10 @@ _LINUX_REMOTE_FS_TYPES: frozenset[str] = frozenset(
 
 _OCTAL_ESCAPE_RE = re.compile(r"\\([0-7]{3})")
 
-# 4-stage CWE-150 terminal escape / control sequence strippers (aligned with interfaces.md F-10)
-_ANSI_OSC_RE = re.compile(r"\x1b\][^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c|$)")
-_ANSI_DCS_RE = re.compile(r"\x1bP[^\x1b\x9c]*(?:\x1b\\|\x9c|$)")
-_ANSI_CSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+# 4-stage CWE-150 terminal escape / control sequence strippers (7-bit + safe 8-bit C1, F-10/F-15)
+_ANSI_OSC_RE = re.compile(r"(?:\x1b\][^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c|$)|\x9d[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c))")
+_ANSI_DCS_RE = re.compile(r"(?:\x1bP[^\x1b\x9c]*(?:\x1b\\|\x9c|$)|\x90[^\x1b\x9c]*(?:\x1b\\|\x9c))")
+_ANSI_CSI_RE = re.compile(r"(?:\x1b\[[0-?]*[ -/]*[@-~]|\x9b[0-9;?]+[@-~])")
 _ANSI_ESC_RE = re.compile(r"\x1b[@-Z\\-_]")
 _LINE_BREAK_OR_TAB_RE = re.compile(r"[\t\r\n\x0b\x0c\x85\u2028\u2029]+")
 _CTRL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
@@ -264,48 +263,64 @@ def _path_under_mounts(candidate: str, remote_mounts: Sequence[str]) -> bool:
 
 
 def _resolves_through_linux_remote_mount(raw: str, *, max_hops: int = 40) -> bool:
-    """Walk ancestor components on Linux, stopping before touching any remote mount."""
+    """Walk POSIX components left-to-right, resolving symlinks before '..' and before touching remote mounts (F-11)."""
     remote_mounts = _read_linux_remote_mounts()
     if not remote_mounts:
         return False
     try:
-        candidate = os.path.normpath(raw) if os.path.isabs(raw) else os.path.normpath(os.path.abspath(raw))
+        if os.path.isabs(raw):
+            initial_path = raw
+        else:
+            initial_path = os.path.join(os.getcwd(), raw)
     except (OSError, ValueError):
         return True
-    if _path_under_mounts(candidate, remote_mounts):
+
+    pending: list[str] = [p for p in initial_path.split(os.sep) if p]
+    resolved_parts: list[str] = []
+    hops = 0
+
+    if _path_under_mounts(os.sep, remote_mounts):
         return True
 
-    parts = [p for p in candidate.split(os.sep) if p]
-    hops = 0
-    while True:
-        cur = os.sep
-        restarted = False
-        for idx, comp in enumerate(parts):
-            nxt = (os.sep + comp) if cur == os.sep else (cur + os.sep + comp)
-            if _path_under_mounts(nxt, remote_mounts):
+    while pending:
+        comp = pending.pop(0)
+        if comp == ".":
+            continue
+        if comp == "..":
+            if resolved_parts:
+                resolved_parts.pop()
+            cur_after_pop = os.sep + os.sep.join(resolved_parts)
+            if _path_under_mounts(cur_after_pop, remote_mounts):
+                return True
+            continue
+
+        nxt = os.sep + os.sep.join(resolved_parts + [comp])
+        if _path_under_mounts(nxt, remote_mounts):
+            return True
+
+        try:
+            st = os.lstat(nxt)
+        except OSError:
+            return False
+
+        if stat.S_ISLNK(st.st_mode):
+            hops += 1
+            if hops > max_hops:
                 return True
             try:
-                st = os.lstat(nxt)
+                target = os.readlink(nxt)
             except OSError:
                 return False
-            if stat.S_ISLNK(st.st_mode):
-                hops += 1
-                if hops > max_hops:
-                    return True
-                try:
-                    target = os.readlink(nxt)
-                except OSError:
-                    return False
-                resolved = os.path.normpath(target if os.path.isabs(target) else os.path.join(cur, target))
-                if _path_under_mounts(resolved, remote_mounts):
-                    return True
-                rem = parts[idx + 1 :]
-                parts = [p for p in resolved.split(os.sep) if p] + rem
-                restarted = True
-                break
-            cur = nxt
-        if not restarted:
-            return False
+            t_parts = [p for p in target.split(os.sep) if p]
+            if target.startswith(os.sep):
+                resolved_parts = []
+            pending = t_parts + pending
+            continue
+
+        resolved_parts.append(comp)
+
+    final_path = os.sep + os.sep.join(resolved_parts)
+    return _path_under_mounts(final_path, remote_mounts)
 
 
 def _sanitize_error_text(exc: BaseException | str) -> str:
@@ -432,14 +447,6 @@ def _validate_root_dir(
     if not stat.S_ISDIR(st.st_mode):
         return (None, is_remote, _sanitize_error_text(f"Root path is not a directory: {expanded}"))
 
-    # On POSIX, os.stat succeeds on a chmod 000 directory; verify scandir access when using real os.stat
-    if os.stat is _REAL_OS_STAT:
-        try:
-            with os.scandir(native):
-                pass
-        except (PermissionError, OSError, RuntimeError, ValueError) as exc:
-            return (None, is_remote, _sanitize_error_text(exc))
-
     resolved_root = expanded
     if not is_remote and not os.path.isabs(expanded):
         try:
@@ -540,26 +547,28 @@ def _walk_tree_entries(
     hit_max_depth = False
     cancelled = False
 
-    visited_dirs: set[tuple[int, int] | str] = set()
+    root_ancestors: frozenset[tuple[int, int] | str] = frozenset()
     if options.follow_symlinks:
         try:
             root_st = os.stat(to_native_path(root))
-            visited_dirs.add(_dir_identity(root_st, root))
+            root_ancestors = frozenset({_dir_identity(root_st, root)})
         except (PermissionError, OSError):
             try:
-                visited_dirs.add(os.path.realpath(to_native_path(root)))
+                root_ancestors = frozenset({os.path.realpath(to_native_path(root))})
             except (OSError, ValueError):
-                visited_dirs.add(os.path.abspath(root))
+                root_ancestors = frozenset({os.path.abspath(root)})
 
-    # Stack items: (cur_abs_dir, cur_rel_prefix, depth, dir_key)
-    stack: list[tuple[str, str, int, str | None]] = [(root, "", 0, None)]
+    # Stack items: (cur_abs_dir, cur_rel_prefix, depth, dir_key, branch_ancestors) (F-14)
+    stack: list[tuple[str, str, int, str | None, frozenset[tuple[int, int] | str]]] = [
+        (root, "", 0, None, root_ancestors)
+    ]
 
     while stack:
         if cancel_event is not None and cancel_event.is_set():
             cancelled = True
             break
 
-        cur_dir, cur_rel, depth, dir_key = stack.pop()
+        cur_dir, cur_rel, depth, dir_key, branch_ancestors = stack.pop()
         raw_children: list[os.DirEntry[str]] = []
         try:
             with os.scandir(to_native_path(cur_dir)) as it:
@@ -600,7 +609,7 @@ def _walk_tree_entries(
         # Deterministic lexicographical sort before key insertion (F-5)
         raw_children.sort(key=lambda d: d.name)
 
-        subdirs_to_push: list[tuple[str, str, int, str]] = []
+        subdirs_to_push: list[tuple[str, str, int, str, frozenset[tuple[int, int] | str]]] = []
 
         for de in raw_children:
             if cancel_event is not None and cancel_event.is_set():
@@ -662,7 +671,7 @@ def _walk_tree_entries(
                 t_mode = target_st.st_mode
                 if stat.S_ISDIR(t_mode):
                     ident = _dir_identity(target_st, abs_path)
-                    if ident in visited_dirs:
+                    if ident in branch_ancestors:
                         entry = _ScannedEntry(
                             rel_path=rel_path,
                             abs_path=abs_path,
@@ -715,7 +724,7 @@ def _walk_tree_entries(
                     )
                     if options.follow_symlinks:
                         ident = _dir_identity(lst, abs_path)
-                        if ident not in visited_dirs:
+                        if ident not in branch_ancestors:
                             should_descend = True
                             dir_ident = ident
                     else:
@@ -763,9 +772,12 @@ def _walk_tree_entries(
                 if depth >= options.max_depth:
                     hit_max_depth = True
                 else:
-                    if options.follow_symlinks and dir_ident is not None:
-                        visited_dirs.add(dir_ident)
-                    subdirs_to_push.append((abs_path, rel_path, depth + 1, key))
+                    child_ancestors = (
+                        branch_ancestors | {dir_ident}
+                        if (options.follow_symlinks and dir_ident is not None)
+                        else branch_ancestors
+                    )
+                    subdirs_to_push.append((abs_path, rel_path, depth + 1, key, child_ancestors))
 
         if cancelled or hit_max_entries:
             break
@@ -821,7 +833,7 @@ def _read_exact(fh: BinaryIO, n: int) -> bytes:
     while remaining > 0:
         part = fh.read(remaining)
         if part is None:
-            continue
+            raise OSError(errno.EAGAIN, "Non-blocking read returned no data")
         if not part:
             break
         chunks.append(part)
@@ -1327,37 +1339,6 @@ def compare_folders(
             error=opt_err,
         )
 
-    # Pre-cancelled fast exit before touching disk or issuing os.scandir (R-CMPF-010)
-    if cancel_event is not None and cancel_event.is_set():
-        if on_progress is not None:
-            try:
-                on_progress(
-                    FolderCompareProgress(
-                        phase="done",
-                        discovered_entries=0,
-                        verified_pairs=0,
-                        total_pairs=0,
-                        bytes_read=0,
-                        zero_byte_skipped=0,
-                    )
-                )
-            except Exception:
-                pass
-        return FolderCompareResult(
-            left_root=raw_left,
-            right_root=raw_right,
-            mode=opts.mode,
-            rows=(),
-            counts=_empty_counts(),
-            bytes_read=0,
-            zero_byte_skipped=0,
-            elapsed_s=max(0.0, time.perf_counter() - t0),
-            effective_workers=min(MAX_WORKERS_CAP, max(1, int(opts.max_workers))),
-            truncated=False,
-            cancelled=True,
-            error=None,
-        )
-
     resolved_left, left_remote, left_err = _validate_root_dir(left_root, is_remote_fn=is_remote_fn)
     if left_err is not None or resolved_left is None:
         return FolderCompareResult(
@@ -1565,6 +1546,25 @@ def compare_folders(
             right_entries, right_errors, right_err_dirs, right_trunc, right_cancel = fut_r.result()
         finally:
             walk_exec.shutdown(wait=True, cancel_futures=True)
+
+    # Surface root-level (rel_path == "") scandir failures (e.g. chmod 000 root) as top-level error (F-13)
+    for side_label, side_errs in (("Left root", left_errors), ("Right root", right_errors)):
+        for err_row in side_errs:
+            if err_row.rel_path == "" and err_row.is_dir:
+                return FolderCompareResult(
+                    left_root=resolved_left,
+                    right_root=resolved_right,
+                    mode=opts.mode,
+                    rows=(),
+                    counts=_empty_counts(),
+                    bytes_read=0,
+                    zero_byte_skipped=0,
+                    elapsed_s=max(0.0, time.perf_counter() - t0),
+                    effective_workers=effective_workers,
+                    truncated=False,
+                    cancelled=False,
+                    error=_sanitize_error_text(f"{side_label}: {err_row.error or 'Unable to read root directory'}"),
+                )
 
     discovered_entries = max(
         max_discovered_emitted,
