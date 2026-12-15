@@ -67,9 +67,9 @@
 ### R-CMPU-009 Reviewed folder-level Left-to-Right and Right-to-Left safe copy
 
 - **Story:** US-14
-- **Statement:** When the operator triggers folder-level copy (`>` left-to-right or `<` right-to-left) on a regular file or directory row, the system shall present an explicit pre-flight review dialog showing source, destination, collision status, and transfer policy before executing safe file copy, refuse symbolic links, error rows, type mismatches, and missing-source rows with a status notice, and trigger re-compare on committed writes.
-- **Pass threshold:** 6/6 L-to-R copy review commit, R-to-L copy review commit, cancel writes zero bytes, collision policy handling, symlink/error refusal, and missing-source refusal cases
-- **Negative control:** a mutant that copies files immediately without pre-flight confirmation or allows copying a symbolic-link row silently
+- **Statement:** When the operator triggers folder-level copy (`>` left-to-right or `<` right-to-left) on a regular file or directory row, the system shall present an explicit pre-flight review dialog showing source, destination, collision status, and transfer policy without creating directories before commit, refuse symbolic links, symlink destination targets, error rows, type mismatches, and missing-source rows with a status notice, execute atomic non-symlink-following file copy on commit, and trigger re-compare on committed writes.
+- **Pass threshold:** 6/6 L-to-R copy review commit, R-to-L copy review commit, cancel writes zero bytes or dirs, collision policy handling, symlink source and destination refusal, and missing-source refusal cases
+- **Negative control:** a mutant that copies files immediately without pre-flight confirmation or overwrites a symbolic-link target during folder copy
 
 ### R-CMPU-010 Confirmed single-hunk copy in File Diff mode
 
@@ -116,6 +116,7 @@
 | ComparePickerModal | src/folio/compare_screen.py | R-CMPU-001, R-CMPU-002 |
 | CompareExportModal | src/folio/compare_screen.py | R-CMPU-011, R-CMPU-012, R-CMPU-013 |
 | CompareSyncModal | src/folio/compare_screen.py | R-CMPU-009 |
+| execute_compare_row_copy | src/folio/compare_screen.py | R-CMPU-009 |
 | HunkCopyConfirmModal | src/folio/compare_screen.py | R-CMPU-010 |
 | CompareScreen | src/folio/compare_screen.py | R-CMPU-003, R-CMPU-004, R-CMPU-005, R-CMPU-006, R-CMPU-007, R-CMPU-008, R-CMPU-009, R-CMPU-010, R-CMPU-011, R-CMPU-012, R-CMPU-013 |
 | resolve_compare_targets | src/folio/app.py | R-CMPU-001, R-CMPU-002 |
