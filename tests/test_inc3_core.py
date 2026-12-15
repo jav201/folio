@@ -452,6 +452,19 @@ def test_r_pl_001_respects_max_seconds_clock_and_skips_remote_cloud_probe(
     )
     assert probed == []
 
+    # Default discover_places budget tolerates a transient 0.45s startup GIL/VM pause without dropping [GIT] repos
+    stall_home = tmp_path / "home_stall"
+    (stall_home / "OneDrive").mkdir(parents=True)
+    (stall_home / "Github" / "ecu_app" / ".git").mkdir(parents=True)
+    stall_ticks = iter([0.0, 0.0, 0.0, 0.45])
+    stalled = places.discover_places(
+        home=stall_home,
+        env={},
+        clock=lambda: next(stall_ticks, 0.45),
+    )
+    stalled_badges = {p.badge for p in stalled}
+    assert {"[1D]", "[GIT]"}.issubset(stalled_badges), f"Expected [1D] and [GIT] after 0.45s pause, got {stalled_badges!r}"
+
 
 # ---------------------------------------------------------------------------
 # R-PL-002: Windows Quick Access ShellLink and Linux GTK bookmark parsing

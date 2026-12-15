@@ -307,7 +307,7 @@ def discover_known_and_repo_places(
     platform_name: str | None = None,
     max_depth: int = 2,
     max_dirs: int = 200,
-    max_seconds: float = 0.4,
+    max_seconds: float = 1.5,
     clock: Callable[[], float] = time.monotonic,
     cancel_event: threading.Event | None = None,
 ) -> list[SmartPlace]:
@@ -1354,7 +1354,7 @@ def discover_places(
     dismissed_keys: AbstractSet[str] = frozenset(),
     health_cache: PathHealthCache | Mapping[str, AccessState] | None = None,
     max_places: int = 20,
-    max_seconds: float = 0.8,
+    max_seconds: float = 2.0,
     clock: Callable[[], float] = time.monotonic,
     cancel_event: threading.Event | None = None,
 ) -> tuple[SmartPlace, ...]:
@@ -1373,7 +1373,7 @@ def discover_places(
 
     # 1. Known OS, cloud & Git repos
     if not _exhausted():
-        rem = max(0.0, min(0.4, max_seconds - (clock() - start)))
+        rem = max(0.0, min(max_seconds * 0.75, max_seconds - (clock() - start)))
         candidates.extend(
             discover_known_and_repo_places(
                 home=home,
