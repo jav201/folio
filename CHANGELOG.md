@@ -4,6 +4,30 @@ All notable changes to `folio` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] - 2026-12-15
+
+### Added
+- **Fast, Memory-Bounded, Exportable Compare Tool (`C` / Command Palette `Compare…` — Option A Classic Modal):**
+  - **Progressive Folder Compare Engine (`src/folio/compare_folder.py`):** Single-pass `os.scandir` recursive walker with symlink-loop prevention, case-collision detection, type/symlink mismatch classification, `ignore_patterns`, `include_hidden`, `max_entries` cap, cooperative cancellation, and 3 speed/precision modes — `fast` (size + mtime), `quick_hash` (prefix + suffix + length BLAKE2b), and `exact` (chunked `64 KiB` streaming BLAKE2b).
+  - **Fast File & Binary Hex Diff Engine (`src/folio/compare_file.py`):** Bounded text diff (`64 MiB` cap) using Patience anchors + Myers/LCS hunk diff with CRLF normalization, ignore-whitespace, inline character spans, binary NUL detection, and constant-memory windowed `64 KiB` `seek`-based Hex diff for large/binary files.
+  - **Interactive Option A Compare TUI (`src/folio/compare_widgets.py`, `src/folio/compare_screen.py`):**
+    - Auto-resolves 2 marked items or dual-pane roots, or opens `ComparePickerModal`.
+    - Symmetric **Left | Status | Right** folder table with responsive columns, status filters (`a`/`d`/`m`/`l`/`r`/`s`), live search (`/`), mode cycle (`M`), swap (`x`), refresh (`r`), and safe row sync (`>`/`<` via `CompareSyncModal` blocking symlink target overwrites and destination escapes).
+    - Full-width **Side-by-Side Text & Hex Diff** view with `H` Hex toggle, hunk jump (`]`/`[`), `PgUp`/`PgDn` `64 KiB` hex paging, inline highlights, and confirmed hunk copy (`>`/`<` via `HunkCopyConfirmModal`, safely disabled in Hex/read-only mode).
+    - `C Cmp` cue added to `KeyLegendBar`.
+  - **Atomic 4-Format Compare Exporter (`E`, `Ctrl+E`, TopBar `[E Export]` chip — `src/folio/compare_export.py`):** Centered `CompareExportModal` writing atomically via `tempfile` + `fsync` + `os.replace` (plus clipboard copy) in **HTML Side-by-Side** (100% offline, CSP + escaped + inline CSS), **Markdown**, **CSV** (formula-injection hardened), and **Unified `.diff`**.
+- **Create-Dir Visibility, Refresh Chrome & Local FS Auto-Detection (`v2.1`):**
+  - Immediate tree visibility when creating directories from the current folder (`N` / TopBar `[+Dir N]` chip), plus manual Refresh (`r`, `F5`, TopBar `[↻ r]` chip).
+  - Non-blocking `LocalFsPoller` local filesystem auto-detection with bounded interval and safe path normalization.
+- **Folio v2 Workbench Revamp (`v2.0`, bundled into `2.2.0` release):**
+  - Network-safe filesystem core, locked Explorer folders, shaded columns, QuickDock Drives strip, and async pin / Pane-B probes.
+  - Smart Places engine with dismissed persistence, `Ctrl+L` Path Jump, `Alt+←/→` navigation history, Explorer Places rail, 1-key pin/dismiss, Clipboard chip, and Workspace Hub `#auto`.
+  - **Unified Search 2.0:** Extension filters, regex mode with cheat strip, `rg` fast-path, PDF text search, shaded Match Drawer, and Match-Centered Dossier.
+  - **Built-in Bash Terminal Drawer** integrated directly into the workbench, plus 4-page Folio Quick Reference Guide PDF.
+
+### Fixed
+- **Cross-Platform & Windows CI Hardening:** Added Git Bash MSYS2 path translation (`pwd -W`), guarded `.zip` extraction against symlink/reparse loops, hardened Windows `\\?\` extended-prefix handling in tests, enforced CRLF-safe diff/export behavior, and fixed `CompareExportModal` retry focus and symlink-safe directory copy pre-walks.
+
 ## [1.3.0] - 2026-12-11
 
 ### Added
