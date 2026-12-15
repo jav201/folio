@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>folio v2.1 — Operator Batch Review (Create Dir, Refresh &amp; Auto-Detect)</title>
+<style>
+  :root {
+    --ground: #0d0d0d;
+    --panel: #1a1a1a;
+    --elevated: #242424;
+    --track: #343434;
+    --ink: #f2f2f2;
+    --dim: #a0a0a0;
+    --accent: #ff8a3d;
+    --source: #5cb8e4;
+    --ready: #7bc96f;
+    --warn: #e5c07b;
+    --mono: "DejaVu Sans Mono", "JetBrains Mono", Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--sans); line-height: 1.5; }
+  header { background: var(--elevated); border-bottom: 2px solid var(--accent); padding: 1.25rem 2rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
+  header h1 { margin: 0; font-size: 1.3rem; font-family: var(--mono); color: var(--accent); }
+  .pill { display: inline-block; padding: 0.2rem 0.65rem; border-radius: 4px; font-family: var(--mono); font-size: 0.8rem; font-weight: 700; background: var(--ready); color: var(--ground); }
+  main { max-width: 1280px; margin: 0 auto; padding: 1.5rem 2rem 3rem; display: grid; gap: 1.5rem; }
+  section { background: var(--panel); border: 1px solid var(--track); border-radius: 8px; padding: 1.25rem 1.5rem; }
+  h2 { margin: 0 0 0.75rem; font-size: 1.05rem; font-family: var(--mono); color: var(--source); border-bottom: 1px solid var(--track); padding-bottom: 0.4rem; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; }
+  .stat { background: var(--elevated); border: 1px solid var(--track); border-radius: 6px; padding: 0.75rem; }
+  .stat .num { font-family: var(--mono); font-size: 1.4rem; font-weight: 700; color: var(--ready); }
+  .stat .lbl { font-size: 0.8rem; color: var(--dim); }
+  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  th, td { text-align: left; padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--track); vertical-align: top; }
+  th { font-family: var(--mono); color: var(--dim); font-size: 0.8rem; }
+  code { font-family: var(--mono); background: var(--elevated); padding: 0.1rem 0.35rem; border-radius: 3px; color: var(--accent); font-size: 0.85em; }
+  .captures { display: grid; gap: 1.25rem; }
+  .capture-card { background: var(--elevated); border: 1px solid var(--track); border-radius: 6px; padding: 0.75rem; }
+  .capture-card h3 { margin: 0 0 0.5rem; font-size: 0.9rem; font-family: var(--mono); color: var(--ink); }
+  .capture-card img { width: 100%; height: auto; border-radius: 4px; border: 1px solid var(--track); background: #0d0d0d; }
+  ul { margin: 0.4rem 0 0; padding-left: 1.25rem; }
+  li { margin-bottom: 0.35rem; }
+  .decision { border-left: 4px solid var(--accent); background: var(--elevated); padding: 1rem 1.25rem; border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>FOLIO v2.1 · Batch Review (Create Dir, Refresh &amp; Local FS Auto-Detect)</h1>
+  <span class="pill">READY FOR MAIN · 506/506 GREEN · 16/16 MUTANTS KILLED</span>
+</header>
+<main>
+  <section>
+    <h2>1. Quality Snapshot</h2>
+    <div class="stats">
+      <div class="stat"><div class="num">506 / 506</div><div class="lbl">Full Repo Suite (0 skipped)</div></div>
+      <div class="stat"><div class="num">16 / 16</div><div class="lbl">Requirements &amp; Mutants Killed</div></div>
+      <div class="stat"><div class="num">64</div><div class="lbl">Verified Test Cases (24 core + 40 UI)</div></div>
+      <div class="stat"><div class="num">4</div><div class="lbl">Source Files Modified/Added</div></div>
+      <div class="stat"><div class="num">18 / 19</div><div class="lbl">E3 + E5 Findings Fixed (1 MINOR deferred)</div></div>
+      <div class="stat"><div class="num">24 / 24</div><div class="lbl">Code-Wire Nodes Extracted</div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. Change Map</h2>
+    <table>
+      <thead><tr><th>File</th><th>Role</th><th>Key Changes</th></tr></thead>
+      <tbody>
+        <tr><td><code>src/folio/fs_watch.py</code></td><td>NEW · Core FS Watcher</td><td>Zero-UI bounded directory snapshotter (<code>capture_dir_snapshot</code>, <code>capture_many_snapshots</code>, <code>detect_changed_dirs</code>). Excludes UNC, <code>\\.\UNC\</code>, Linux <code>/proc/mounts</code> remote mounts (including symlink-ancestor walks), cached <code>denied</code>/<code>offline</code> paths, symlinks &amp; NTFS junctions; never invokes POSIX <code>DirEntry.stat()</code> on child dirs; caps scans at 2,000 entries.</td></tr>
+        <tr><td><code>src/folio/widgets.py</code></td><td>UI Chrome</td><td>Added non-focusing clickable <code>TopBar</code> widget (<code>+Dir N</code>, <code>↻ r</code>) with resize recomputation and CSS-padding click rejection; updated <code>KeyLegendBar</code> to surface <code>N +Dir</code> and <code>r Refr</code> at widths &ge; 112 with zero dropped controls.</td></tr>
+        <tr><td><code>src/folio/explorer_widgets.py</code></td><td>Explorer Hints</td><td>Added two compact &le;20-cell empty-folder hint lines (<code>N New dir · n File</code> and <code>r / F5 Refresh</code>) fitting narrow 25-col Miller panes without clipping.</td></tr>
+        <tr><td><code>src/folio/app.py</code></td><td>Orchestration</td><td>Fixed Explorer right-pane <code>N</code> folder visibility (drills into target subfolder &amp; focuses center), immediate Workbench folder tree insertion (even during active scan), boundary-safe Dual Pane A/B sync, forced create bypass during content search, <code>F5</code>/<code>Ctrl+R</code> bindings with active-scan cancellation/restart, Option A <code>TopBar</code> rendering, 1.5 s non-blocking local watch poller + <code>AppFocus</code> + Bash Drawer same-cwd sync + clean unmount teardown.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>3. Real UI Captures</h2>
+    <div class="captures">
+      <div class="capture-card">
+        <h3>Explorer (120x34) — Clickable TopBar <code>+Dir N</code> / <code>↻ r</code> &amp; KeyLegendBar <code>N +Dir</code> / <code>r Refr</code></h3>
+        <img src="inc-1/evidence/capture-explorer.svg" alt="Explorer with TopBar chips and legend cues" />
+      </div>
+      <div class="capture-card">
+        <h3>Explorer Empty Folder (120x34) — Compact <code>N New dir · n File</code> and <code>r / F5 Refresh</code> Hints</h3>
+        <img src="inc-1/evidence/capture-explorer-empty.svg" alt="Explorer empty folder discoverability hints" />
+      </div>
+      <div class="capture-card">
+        <h3>Workbench (120x34) — Immediate Live Folder Insertion (<code>created_live</code>) &amp; TopBar Chips</h3>
+        <img src="inc-1/evidence/capture-workbench.svg" alt="Workbench with live created folder and TopBar chips" />
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>4. What the Operator Must Know</h2>
+    <ul>
+      <li><strong>SMB / Network Safety:</strong> Background auto-detection strictly skips remote/network shares (Windows UNC, <code>\\.\UNC\</code>, <code>DRIVE_REMOTE</code>, Linux CIFS/NFS/SSHFS/GVFS/autofs mounts, symlink ancestors into remote mounts, and cached <code>denied</code>/<code>offline</code> paths). Remote folders still refresh on explicit <code>r</code> / <code>F5</code> / <code>Ctrl+R</code> / <code>↻ r</code>.</li>
+      <li><strong>Deferred Backlog Items:</strong> (1) <code>F-18</code> (MINOR): <code>Ctrl+R</code> inside <code>#bash-input</code> triggers <code>action_rescan</code> while preserving input focus and text. (2) <code>F-10</code> (MINOR): <code>src/folio/op_modals.py</code> <code>KEYMAP_SECTIONS</code> still displays <code>l / r</code> without <code>F5 / Ctrl+R</code> (kept untouched to respect the 4-source-file increment cap).</li>
+      <li><strong>Not Run Locally:</strong> Native Windows 11 execution (Win32 <code>GetDriveTypeW</code>, real NTFS junctions, live unreachable SMB shares) was validated via Linux stubs/unit tests and should be verified in GitHub Actions Windows CI upon push.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>5. Operator Decision</h2>
+    <div class="decision">
+      <p><strong>Branch:</strong> <code>feat/v2.1-mkdir-refresh</code> &rarr; merge to <code>main</code> and push to <code>origin/main</code>?</p>
+      <p><strong>Next Batch:</strong> Open <code>.dev-flow-v2.2</code> (Fast Exportable Compare Tool: Folder Diff + File/Hex Diff + Side-by-Side TUI + HTML/Markdown/CSV/Unified-Diff Export).</p>
+    </div>
+  </section>
+</main>
+</body>
+</html>

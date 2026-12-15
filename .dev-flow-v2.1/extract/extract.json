@@ -1,0 +1,2041 @@
+{
+  "marks": [
+    {
+      "name": "FolioCommands._items",
+      "reqs": [
+        "R-DIR-004",
+        "R-REF-001"
+      ],
+      "file": "src/folio/app.py",
+      "line": 617,
+      "def": {
+        "qualname": "FolioCommands._items",
+        "line": 618,
+        "params": [],
+        "returns": "list[tuple[str, str, object]]"
+      }
+    },
+    {
+      "name": "FolioApp.compose",
+      "reqs": [
+        "R-REF-002"
+      ],
+      "file": "src/folio/app.py",
+      "line": 1115,
+      "def": {
+        "qualname": "FolioApp.compose",
+        "line": 1116,
+        "params": [],
+        "returns": "ComposeResult"
+      }
+    },
+    {
+      "name": "FolioApp.on_mount",
+      "reqs": [
+        "R-REF-004"
+      ],
+      "file": "src/folio/app.py",
+      "line": 1141,
+      "def": {
+        "qualname": "FolioApp.on_mount",
+        "line": 1142,
+        "params": [],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp.on_unmount",
+      "reqs": [
+        "R-REF-006"
+      ],
+      "file": "src/folio/app.py",
+      "line": 1207,
+      "def": {
+        "qualname": "FolioApp.on_unmount",
+        "line": 1208,
+        "params": [],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp.on_app_focus",
+      "reqs": [
+        "R-REF-004"
+      ],
+      "file": "src/folio/app.py",
+      "line": 1225,
+      "def": {
+        "qualname": "FolioApp.on_app_focus",
+        "line": 1226,
+        "params": [
+          {
+            "name": "_event",
+            "type": "AppFocus",
+            "default": null
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp._stop_fs_watch",
+      "reqs": [
+        "R-REF-006"
+      ],
+      "file": "src/folio/app.py",
+      "line": 1238,
+      "def": {
+        "qualname": "FolioApp._stop_fs_watch",
+        "line": 1239,
+        "params": [],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp._collect_watched_local_dirs",
+      "reqs": [
+        "R-REF-004"
+      ],
+      "file": "src/folio/app.py",
+      "line": 1249,
+      "def": {
+        "qualname": "FolioApp._collect_watched_local_dirs",
+        "line": 1250,
+        "params": [
+          {
+            "name": "extra_paths",
+            "type": "Sequence[str]",
+            "default": "()"
+          }
+        ],
+        "returns": "tuple[str, ...]"
+      }
+    },
+    {
+      "name": "FolioApp._dispatch_fs_watch_poll",
+      "reqs": [
+        "R-REF-004",
+        "R-REF-005"
+      ],
+      "file": "src/folio/app.py",
+      "line": 1288,
+      "def": {
+        "qualname": "FolioApp._dispatch_fs_watch_poll",
+        "line": 1289,
+        "params": [
+          {
+            "name": "reason",
+            "type": "str",
+            "default": "'timer'"
+          },
+          {
+            "name": "force_paths",
+            "type": "Sequence[str]",
+            "default": "()"
+          }
+        ],
+        "returns": "int"
+      }
+    },
+    {
+      "name": "FolioApp.on_fs_watch_change_message",
+      "reqs": [
+        "R-REF-004",
+        "R-REF-005"
+      ],
+      "file": "src/folio/app.py",
+      "line": 1368,
+      "def": {
+        "qualname": "FolioApp.on_fs_watch_change_message",
+        "line": 1369,
+        "params": [
+          {
+            "name": "message",
+            "type": "FsWatchChangeMessage",
+            "default": null
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp._apply_quiet_fs_changes",
+      "reqs": [
+        "R-REF-004",
+        "R-REF-005"
+      ],
+      "file": "src/folio/app.py",
+      "line": 1476,
+      "def": {
+        "qualname": "FolioApp._apply_quiet_fs_changes",
+        "line": 1477,
+        "params": [
+          {
+            "name": "changed_dirs",
+            "type": "Sequence[str]",
+            "default": null
+          },
+          {
+            "name": "reason",
+            "type": "str",
+            "default": "'timer'"
+          }
+        ],
+        "returns": "bool"
+      }
+    },
+    {
+      "name": "FolioApp._render_top_bar",
+      "reqs": [
+        "R-REF-002"
+      ],
+      "file": "src/folio/app.py",
+      "line": 5220,
+      "def": {
+        "qualname": "FolioApp._render_top_bar",
+        "line": 5221,
+        "params": [
+          {
+            "name": "w",
+            "type": "int",
+            "default": null
+          },
+          {
+            "name": "big",
+            "type": "bool",
+            "default": null
+          },
+          {
+            "name": "cockpit_on",
+            "type": "bool",
+            "default": null
+          },
+          {
+            "name": "narrow_explorer",
+            "type": "bool",
+            "default": null
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp.refresh_surfaces",
+      "reqs": [
+        "R-REF-002"
+      ],
+      "file": "src/folio/app.py",
+      "line": 5352,
+      "def": {
+        "qualname": "FolioApp.refresh_surfaces",
+        "line": 5353,
+        "params": [],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp._insert_workbench_created_entry",
+      "reqs": [
+        "R-DIR-002"
+      ],
+      "file": "src/folio/app.py",
+      "line": 6714,
+      "def": {
+        "qualname": "FolioApp._insert_workbench_created_entry",
+        "line": 6715,
+        "params": [
+          {
+            "name": "parent_dir",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "created",
+            "type": "Path",
+            "default": null
+          }
+        ],
+        "returns": "bool"
+      }
+    },
+    {
+      "name": "FolioApp.action_new_folder",
+      "reqs": [
+        "R-DIR-001",
+        "R-DIR-002",
+        "R-DIR-003",
+        "R-DIR-004",
+        "R-DIR-005"
+      ],
+      "file": "src/folio/app.py",
+      "line": 6798,
+      "def": {
+        "qualname": "FolioApp.action_new_folder",
+        "line": 6799,
+        "params": [
+          {
+            "name": "force_create",
+            "type": "bool",
+            "default": "False"
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp.action_rescan",
+      "reqs": [
+        "R-REF-001"
+      ],
+      "file": "src/folio/app.py",
+      "line": 6887,
+      "def": {
+        "qualname": "FolioApp.action_rescan",
+        "line": 6888,
+        "params": [
+          {
+            "name": "force",
+            "type": "bool",
+            "default": "True"
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp.on_bash_finished_message",
+      "reqs": [
+        "R-REF-005"
+      ],
+      "file": "src/folio/app.py",
+      "line": 7218,
+      "def": {
+        "qualname": "FolioApp.on_bash_finished_message",
+        "line": 7219,
+        "params": [
+          {
+            "name": "message",
+            "type": "BashFinishedMessage",
+            "default": null
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "MillerCurrentPane.render",
+      "reqs": [
+        "R-REF-003"
+      ],
+      "file": "src/folio/explorer_widgets.py",
+      "line": 704,
+      "def": {
+        "qualname": "MillerCurrentPane.render",
+        "line": 705,
+        "params": [],
+        "returns": "Text"
+      }
+    },
+    {
+      "name": "is_watchable_local_dir",
+      "reqs": [
+        "R-WATCH-002",
+        "R-WATCH-003"
+      ],
+      "file": "src/folio/fs_watch.py",
+      "line": 247,
+      "def": {
+        "qualname": "is_watchable_local_dir",
+        "line": 248,
+        "params": [
+          {
+            "name": "path",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "health_cache",
+            "type": "PathHealthCache | None",
+            "default": "None"
+          },
+          {
+            "name": "is_remote_fn",
+            "type": "Callable[[str | Path], bool] | None",
+            "default": "None"
+          }
+        ],
+        "returns": "bool"
+      }
+    },
+    {
+      "name": "capture_dir_snapshot",
+      "reqs": [
+        "R-WATCH-001",
+        "R-WATCH-002",
+        "R-WATCH-003",
+        "R-WATCH-004"
+      ],
+      "file": "src/folio/fs_watch.py",
+      "line": 318,
+      "def": {
+        "qualname": "capture_dir_snapshot",
+        "line": 319,
+        "params": [
+          {
+            "name": "path",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "max_entries",
+            "type": "int",
+            "default": "DEFAULT_WATCH_MAX_ENTRIES"
+          },
+          {
+            "name": "health_cache",
+            "type": "PathHealthCache | None",
+            "default": "None"
+          },
+          {
+            "name": "is_remote_fn",
+            "type": "Callable[[str | Path], bool] | None",
+            "default": "None"
+          }
+        ],
+        "returns": "DirectoryWatchSnapshot"
+      }
+    },
+    {
+      "name": "capture_many_snapshots",
+      "reqs": [
+        "R-WATCH-001",
+        "R-WATCH-003",
+        "R-WATCH-005"
+      ],
+      "file": "src/folio/fs_watch.py",
+      "line": 390,
+      "def": {
+        "qualname": "capture_many_snapshots",
+        "line": 391,
+        "params": [
+          {
+            "name": "paths",
+            "type": "Sequence[str | Path]",
+            "default": null
+          },
+          {
+            "name": "max_entries",
+            "type": "int",
+            "default": "DEFAULT_WATCH_MAX_ENTRIES"
+          },
+          {
+            "name": "max_dirs",
+            "type": "int",
+            "default": "MAX_WATCHED_DIRS"
+          },
+          {
+            "name": "health_cache",
+            "type": "PathHealthCache | None",
+            "default": "None"
+          },
+          {
+            "name": "is_remote_fn",
+            "type": "Callable[[str | Path], bool] | None",
+            "default": "None"
+          },
+          {
+            "name": "cancel_event",
+            "type": "threading.Event | None",
+            "default": "None"
+          }
+        ],
+        "returns": "dict[str, DirectoryWatchSnapshot]"
+      }
+    },
+    {
+      "name": "detect_changed_dirs",
+      "reqs": [
+        "R-WATCH-005"
+      ],
+      "file": "src/folio/fs_watch.py",
+      "line": 450,
+      "def": {
+        "qualname": "detect_changed_dirs",
+        "line": 451,
+        "params": [
+          {
+            "name": "previous",
+            "type": "Mapping[str, DirectoryWatchSnapshot]",
+            "default": null
+          },
+          {
+            "name": "current",
+            "type": "Mapping[str, DirectoryWatchSnapshot]",
+            "default": null
+          }
+        ],
+        "returns": "tuple[str, ...]"
+      }
+    },
+    {
+      "name": "TopBar.set_bar_content",
+      "reqs": [
+        "R-REF-002"
+      ],
+      "file": "src/folio/widgets.py",
+      "line": 590,
+      "def": {
+        "qualname": "TopBar.set_bar_content",
+        "line": 591,
+        "params": [
+          {
+            "name": "text",
+            "type": "Text",
+            "default": null
+          },
+          {
+            "name": "action_spans",
+            "type": "Sequence[tuple[int, int, str]]",
+            "default": "()"
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "TopBar.on_click",
+      "reqs": [
+        "R-REF-002",
+        "R-DIR-004",
+        "R-REF-001"
+      ],
+      "file": "src/folio/widgets.py",
+      "line": 611,
+      "def": {
+        "qualname": "TopBar.on_click",
+        "line": 612,
+        "params": [
+          {
+            "name": "event",
+            "type": "events.Click",
+            "default": null
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "KeyLegendBar.render",
+      "reqs": [
+        "R-REF-003"
+      ],
+      "file": "src/folio/widgets.py",
+      "line": 637,
+      "def": {
+        "qualname": "KeyLegendBar.render",
+        "line": 638,
+        "params": [],
+        "returns": "Text"
+      }
+    }
+  ],
+  "graph_nodes": [
+    {
+      "name": "is_watchable_local_dir",
+      "reqs": [
+        "R-WATCH-002",
+        "R-WATCH-003"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[PathHealthCache]",
+          "name": "health_cache",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[Callable]",
+          "name": "is_remote_fn",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "bool"
+        ],
+        "raw": "bool"
+      },
+      "module": "src/folio/fs_watch.py",
+      "examples": [
+        "(T-201) `\"\"`, `\"   \"`, `\"/tmp\\x00x\"`, `\"\\\\\\\\.\\\\UNC\\\\srv\\\\share\"`, `\"\\\\\\\\srv\\\\share\"`, or cached `\"denied\"`/`\"offline\"` -> `False` with 0 scans; local `\"/tmp/work\"` -> `True`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "rejects empty, whitespace, NUL, device-UNC, POSIX remote mount, remote network share, and cached denied or offline paths without issuing directory scans",
+      "volatile": [],
+      "oracle": [],
+      "key": "is_watchable_local_dir"
+    },
+    {
+      "name": "capture_dir_snapshot",
+      "reqs": [
+        "R-WATCH-001",
+        "R-WATCH-002",
+        "R-WATCH-003",
+        "R-WATCH-004"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "max_entries",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[PathHealthCache]",
+          "name": "health_cache",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[Callable]",
+          "name": "is_remote_fn",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "DirectoryWatchSnapshot"
+        ],
+        "raw": "DirectoryWatchSnapshot"
+      },
+      "module": "src/folio/fs_watch.py",
+      "examples": [
+        "(T-202) local dir with `sub/`, `a.txt`, and symlink `lnk` -> `exists=True`, `entries=((\"a.txt\", \"f\"), (\"lnk\", \"l\"), (\"sub\", \"d\"))`, `truncated=False`; dir with 5 entries and `max_entries=3` -> `entry_count=3`, `truncated=True`; remote, symlink-ancestor-to-remote, missing, or unreadable path -> `exists=False`, `entries=()`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "captures mtime_ns, bounded sorted direct child names and non-symlink/junction-following kinds for a watchable local directory without calling lstat on POSIX DirEntry children, checking ancestor symlinks against Linux remote mounts, catching per-child errors, recording directory scandir failures into health_cache, and returning an empty snapshot on hostile, missing, reparse-point, remote, or unreadable paths",
+      "volatile": [],
+      "oracle": [],
+      "key": "capture_dir_snapshot"
+    },
+    {
+      "name": "capture_many_snapshots",
+      "reqs": [
+        "R-WATCH-001",
+        "R-WATCH-003",
+        "R-WATCH-005"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Sequence[str]",
+          "name": "paths",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "max_entries",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "max_dirs",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[PathHealthCache]",
+          "name": "health_cache",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[Callable]",
+          "name": "is_remote_fn",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[Event]",
+          "name": "cancel_event",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "dict[str,DirectoryWatchSnapshot]"
+        ],
+        "raw": "dict[str,DirectoryWatchSnapshot]"
+      },
+      "module": "src/folio/fs_watch.py",
+      "examples": [
+        "(T-203) `[local_a, local_a, \"\\\\\\\\srv\\\\share\"]` -> dict with only `norm_key(local_a)` scanned; `max_dirs=1` scans at most 1 dir; set `cancel_event` stops scanning early"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "deduplicates candidate paths with guarded norm_key, skips remote and unhealthy directories without scanning, enforces max_dirs and cooperative cancellation, and returns normalized-key snapshots",
+      "volatile": [],
+      "oracle": [],
+      "key": "capture_many_snapshots"
+    },
+    {
+      "name": "detect_changed_dirs",
+      "reqs": [
+        "R-WATCH-005"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Mapping[str,DirectoryWatchSnapshot]",
+          "name": "previous",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Mapping[str,DirectoryWatchSnapshot]",
+          "name": "current",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "tuple[str,...]"
+        ],
+        "raw": "tuple[str,...]"
+      },
+      "module": "src/folio/fs_watch.py",
+      "examples": [
+        "(T-204) creating, deleting, renaming, or changing kind of child in watched dir -> returns `(watched_dir,)`; identical snapshots with `/tmp/a` vs `/tmp/a/` or newly navigated dir -> returns `()`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "compares overlapping watched directory keys strictly on exists, mtime_ns, entry_count, entries, and truncated ignoring path string spelling, returning deterministically sorted changed paths",
+      "volatile": [],
+      "oracle": [],
+      "key": "detect_changed_dirs"
+    },
+    {
+      "name": "TopBar.set_bar_content",
+      "reqs": [
+        "R-REF-002"
+      ],
+      "in": [
+        {
+          "kind": "self",
+          "type": "TopBar",
+          "name": "self",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Text",
+          "name": "text",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Sequence[tuple[int,int,str]]",
+          "name": "action_spans",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [],
+        "raw": "None"
+      },
+      "module": "src/folio/widgets.py",
+      "examples": [
+        "(T-205) `set_bar_content(txt, [(80, 88, \"new_folder\"), (89, 94, \"refresh\")])` -> stores both action spans and updates Static text"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "stores clickable chip cell spans for new_folder and refresh actions and updates the top bar rendered text",
+      "volatile": [],
+      "oracle": [],
+      "key": "TopBar.set_bar_content"
+    },
+    {
+      "name": "TopBar.on_click",
+      "reqs": [
+        "R-REF-002",
+        "R-DIR-004",
+        "R-REF-001"
+      ],
+      "in": [
+        {
+          "kind": "self",
+          "type": "TopBar",
+          "name": "self",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Click",
+          "name": "event",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [],
+        "raw": "None"
+      },
+      "module": "src/folio/widgets.py",
+      "examples": [
+        "(T-206) clicking padding `x=0` (`content_off is None`) -> ignored; clicking `\"new_folder\"` span -> calls `action_new_folder(force_create=True)`; clicking `\"refresh\"` span -> calls `action_rescan(force=True)`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "ignores non-left clicks and CSS padding clicks where get_content_offset returns None, translates content x-coordinate, and dispatches forced new folder creation or manual refresh on chip hit",
+      "volatile": [],
+      "oracle": [],
+      "key": "TopBar.on_click"
+    },
+    {
+      "name": "KeyLegendBar.render",
+      "reqs": [
+        "R-REF-003"
+      ],
+      "in": [
+        {
+          "kind": "self",
+          "type": "KeyLegendBar",
+          "name": "self",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "Text"
+        ],
+        "raw": "Text"
+      },
+      "module": "src/folio/widgets.py",
+      "examples": [
+        "(T-207) 112-col, 120-col, 148-col, and 200-col Explorer, Workbench, and Dual Split renders contain `N`/`+Dir`, `r`/`Refr`, `? Keys`, `q Quit`, and all mode chips with `cell_len <= content_w`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "renders single-line width-packed key legend surfacing N +Dir and r Refr cues across Explorer, Workbench, and Dual Split at widths >= 112 with zero dropped active controls and exact cell-width fit",
+      "volatile": [],
+      "oracle": [],
+      "key": "KeyLegendBar.render"
+    },
+    {
+      "name": "MillerCurrentPane.render",
+      "reqs": [
+        "R-REF-003"
+      ],
+      "in": [
+        {
+          "kind": "self",
+          "type": "MillerCurrentPane",
+          "name": "self",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "Text"
+        ],
+        "raw": "Text"
+      },
+      "module": "src/folio/explorer_widgets.py",
+      "examples": [
+        "(T-208) empty Explorer center directory at `(96, 24)`, `(120, 34)`, and `(150, 44)` -> renders `N New dir · n File` and `r / F5 Refresh` with every line `cell_len <= content_size.width`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "renders Explorer center folder column including two compact <=23-cell discoverability lines for N New dir and r / F5 Refresh when the current folder has no subfolders so nothing clips on narrow Miller columns",
+      "volatile": [],
+      "oracle": [],
+      "key": "MillerCurrentPane.render"
+    },
+    {
+      "name": "FolioApp.compose",
+      "reqs": [
+        "R-REF-002"
+      ],
+      "in": [
+        {
+          "kind": "self",
+          "type": "FolioApp",
+          "name": "self",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "ComposeResult"
+        ],
+        "raw": "ComposeResult"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-209) mounted FolioApp queries `#top-bar` as an instance of `TopBar` with `can_focus is False`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "mounts clickable TopBar widget with id #top-bar in place of plain Static so header action chips handle clicks without taking focus",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp.compose"
+    },
+    {
+      "name": "FolioApp.on_mount",
+      "reqs": [
+        "R-REF-004"
+      ],
+      "in": [
+        {
+          "kind": "self",
+          "type": "FolioApp",
+          "name": "self",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [],
+        "raw": "None"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-210) mounted FolioApp with `fs_watch_enabled=True` -> `_fs_watch_timer` is active and initial local baseline snapshot is seeded; with `fs_watch_enabled=False` -> `_fs_watch_timer` is None"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "initializes workspace views, dispatches an immediate local baseline watch seed poll, and starts the repeating local directory watch poll interval timer when fs_watch_enabled is True",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp.on_mount"
+    },
+    {
+      "name": "FolioApp.on_unmount",
+      "reqs": [
+        "R-REF-006"
+      ],
+      "in": [
+        {
+          "kind": "self",
+          "type": "FolioApp",
+          "name": "self",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [],
+        "raw": "None"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-211) unmounting FolioApp -> calls `_stop_fs_watch()`, clears `_fs_watch_timer`, and sets `_fs_watch_cancel`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "stops the repeating filesystem watch timer and signals active watch worker cancellation alongside existing worker teardown without raising",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp.on_unmount"
+    },
+    {
+      "name": "FolioApp.on_app_focus",
+      "reqs": [
+        "R-REF-004"
+      ],
+      "in": [
+        {
+          "kind": "self",
+          "type": "FolioApp",
+          "name": "self",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "AppFocus",
+          "name": "event",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [],
+        "raw": "None"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-212) posting `AppFocus` after external `mkdir` immediately after mount or `action_rescan` -> dispatches watch poll with `reason=\"focus\"` and refreshes active local view while skipping remote shares"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "supersedes any in-flight timer poll and triggers an immediate non-blocking local directory watch poll when the terminal window regains focus, treating unseeded watched dirs as changed so rapid external edits are never missed",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp.on_app_focus"
+    },
+    {
+      "name": "FolioApp._render_top_bar",
+      "reqs": [
+        "R-REF-002"
+      ],
+      "in": [
+        {
+          "kind": "self",
+          "type": "FolioApp",
+          "name": "self",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "w",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "big",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "cockpit_on",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "narrow_explorer",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [],
+        "raw": "None"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-213) `w=96` (including DUAL + CJK path, or resized `140 -> 96`) and `w=120` -> renders `+Dir N` and refresh chip unclipped with exact `cell_len` action spans; `w=95` and `w=80` -> omits both chips and passes empty `action_spans`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "sanitizes crumb and group with _single_line, measures strictly with cell_len against live width w - 2 on resize, reserves clickable +Dir N and refresh chips ahead of optional right metadata at w >= 96, and omits chips cleanly below 96 columns",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp._render_top_bar"
+    },
+    {
+      "name": "FolioApp.refresh_surfaces",
+      "reqs": [
+        "R-REF-002"
+      ],
+      "in": [
+        {
+          "kind": "self",
+          "type": "FolioApp",
+          "name": "self",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [],
+        "raw": "None"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-214) switching between Explorer and Workbench at 120 cols -> `#top-bar` retains clickable `+Dir N` and refresh chips"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "refreshes layout surfaces and delegates top-bar rendering to _render_top_bar for both Explorer and Workbench views",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp.refresh_surfaces"
+    },
+    {
+      "name": "FolioApp._insert_workbench_created_entry",
+      "reqs": [
+        "R-DIR-002"
+      ],
+      "in": [
+        {
+          "kind": "self",
+          "type": "FolioApp",
+          "name": "self",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "parent_dir",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Path",
+          "name": "created",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "bool"
+        ],
+        "raw": "bool"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-215) creating `fresh_dir` inside Workbench root or subfolder -> `fresh_dir` appears immediately in `#tree.rows`, `selected_entry().name == \"fresh_dir\"`, and `parent` is in `expanded`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "immediately inserts a newly created folder Entry under its parent in Workbench nodes_by_key and deduplicated children, expands parent, rebuilds tree, selects the created folder before rescan completes, and reports if hidden by an active filter",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp._insert_workbench_created_entry"
+    },
+    {
+      "name": "FolioApp.action_new_folder",
+      "reqs": [
+        "R-DIR-001",
+        "R-DIR-002",
+        "R-DIR-003",
+        "R-DIR-004",
+        "R-DIR-005"
+      ],
+      "in": [
+        {
+          "kind": "self",
+          "type": "FolioApp",
+          "name": "self",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "force_create",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [],
+        "raw": "None"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-216) Explorer right-pane create inside child `sub` -> navigates into `sub`, selects new folder in `#explorer-center`, focuses `#explorer-center`; Pane B create in `explorer_dir` -> refreshes both Pane B and Pane A; duplicate name -> logs error without crash"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "prompts for a new folder name honoring force_create during content search, creates the folder safely, makes it immediately visible and selected in Explorer center/right (syncing Pane B only on boundary-safe overlap), Workbench (even during active scan), or Pane B (syncing any overlapping Pane A dir via boundary-safe overlap), and logs errors cleanly on failure",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp.action_new_folder"
+    },
+    {
+      "name": "FolioApp.action_rescan",
+      "reqs": [
+        "R-REF-001"
+      ],
+      "in": [
+        {
+          "kind": "self",
+          "type": "FolioApp",
+          "name": "self",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "force",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [],
+        "raw": "None"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-217) pressing `r`, `F5`, or `Ctrl+R` during an active Workbench scan -> cancels old scanner, increments `scan_generation`, launches fresh scan, and keeps 0-arg `action_rescan()` compatibility"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "cancels any active watch worker, clears watch snapshots, invalidates health_cache before Pane B refresh, clears directory and preview caches, preserves Explorer right-pane file cursor, cancels and restarts an active Workbench scan when force is True, and seeds a fresh local watch baseline",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp.action_rescan"
+    },
+    {
+      "name": "FolioApp._collect_watched_local_dirs",
+      "reqs": [
+        "R-REF-004"
+      ],
+      "in": [
+        {
+          "kind": "self",
+          "type": "FolioApp",
+          "name": "self",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Sequence[str]",
+          "name": "extra_paths",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "tuple[str,...]"
+        ],
+        "raw": "tuple[str,...]"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-218) Explorer at local dir with remote Pane B -> returns only local Explorer dirs and excludes remote Pane B; Workbench expanded keys resolve to real node paths in deterministic order"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "gathers extra_paths, primary active dir, explorer_right_listing.path, pane_b_dir, explorer_parent_dir, and sorted Workbench expanded node paths filtered strictly through is_watchable_local_dir so remote or unhealthy shares are never polled",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp._collect_watched_local_dirs"
+    },
+    {
+      "name": "FolioApp._dispatch_fs_watch_poll",
+      "reqs": [
+        "R-REF-004",
+        "R-REF-005"
+      ],
+      "in": [
+        {
+          "kind": "self",
+          "type": "FolioApp",
+          "name": "self",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "reason",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Sequence[str]",
+          "name": "force_paths",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "int"
+        ],
+        "raw": "int"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-219) modal open during timer poll -> returns `0` without spawning worker; Bash or focus poll while timer poll in flight -> cancels timer poll and emits `FsWatchChangeMessage`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "launches a non-blocking daemon thread worker to snapshot watchable local directories, skipping timer polls during modals, in-flight polls, or active Workbench scans, superseding older polls on bash/focus/seed, filtering force_paths, and guarding post_message against shutdown RuntimeError",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp._dispatch_fs_watch_poll"
+    },
+    {
+      "name": "FolioApp.on_fs_watch_change_message",
+      "reqs": [
+        "R-REF-004",
+        "R-REF-005"
+      ],
+      "in": [
+        {
+          "kind": "self",
+          "type": "FolioApp",
+          "name": "self",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "FsWatchChangeMessage",
+          "name": "message",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [],
+        "raw": "None"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-220) stale generation message -> ignored; change arriving during ModalScreen -> suppressed without overwriting changed baseline so next poll applies it; current generation outside modal -> prunes snapshots and calls `_apply_quiet_fs_changes`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "drops stale generations without corrupting newer in-flight state, clears in-flight on matching generation, preserves prior baseline for changed keys suppressed during a ModalScreen so changes are picked up after modal close, prunes bounded _fs_watch_snapshots, and delegates detected external changes to _apply_quiet_fs_changes outside modal screens",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp.on_fs_watch_change_message"
+    },
+    {
+      "name": "FolioApp._apply_quiet_fs_changes",
+      "reqs": [
+        "R-REF-004",
+        "R-REF-005"
+      ],
+      "in": [
+        {
+          "kind": "self",
+          "type": "FolioApp",
+          "name": "self",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Sequence[str]",
+          "name": "changed_dirs",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "reason",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "bool"
+        ],
+        "raw": "bool"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-221) external `mkdir ext_dir` while Bash input focused -> `ext_dir` appears in Explorer/Workbench/Pane B with `#bash-input` retaining focus and 0 remote health probes triggered; symlink or oversized >2000-entry dir skipped cleanly without UI freeze"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "quietly syncs affected Explorer center/parent/right panes, Workbench changed directories via entry-capped non-symlink-following 1-level apply_directory_update, and Pane B without calling health_cache.invalidate or pin/places probes while preserving focus, cursor target, visual mode, active filter, and marked paths",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp._apply_quiet_fs_changes"
+    },
+    {
+      "name": "FolioApp._stop_fs_watch",
+      "reqs": [
+        "R-REF-006"
+      ],
+      "in": [
+        {
+          "kind": "self",
+          "type": "FolioApp",
+          "name": "self",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [],
+        "raw": "None"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-222) calling `_stop_fs_watch()` twice with active timer and cancel event -> stops timer, sets cancel event, sets `_fs_watch_timer = None`, `_fs_watch_in_flight = False` without raising"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "idempotently stops and clears the repeating watch timer, signals the watch cancel event, increments watch generation, and resets in-flight state safely",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp._stop_fs_watch"
+    },
+    {
+      "name": "FolioApp.on_bash_finished_message",
+      "reqs": [
+        "R-REF-005"
+      ],
+      "in": [
+        {
+          "kind": "self",
+          "type": "FolioApp",
+          "name": "self",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "BashFinishedMessage",
+          "name": "message",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [],
+        "raw": "None"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-223) running `mkdir from_bash` in Bash drawer without `cd` -> dispatches watch poll with `reason=\"bash\"` and `force_paths=[cwd]` while `#bash-input` keeps focus"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "handles Bash drawer command completion, syncing cwd changes as before and dispatching an immediate local watch poll with start_cwd and new_cwd on every non-cancelled completion without stealing Bash input focus",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp.on_bash_finished_message"
+    },
+    {
+      "name": "FolioCommands._items",
+      "reqs": [
+        "R-DIR-004",
+        "R-REF-001"
+      ],
+      "in": [
+        {
+          "kind": "self",
+          "type": "FolioCommands",
+          "name": "self",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "list[tuple[str,str,Callable]]"
+        ],
+        "raw": "list[tuple[str,str,Callable]]"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-224) invoking Command Palette New folder callback during content search -> opens NamePromptModal instead of stepping matches; Refresh callback calls `action_rescan(force=True)`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "registers command palette New folder entry with force_create=True and Refresh/Rescan entry noting r, F5, and Ctrl+R with force=True",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioCommands._items"
+    }
+  ],
+  "calls": [
+    {
+      "caller": "FolioApp._apply_quiet_fs_changes",
+      "callee": "FolioApp._dispatch_fs_watch_poll",
+      "sites": [
+        "src/folio/app.py:2817"
+      ]
+    },
+    {
+      "caller": "FolioApp._apply_quiet_fs_changes",
+      "callee": "FolioApp.refresh_surfaces",
+      "sites": [
+        "src/folio/app.py:1615",
+        "src/folio/app.py:2815",
+        "src/folio/app.py:2852"
+      ]
+    },
+    {
+      "caller": "FolioApp._apply_quiet_fs_changes",
+      "callee": "is_watchable_local_dir",
+      "sites": [
+        "src/folio/app.py:1400"
+      ]
+    },
+    {
+      "caller": "FolioApp._collect_watched_local_dirs",
+      "callee": "is_watchable_local_dir",
+      "sites": [
+        "src/folio/app.py:1282"
+      ]
+    },
+    {
+      "caller": "FolioApp._dispatch_fs_watch_poll",
+      "callee": "FolioApp._collect_watched_local_dirs",
+      "sites": [
+        "src/folio/app.py:1317"
+      ]
+    },
+    {
+      "caller": "FolioApp._dispatch_fs_watch_poll",
+      "callee": "capture_many_snapshots",
+      "sites": [
+        "src/folio/app.py:1334"
+      ]
+    },
+    {
+      "caller": "FolioApp._dispatch_fs_watch_poll",
+      "callee": "detect_changed_dirs",
+      "sites": [
+        "src/folio/app.py:1347"
+      ]
+    },
+    {
+      "caller": "FolioApp._dispatch_fs_watch_poll",
+      "callee": "is_watchable_local_dir",
+      "sites": [
+        "src/folio/app.py:1313"
+      ]
+    },
+    {
+      "caller": "FolioApp._insert_workbench_created_entry",
+      "callee": "FolioApp.refresh_surfaces",
+      "sites": [
+        "src/folio/app.py:6795"
+      ]
+    },
+    {
+      "caller": "FolioApp._render_top_bar",
+      "callee": "TopBar.set_bar_content",
+      "sites": [
+        "src/folio/app.py:5350"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_new_folder",
+      "callee": "FolioApp._apply_quiet_fs_changes",
+      "sites": [
+        "src/folio/app.py:6836"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_new_folder",
+      "callee": "FolioApp._insert_workbench_created_entry",
+      "sites": [
+        "src/folio/app.py:6838",
+        "src/folio/app.py:6859"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_new_folder",
+      "callee": "FolioApp.action_rescan",
+      "sites": [
+        "src/folio/app.py:6839",
+        "src/folio/app.py:6857",
+        "src/folio/app.py:6863"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_new_folder",
+      "callee": "FolioApp.refresh_surfaces",
+      "sites": [
+        "src/folio/app.py:5732",
+        "src/folio/app.py:5752",
+        "src/folio/app.py:5769"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_rescan",
+      "callee": "FolioApp._dispatch_fs_watch_poll",
+      "sites": [
+        "src/folio/app.py:2817",
+        "src/folio/app.py:3587",
+        "src/folio/app.py:6907",
+        "src/folio/app.py:6946",
+        "src/folio/app.py:6951",
+        "src/folio/app.py:6961",
+        "src/folio/app.py:6980"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_rescan",
+      "callee": "FolioApp.refresh_surfaces",
+      "sites": [
+        "src/folio/app.py:2815",
+        "src/folio/app.py:2852",
+        "src/folio/app.py:3585",
+        "src/folio/app.py:4257",
+        "src/folio/app.py:4290",
+        "src/folio/app.py:4305",
+        "src/folio/app.py:4309",
+        "src/folio/app.py:4351",
+        "src/folio/app.py:4440",
+        "src/folio/app.py:4474",
+        "src/folio/app.py:6906",
+        "src/folio/app.py:6939",
+        "src/folio/app.py:6950",
+        "src/folio/app.py:6959",
+        "src/folio/app.py:6977"
+      ]
+    },
+    {
+      "caller": "FolioApp.on_app_focus",
+      "callee": "FolioApp._dispatch_fs_watch_poll",
+      "sites": [
+        "src/folio/app.py:1227"
+      ]
+    },
+    {
+      "caller": "FolioApp.on_bash_finished_message",
+      "callee": "FolioApp._dispatch_fs_watch_poll",
+      "sites": [
+        "src/folio/app.py:2817",
+        "src/folio/app.py:3587",
+        "src/folio/app.py:7261"
+      ]
+    },
+    {
+      "caller": "FolioApp.on_bash_finished_message",
+      "callee": "FolioApp.refresh_surfaces",
+      "sites": [
+        "src/folio/app.py:2815",
+        "src/folio/app.py:3585"
+      ]
+    },
+    {
+      "caller": "FolioApp.on_fs_watch_change_message",
+      "callee": "FolioApp._apply_quiet_fs_changes",
+      "sites": [
+        "src/folio/app.py:1396"
+      ]
+    },
+    {
+      "caller": "FolioApp.on_fs_watch_change_message",
+      "callee": "FolioApp._collect_watched_local_dirs",
+      "sites": [
+        "src/folio/app.py:1386"
+      ]
+    },
+    {
+      "caller": "FolioApp.on_mount",
+      "callee": "FolioApp._dispatch_fs_watch_poll",
+      "sites": [
+        "src/folio/app.py:1168",
+        "src/folio/app.py:2488",
+        "src/folio/app.py:3587"
+      ]
+    },
+    {
+      "caller": "FolioApp.on_mount",
+      "callee": "FolioApp.refresh_surfaces",
+      "sites": [
+        "src/folio/app.py:1158",
+        "src/folio/app.py:2484",
+        "src/folio/app.py:3585",
+        "src/folio/app.py:4290"
+      ]
+    },
+    {
+      "caller": "FolioApp.on_unmount",
+      "callee": "FolioApp._stop_fs_watch",
+      "sites": [
+        "src/folio/app.py:1209"
+      ]
+    },
+    {
+      "caller": "FolioApp.refresh_surfaces",
+      "callee": "FolioApp._render_top_bar",
+      "sites": [
+        "src/folio/app.py:5469"
+      ]
+    },
+    {
+      "caller": "FolioCommands._items",
+      "callee": "FolioApp.action_new_folder",
+      "sites": [
+        "src/folio/app.py:676"
+      ]
+    },
+    {
+      "caller": "FolioCommands._items",
+      "callee": "FolioApp.action_rescan",
+      "sites": [
+        "src/folio/app.py:677"
+      ]
+    },
+    {
+      "caller": "TopBar.on_click",
+      "callee": "FolioApp.action_new_folder",
+      "sites": [
+        "src/folio/widgets.py:626"
+      ]
+    },
+    {
+      "caller": "TopBar.on_click",
+      "callee": "FolioApp.action_rescan",
+      "sites": [
+        "src/folio/widgets.py:628"
+      ]
+    },
+    {
+      "caller": "capture_dir_snapshot",
+      "callee": "is_watchable_local_dir",
+      "sites": [
+        "src/folio/fs_watch.py:336"
+      ]
+    },
+    {
+      "caller": "capture_many_snapshots",
+      "callee": "capture_dir_snapshot",
+      "sites": [
+        "src/folio/fs_watch.py:428"
+      ]
+    },
+    {
+      "caller": "capture_many_snapshots",
+      "callee": "is_watchable_local_dir",
+      "sites": [
+        "src/folio/fs_watch.py:424"
+      ]
+    }
+  ],
+  "top_level_sites": {
+    "FolioCommands._items": [
+      "src/folio/app.py:689",
+      "src/folio/app.py:694"
+    ],
+    "FolioApp.refresh_surfaces": [
+      "src/folio/app.py:1177",
+      "src/folio/app.py:1777",
+      "src/folio/app.py:2060",
+      "src/folio/app.py:2068",
+      "src/folio/app.py:2075",
+      "src/folio/app.py:2083",
+      "src/folio/app.py:2124",
+      "src/folio/app.py:2156",
+      "src/folio/app.py:2174",
+      "src/folio/app.py:2197",
+      "src/folio/app.py:2246",
+      "src/folio/app.py:2260",
+      "src/folio/app.py:2400",
+      "src/folio/app.py:2507",
+      "src/folio/app.py:2526",
+      "src/folio/app.py:2865",
+      "src/folio/app.py:2875",
+      "src/folio/app.py:2929",
+      "src/folio/app.py:2948",
+      "src/folio/app.py:2958",
+      "src/folio/app.py:2971",
+      "src/folio/app.py:2987",
+      "src/folio/app.py:3016",
+      "src/folio/app.py:3025",
+      "src/folio/app.py:3031",
+      "src/folio/app.py:3125",
+      "src/folio/app.py:3136",
+      "src/folio/app.py:3160",
+      "src/folio/app.py:3168",
+      "src/folio/app.py:3187",
+      "src/folio/app.py:3194",
+      "src/folio/app.py:3429",
+      "src/folio/app.py:3522",
+      "src/folio/app.py:3598",
+      "src/folio/app.py:3618",
+      "src/folio/app.py:3634",
+      "src/folio/app.py:3665",
+      "src/folio/app.py:3679",
+      "src/folio/app.py:3696",
+      "src/folio/app.py:3714",
+      "src/folio/app.py:3797",
+      "src/folio/app.py:3827",
+      "src/folio/app.py:3844",
+      "src/folio/app.py:3854",
+      "src/folio/app.py:3990",
+      "src/folio/app.py:4004",
+      "src/folio/app.py:4033",
+      "src/folio/app.py:4047",
+      "src/folio/app.py:4057",
+      "src/folio/app.py:4083",
+      "src/folio/app.py:4100",
+      "src/folio/app.py:4153",
+      "src/folio/app.py:4169",
+      "src/folio/app.py:4400",
+      "src/folio/app.py:4411",
+      "src/folio/app.py:4527",
+      "src/folio/app.py:4535",
+      "src/folio/app.py:4579",
+      "src/folio/app.py:4599",
+      "src/folio/app.py:4623",
+      "src/folio/app.py:4636",
+      "src/folio/app.py:4654",
+      "src/folio/app.py:5089",
+      "src/folio/app.py:5541",
+      "src/folio/app.py:5550",
+      "src/folio/app.py:5590",
+      "src/folio/app.py:5628",
+      "src/folio/app.py:5634",
+      "src/folio/app.py:5645",
+      "src/folio/app.py:5656",
+      "src/folio/app.py:5664",
+      "src/folio/app.py:5797",
+      "src/folio/app.py:5804",
+      "src/folio/app.py:5808",
+      "src/folio/app.py:5822",
+      "src/folio/app.py:5844",
+      "src/folio/app.py:5848",
+      "src/folio/app.py:5855",
+      "src/folio/app.py:5874",
+      "src/folio/app.py:5889",
+      "src/folio/app.py:5894",
+      "src/folio/app.py:5900",
+      "src/folio/app.py:5918",
+      "src/folio/app.py:5934",
+      "src/folio/app.py:5944",
+      "src/folio/app.py:5960",
+      "src/folio/app.py:6006",
+      "src/folio/app.py:6068",
+      "src/folio/app.py:6094",
+      "src/folio/app.py:6111",
+      "src/folio/app.py:6171",
+      "src/folio/app.py:6225",
+      "src/folio/app.py:6468",
+      "src/folio/app.py:6606",
+      "src/folio/app.py:6695",
+      "src/folio/app.py:6885",
+      "src/folio/app.py:7008",
+      "src/folio/app.py:7033",
+      "src/folio/app.py:7042",
+      "src/folio/app.py:7050",
+      "src/folio/app.py:7106",
+      "src/folio/app.py:7125",
+      "src/folio/app.py:7365",
+      "src/folio/app.py:7373",
+      "src/folio/app.py:7378",
+      "src/folio/op_modals.py:725",
+      "src/folio/widgets.py:1230",
+      "src/folio/widgets.py:1238",
+      "src/folio/widgets.py:1251"
+    ],
+    "FolioApp._dispatch_fs_watch_poll": [
+      "src/folio/app.py:1230"
+    ],
+    "FolioApp.action_rescan": [
+      "src/folio/app.py:6370",
+      "src/folio/app.py:6408",
+      "src/folio/app.py:6466",
+      "src/folio/app.py:6555",
+      "src/folio/app.py:6604",
+      "src/folio/app.py:6629",
+      "src/folio/app.py:6687",
+      "src/folio/app.py:6697",
+      "src/folio/app.py:6701",
+      "src/folio/app.py:7350"
+    ]
+  },
+  "findings": [
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/fs_watch.py:247",
+      "msg": "`health_cache`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "input_type_mismatch",
+      "where": "src/folio/fs_watch.py:247",
+      "msg": "`is_remote_fn`: graph `Optional[Callable]` vs code `Callable[[str | Path], bool] | None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/fs_watch.py:247",
+      "msg": "`is_remote_fn`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/fs_watch.py:247",
+      "msg": "graph `None` vs code `bool`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/fs_watch.py:318",
+      "msg": "`max_entries`: graph no default vs code default `DEFAULT_WATCH_MAX_ENTRIES`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/fs_watch.py:318",
+      "msg": "`health_cache`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "input_type_mismatch",
+      "where": "src/folio/fs_watch.py:318",
+      "msg": "`is_remote_fn`: graph `Optional[Callable]` vs code `Callable[[str | Path], bool] | None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/fs_watch.py:318",
+      "msg": "`is_remote_fn`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/fs_watch.py:318",
+      "msg": "graph `None` vs code `DirectoryWatchSnapshot`"
+    },
+    {
+      "kind": "input_type_mismatch",
+      "where": "src/folio/fs_watch.py:390",
+      "msg": "`paths`: graph `Sequence[str]` vs code `Sequence[str | Path]`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/fs_watch.py:390",
+      "msg": "`max_entries`: graph no default vs code default `DEFAULT_WATCH_MAX_ENTRIES`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/fs_watch.py:390",
+      "msg": "`max_dirs`: graph no default vs code default `MAX_WATCHED_DIRS`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/fs_watch.py:390",
+      "msg": "`health_cache`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "input_type_mismatch",
+      "where": "src/folio/fs_watch.py:390",
+      "msg": "`is_remote_fn`: graph `Optional[Callable]` vs code `Callable[[str | Path], bool] | None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/fs_watch.py:390",
+      "msg": "`is_remote_fn`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "input_type_mismatch",
+      "where": "src/folio/fs_watch.py:390",
+      "msg": "`cancel_event`: graph `Optional[Event]` vs code `threading.Event | None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/fs_watch.py:390",
+      "msg": "`cancel_event`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/fs_watch.py:390",
+      "msg": "graph `None` vs code `dict[str, DirectoryWatchSnapshot]`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/fs_watch.py:450",
+      "msg": "graph `None` vs code `tuple[str, ...]`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/widgets.py:590",
+      "msg": "`action_spans`: graph no default vs code default `()`"
+    },
+    {
+      "kind": "input_type_mismatch",
+      "where": "src/folio/widgets.py:611",
+      "msg": "`event`: graph `Click` vs code `events.Click`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/widgets.py:637",
+      "msg": "graph `None` vs code `Text`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/explorer_widgets.py:704",
+      "msg": "graph `None` vs code `Text`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/app.py:1115",
+      "msg": "graph `None` vs code `ComposeResult`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/app.py:1225",
+      "msg": "graph input `event` not a parameter of `FolioApp.on_app_focus`"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:1225",
+      "msg": "parameter `_event: AppFocus` not in graph"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/app.py:6714",
+      "msg": "graph `None` vs code `bool`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/app.py:6798",
+      "msg": "`force_create`: graph no default vs code default `False`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/app.py:6887",
+      "msg": "`force`: graph no default vs code default `True`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/app.py:1249",
+      "msg": "`extra_paths`: graph no default vs code default `()`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/app.py:1249",
+      "msg": "graph `None` vs code `tuple[str, ...]`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/app.py:1288",
+      "msg": "`reason`: graph no default vs code default `'timer'`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/app.py:1288",
+      "msg": "`force_paths`: graph no default vs code default `()`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/app.py:1288",
+      "msg": "graph `None` vs code `int`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/app.py:1476",
+      "msg": "`reason`: graph no default vs code default `'timer'`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/app.py:1476",
+      "msg": "graph `None` vs code `bool`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/app.py:617",
+      "msg": "graph `None` vs code `list[tuple[str, str, object]]`"
+    }
+  ],
+  "parse_failures": []
+}
