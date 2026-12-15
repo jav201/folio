@@ -1,0 +1,3882 @@
+{
+  "marks": [
+    {
+      "name": "_probe_local_regular_file",
+      "reqs": [
+        "R-PLGU-003",
+        "R-PLGU-004",
+        "R-PLGU-007",
+        "R-PLGU-008"
+      ],
+      "file": "src/folio/app.py",
+      "line": 424,
+      "def": {
+        "qualname": "_probe_local_regular_file",
+        "line": 425,
+        "params": [
+          {
+            "name": "path",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "is_dir",
+            "type": "bool",
+            "default": "False"
+          },
+          {
+            "name": "is_link",
+            "type": "bool",
+            "default": "False"
+          }
+        ],
+        "returns": "Literal['ok', 'empty', 'dir', 'link', 'remote', 'nonregular']"
+      }
+    },
+    {
+      "name": "FolioCommands._items",
+      "reqs": [
+        "R-PLGU-008"
+      ],
+      "file": "src/folio/app.py",
+      "line": 743,
+      "def": {
+        "qualname": "FolioCommands._items",
+        "line": 744,
+        "params": [],
+        "returns": "list[tuple[str, str, object]]"
+      }
+    },
+    {
+      "name": "FolioCommands.discover",
+      "reqs": [
+        "R-PLGU-008"
+      ],
+      "file": "src/folio/app.py",
+      "line": 852,
+      "def": {
+        "qualname": "FolioCommands.discover",
+        "line": 853,
+        "params": [],
+        "returns": "Hits"
+      }
+    },
+    {
+      "name": "FolioCommands.search",
+      "reqs": [
+        "R-PLGU-008"
+      ],
+      "file": "src/folio/app.py",
+      "line": 862,
+      "def": {
+        "qualname": "FolioCommands.search",
+        "line": 863,
+        "params": [
+          {
+            "name": "query",
+            "type": "str",
+            "default": null
+          }
+        ],
+        "returns": "Hits"
+      }
+    },
+    {
+      "name": "FolioApp.__init__",
+      "reqs": [
+        "R-PLGU-001",
+        "R-PLGU-002"
+      ],
+      "file": "src/folio/app.py",
+      "line": 1125,
+      "def": {
+        "qualname": "FolioApp.__init__",
+        "line": 1126,
+        "params": [
+          {
+            "name": "initial_path",
+            "type": "str | Path | None",
+            "default": "None"
+          },
+          {
+            "name": "empty",
+            "type": "bool",
+            "default": "False"
+          },
+          {
+            "name": "palette_name",
+            "type": "str | None",
+            "default": "None"
+          },
+          {
+            "name": "bar_form",
+            "type": "str | None",
+            "default": "None"
+          },
+          {
+            "name": "bookmarks_path",
+            "type": "str | Path | None",
+            "default": "None"
+          },
+          {
+            "name": "tools_path",
+            "type": "str | Path | None",
+            "default": "None"
+          },
+          {
+            "name": "ready_file",
+            "type": "str",
+            "default": "''"
+          },
+          {
+            "name": "cd_file",
+            "type": "str | Path | None",
+            "default": "None"
+          },
+          {
+            "name": "explore",
+            "type": "bool",
+            "default": "False"
+          },
+          {
+            "name": "layout_mode",
+            "type": "str | None",
+            "default": "None"
+          },
+          {
+            "name": "fs_watch_enabled",
+            "type": "bool",
+            "default": "True"
+          },
+          {
+            "name": "no_plugins",
+            "type": "bool",
+            "default": "False"
+          },
+          {
+            "name": "plugin_registry",
+            "type": "PluginRegistry | None",
+            "default": "None"
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp.on_mount",
+      "reqs": [
+        "R-PLGU-001",
+        "R-PLGU-002"
+      ],
+      "file": "src/folio/app.py",
+      "line": 1401,
+      "def": {
+        "qualname": "FolioApp.on_mount",
+        "line": 1402,
+        "params": [],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp._log_plugin_diagnostic",
+      "reqs": [
+        "R-PLGU-001",
+        "R-PLGU-004",
+        "R-PLGU-007"
+      ],
+      "file": "src/folio/app.py",
+      "line": 2686,
+      "def": {
+        "qualname": "FolioApp._log_plugin_diagnostic",
+        "line": 2687,
+        "params": [
+          {
+            "name": "diag",
+            "type": "PluginDiagnostic",
+            "default": null
+          },
+          {
+            "name": "context_key",
+            "type": "str",
+            "default": "''"
+          },
+          {
+            "name": "dedupe",
+            "type": "bool",
+            "default": "False"
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp._active_plugin_target",
+      "reqs": [
+        "R-PLGU-003",
+        "R-PLGU-004",
+        "R-PLGU-005",
+        "R-PLGU-007",
+        "R-PLGU-008",
+        "R-PLGU-009"
+      ],
+      "file": "src/folio/app.py",
+      "line": 2708,
+      "def": {
+        "qualname": "FolioApp._active_plugin_target",
+        "line": 2709,
+        "params": [],
+        "returns": "tuple[str, bool, bool, float | None, int | None]"
+      }
+    },
+    {
+      "name": "FolioApp._sync_active_plugin_match",
+      "reqs": [
+        "R-PLGU-009"
+      ],
+      "file": "src/folio/app.py",
+      "line": 2730,
+      "def": {
+        "qualname": "FolioApp._sync_active_plugin_match",
+        "line": 2731,
+        "params": [],
+        "returns": "LoadedPlugin | None"
+      }
+    },
+    {
+      "name": "FolioApp._plugin_dossier_for_path",
+      "reqs": [
+        "R-PLGU-003",
+        "R-PLGU-004"
+      ],
+      "file": "src/folio/app.py",
+      "line": 2759,
+      "def": {
+        "qualname": "FolioApp._plugin_dossier_for_path",
+        "line": 2760,
+        "params": [
+          {
+            "name": "path",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "modified",
+            "type": "float | None",
+            "default": null
+          },
+          {
+            "name": "size",
+            "type": "int | None",
+            "default": null
+          },
+          {
+            "name": "is_link",
+            "type": "bool",
+            "default": "False"
+          },
+          {
+            "name": "width",
+            "type": "int",
+            "default": "40"
+          }
+        ],
+        "returns": "tuple[DossierPluginResult | None, LoadedPlugin | None]"
+      }
+    },
+    {
+      "name": "FolioApp.load_folder",
+      "reqs": [
+        "R-PLGU-003"
+      ],
+      "file": "src/folio/app.py",
+      "line": 2797,
+      "def": {
+        "qualname": "FolioApp.load_folder",
+        "line": 2798,
+        "params": [
+          {
+            "name": "path",
+            "type": "str | None",
+            "default": null
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp._refresh_pane_b_dossier",
+      "reqs": [
+        "R-PLGU-003",
+        "R-PLGU-004"
+      ],
+      "file": "src/folio/app.py",
+      "line": 3425,
+      "def": {
+        "qualname": "FolioApp._refresh_pane_b_dossier",
+        "line": 3426,
+        "params": [
+          {
+            "name": "insp",
+            "type": "DossierInspector",
+            "default": null
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp._spawn_explorer_preview_worker",
+      "reqs": [
+        "R-PLGU-003",
+        "R-PLGU-004"
+      ],
+      "file": "src/folio/app.py",
+      "line": 5300,
+      "def": {
+        "qualname": "FolioApp._spawn_explorer_preview_worker",
+        "line": 5301,
+        "params": [
+          {
+            "name": "gen",
+            "type": "int",
+            "default": null
+          },
+          {
+            "name": "path",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "is_dir",
+            "type": "bool",
+            "default": null
+          },
+          {
+            "name": "modified",
+            "type": "float | None",
+            "default": null
+          },
+          {
+            "name": "size",
+            "type": "int | None",
+            "default": null
+          },
+          {
+            "name": "is_link",
+            "type": "bool",
+            "default": null
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp._refresh_explorer_dossier",
+      "reqs": [
+        "R-PLGU-003",
+        "R-PLGU-004"
+      ],
+      "file": "src/folio/app.py",
+      "line": 5409,
+      "def": {
+        "qualname": "FolioApp._refresh_explorer_dossier",
+        "line": 5410,
+        "params": [
+          {
+            "name": "force",
+            "type": "bool",
+            "default": "False"
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp.on_explorer_preview_message",
+      "reqs": [
+        "R-PLGU-003",
+        "R-PLGU-004"
+      ],
+      "file": "src/folio/app.py",
+      "line": 5617,
+      "def": {
+        "qualname": "FolioApp.on_explorer_preview_message",
+        "line": 5618,
+        "params": [
+          {
+            "name": "message",
+            "type": "ExplorerPreviewMessage",
+            "default": null
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp.refresh_surfaces",
+      "reqs": [
+        "R-PLGU-003",
+        "R-PLGU-004",
+        "R-PLGU-009"
+      ],
+      "file": "src/folio/app.py",
+      "line": 5936,
+      "def": {
+        "qualname": "FolioApp.refresh_surfaces",
+        "line": 5937,
+        "params": [],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp.refresh_key_legend",
+      "reqs": [
+        "R-PLGU-009"
+      ],
+      "file": "src/folio/app.py",
+      "line": 6127,
+      "def": {
+        "qualname": "FolioApp.refresh_key_legend",
+        "line": 6128,
+        "params": [],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp.action_plugin_inspect",
+      "reqs": [
+        "R-PLGU-005",
+        "R-PLGU-006",
+        "R-PLGU-007"
+      ],
+      "file": "src/folio/app.py",
+      "line": 6862,
+      "def": {
+        "qualname": "FolioApp.action_plugin_inspect",
+        "line": 6863,
+        "params": [
+          {
+            "name": "plugin_id",
+            "type": "str | None",
+            "default": "None"
+          },
+          {
+            "name": "allow_input_focus",
+            "type": "bool",
+            "default": "False"
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp.action_rescan",
+      "reqs": [
+        "R-PLGU-003",
+        "R-PLGU-004",
+        "R-PLGU-009"
+      ],
+      "file": "src/folio/app.py",
+      "line": 7578,
+      "def": {
+        "qualname": "FolioApp.action_rescan",
+        "line": 7579,
+        "params": [
+          {
+            "name": "force",
+            "type": "bool",
+            "default": "True"
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp.action_cycle_palette",
+      "reqs": [
+        "R-PLGU-003"
+      ],
+      "file": "src/folio/app.py",
+      "line": 7730,
+      "def": {
+        "qualname": "FolioApp.action_cycle_palette",
+        "line": 7731,
+        "params": [],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "main",
+      "reqs": [
+        "R-PLGU-001",
+        "R-PLGU-002"
+      ],
+      "file": "src/folio/app.py",
+      "line": 8109,
+      "def": {
+        "qualname": "main",
+        "line": 8110,
+        "params": [
+          {
+            "name": "argv",
+            "type": "list[str] | None",
+            "default": "None"
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "sanitize_plugin_text",
+      "reqs": [
+        "R-PLG-001",
+        "R-PLG-005",
+        "R-PLG-009",
+        "R-PLG-011"
+      ],
+      "file": "src/folio/plugins.py",
+      "line": 424,
+      "def": {
+        "qualname": "sanitize_plugin_text",
+        "line": 425,
+        "params": [
+          {
+            "name": "raw",
+            "type": "object",
+            "default": null
+          },
+          {
+            "name": "max_len",
+            "type": "int",
+            "default": "MAX_PLUGIN_DIAG_LEN"
+          }
+        ],
+        "returns": "str"
+      }
+    },
+    {
+      "name": "normalize_plugin_extensions",
+      "reqs": [
+        "R-PLG-001"
+      ],
+      "file": "src/folio/plugins.py",
+      "line": 438,
+      "def": {
+        "qualname": "normalize_plugin_extensions",
+        "line": 439,
+        "params": [
+          {
+            "name": "raw_extensions",
+            "type": "Iterable[object] | None",
+            "default": null
+          }
+        ],
+        "returns": "tuple[str, ...]"
+      }
+    },
+    {
+      "name": "is_plugins_disabled",
+      "reqs": [
+        "R-PLG-002"
+      ],
+      "file": "src/folio/plugins.py",
+      "line": 475,
+      "def": {
+        "qualname": "is_plugins_disabled",
+        "line": 476,
+        "params": [
+          {
+            "name": "env",
+            "type": "Mapping[str, str] | None",
+            "default": "None"
+          },
+          {
+            "name": "cli_no_plugins",
+            "type": "bool",
+            "default": "False"
+          }
+        ],
+        "returns": "bool"
+      }
+    },
+    {
+      "name": "validate_plugin_object",
+      "reqs": [
+        "R-PLG-001",
+        "R-PLG-004",
+        "R-PLG-005"
+      ],
+      "file": "src/folio/plugins.py",
+      "line": 493,
+      "def": {
+        "qualname": "validate_plugin_object",
+        "line": 494,
+        "params": [
+          {
+            "name": "candidate",
+            "type": "object",
+            "default": null
+          },
+          {
+            "name": "entry_point_name",
+            "type": "str",
+            "default": null
+          }
+        ],
+        "returns": "tuple[LoadedPlugin | None, PluginDiagnostic | None]"
+      }
+    },
+    {
+      "name": "PluginRegistry.match_for_path",
+      "reqs": [
+        "R-PLG-006",
+        "R-PLG-007"
+      ],
+      "file": "src/folio/plugins.py",
+      "line": 676,
+      "def": {
+        "qualname": "PluginRegistry.match_for_path",
+        "line": 677,
+        "params": [
+          {
+            "name": "path",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "allow_remote",
+            "type": "bool",
+            "default": "False"
+          }
+        ],
+        "returns": "tuple[LoadedPlugin | None, tuple[PluginDiagnostic, ...]]"
+      }
+    },
+    {
+      "name": "PluginRegistry.match_all_for_path",
+      "reqs": [
+        "R-PLG-006",
+        "R-PLG-007"
+      ],
+      "file": "src/folio/plugins.py",
+      "line": 720,
+      "def": {
+        "qualname": "PluginRegistry.match_all_for_path",
+        "line": 721,
+        "params": [
+          {
+            "name": "path",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "allow_remote",
+            "type": "bool",
+            "default": "False"
+          }
+        ],
+        "returns": "tuple[tuple[LoadedPlugin, ...], tuple[PluginDiagnostic, ...]]"
+      }
+    },
+    {
+      "name": "discover_plugins",
+      "reqs": [
+        "R-PLG-002",
+        "R-PLG-003",
+        "R-PLG-004",
+        "R-PLG-005"
+      ],
+      "file": "src/folio/plugins.py",
+      "line": 766,
+      "def": {
+        "qualname": "discover_plugins",
+        "line": 767,
+        "params": [
+          {
+            "name": "group",
+            "type": "str",
+            "default": "PLUGIN_ENTRY_POINT_GROUP"
+          },
+          {
+            "name": "env",
+            "type": "Mapping[str, str] | None",
+            "default": "None"
+          },
+          {
+            "name": "cli_no_plugins",
+            "type": "bool",
+            "default": "False"
+          },
+          {
+            "name": "entry_points_fn",
+            "type": "Callable[..., Iterable[Any]] | None",
+            "default": "None"
+          }
+        ],
+        "returns": "PluginRegistry"
+      }
+    },
+    {
+      "name": "safe_render_dossier",
+      "reqs": [
+        "R-PLG-006",
+        "R-PLG-008",
+        "R-PLG-009"
+      ],
+      "file": "src/folio/plugins.py",
+      "line": 946,
+      "def": {
+        "qualname": "safe_render_dossier",
+        "line": 947,
+        "params": [
+          {
+            "name": "loaded",
+            "type": "LoadedPlugin",
+            "default": null
+          },
+          {
+            "name": "path",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "width",
+            "type": "int",
+            "default": null
+          },
+          {
+            "name": "pal",
+            "type": "Mapping[str, str]",
+            "default": null
+          },
+          {
+            "name": "max_lines",
+            "type": "int",
+            "default": "DEFAULT_DOSSIER_MAX_LINES"
+          },
+          {
+            "name": "allow_remote",
+            "type": "bool",
+            "default": "False"
+          }
+        ],
+        "returns": "DossierPluginResult"
+      }
+    },
+    {
+      "name": "safe_open_screen",
+      "reqs": [
+        "R-PLG-006",
+        "R-PLG-010",
+        "R-PLG-011"
+      ],
+      "file": "src/folio/plugins.py",
+      "line": 1080,
+      "def": {
+        "qualname": "safe_open_screen",
+        "line": 1081,
+        "params": [
+          {
+            "name": "loaded",
+            "type": "LoadedPlugin",
+            "default": null
+          },
+          {
+            "name": "path",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "pal",
+            "type": "Mapping[str, str]",
+            "default": null
+          },
+          {
+            "name": "allow_remote",
+            "type": "bool",
+            "default": "False"
+          }
+        ],
+        "returns": "ScreenPluginResult"
+      }
+    },
+    {
+      "name": "QuickDock.render",
+      "reqs": [
+        "R-PLGU-009"
+      ],
+      "file": "src/folio/widgets.py",
+      "line": 291,
+      "def": {
+        "qualname": "QuickDock.render",
+        "line": 292,
+        "params": [],
+        "returns": "Text"
+      }
+    },
+    {
+      "name": "KeyLegendBar.render",
+      "reqs": [
+        "R-PLGU-009"
+      ],
+      "file": "src/folio/widgets.py",
+      "line": 706,
+      "def": {
+        "qualname": "KeyLegendBar.render",
+        "line": 707,
+        "params": [],
+        "returns": "Text"
+      }
+    },
+    {
+      "name": "DossierInspector.update_view",
+      "reqs": [
+        "R-PLGU-003",
+        "R-PLGU-004"
+      ],
+      "file": "src/folio/widgets.py",
+      "line": 2023,
+      "def": {
+        "qualname": "DossierInspector.update_view",
+        "line": 2024,
+        "params": [
+          {
+            "name": "entry",
+            "type": "Entry | None",
+            "default": null
+          },
+          {
+            "name": "preview",
+            "type": "FilePreview | None",
+            "default": null
+          },
+          {
+            "name": "plugin_dossier",
+            "type": "DossierPluginResult | None",
+            "default": "None"
+          },
+          {
+            "name": "plugin_match",
+            "type": "LoadedPlugin | None",
+            "default": "None"
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "DossierInspector.update_explorer_view",
+      "reqs": [
+        "R-PLGU-003",
+        "R-PLGU-004"
+      ],
+      "file": "src/folio/widgets.py",
+      "line": 2043,
+      "def": {
+        "qualname": "DossierInspector.update_explorer_view",
+        "line": 2044,
+        "params": [
+          {
+            "name": "name",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "path",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "is_dir",
+            "type": "bool",
+            "default": null
+          },
+          {
+            "name": "size",
+            "type": "int | None",
+            "default": null
+          },
+          {
+            "name": "modified",
+            "type": "float | None",
+            "default": null
+          },
+          {
+            "name": "filetype",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "pinned_group",
+            "type": "str",
+            "default": "''"
+          },
+          {
+            "name": "listing",
+            "type": "DirListing | None",
+            "default": "None"
+          },
+          {
+            "name": "preview",
+            "type": "FilePreview | None",
+            "default": "None"
+          },
+          {
+            "name": "pending",
+            "type": "bool",
+            "default": "False"
+          },
+          {
+            "name": "is_finder",
+            "type": "bool",
+            "default": "False"
+          },
+          {
+            "name": "pane_badge",
+            "type": "str",
+            "default": "''"
+          },
+          {
+            "name": "plugin_dossier",
+            "type": "DossierPluginResult | None",
+            "default": "None"
+          },
+          {
+            "name": "plugin_match",
+            "type": "LoadedPlugin | None",
+            "default": "None"
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "DossierInspector.on_click",
+      "reqs": [
+        "R-PLGU-005"
+      ],
+      "file": "src/folio/widgets.py",
+      "line": 2083,
+      "def": {
+        "qualname": "DossierInspector.on_click",
+        "line": 2084,
+        "params": [
+          {
+            "name": "event",
+            "type": "events.Click",
+            "default": null
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "DossierInspector._append_plugin_dossier",
+      "reqs": [
+        "R-PLGU-003",
+        "R-PLGU-004",
+        "R-PLGU-005"
+      ],
+      "file": "src/folio/widgets.py",
+      "line": 2111,
+      "def": {
+        "qualname": "DossierInspector._append_plugin_dossier",
+        "line": 2112,
+        "params": [
+          {
+            "name": "out",
+            "type": "Text",
+            "default": null
+          },
+          {
+            "name": "plugin_dossier",
+            "type": "DossierPluginResult | None",
+            "default": null
+          },
+          {
+            "name": "plugin_match",
+            "type": "LoadedPlugin | None",
+            "default": null
+          },
+          {
+            "name": "w",
+            "type": "int",
+            "default": null
+          },
+          {
+            "name": "pal",
+            "type": "dict[str, str]",
+            "default": null
+          }
+        ],
+        "returns": "bool"
+      }
+    }
+  ],
+  "graph_nodes": [
+    {
+      "name": "PluginDiagnostic",
+      "reqs": [
+        "R-PLG-004",
+        "R-PLG-005",
+        "R-PLG-007",
+        "R-PLG-009",
+        "R-PLG-011"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "entry_point",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[str]",
+          "name": "plugin_id",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "severity",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "message",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "PluginDiagnostic"
+        ],
+        "raw": "PluginDiagnostic"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-601) `PluginDiagnostic(entry_point=\"bad\", plugin_id=None, severity=\"warning\", message=\"incompatible api_version 99\")` -> immutable diagnostic record"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "immutable fault diagnostic recording sanitized entry point name, optional plugin id, severity (`warning` for contract/validation/refusal or `error` for raised Exception), and sanitized message",
+      "volatile": [],
+      "oracle": [],
+      "key": "PluginDiagnostic"
+    },
+    {
+      "name": "LoadedPlugin",
+      "reqs": [
+        "R-PLG-001",
+        "R-PLG-003",
+        "R-PLG-004"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "id",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "label",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "api_version",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "tuple[str,...]",
+          "name": "extensions",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "entry_point",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "FolioPlugin",
+          "name": "plugin",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "LoadedPlugin"
+        ],
+        "raw": "LoadedPlugin"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-602) valid s19 plugin -> `LoadedPlugin(id=\"s19\", label=\"S19 Inspector\", api_version=1, extensions=(\".hex\",\".s19\"), entry_point=\"s19\", plugin=inst)`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "immutable descriptor pairing a validated plugin instance with its strict slug id, non-blank sanitized label, exact integer API version, normalized lowercase dot-prefixed extensions, and sanitized entry point name",
+      "volatile": [],
+      "oracle": [],
+      "key": "LoadedPlugin"
+    },
+    {
+      "name": "DossierPluginResult",
+      "reqs": [
+        "R-PLG-008",
+        "R-PLG-009"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Optional[Text]",
+          "name": "renderable",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "plugin_id",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "label",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[PluginDiagnostic]",
+          "name": "error",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "DossierPluginResult"
+        ],
+        "raw": "DossierPluginResult"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-603) valid preview -> `renderable=Text(\"segments: 3\"), plugin_id=\"s19\", label=\"S19 Inspector\", error=None`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "immutable outcome of a guarded Dossier preview render carrying the eagerly materialized and sanitized Rich Text renderable or None fallback, plugin identity, and optional fault diagnostic",
+      "volatile": [],
+      "oracle": [],
+      "key": "DossierPluginResult"
+    },
+    {
+      "name": "ScreenPluginResult",
+      "reqs": [
+        "R-PLG-010",
+        "R-PLG-011"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Optional[Screen]",
+          "name": "screen",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "plugin_id",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "label",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[PluginDiagnostic]",
+          "name": "error",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "ScreenPluginResult"
+        ],
+        "raw": "ScreenPluginResult"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-604) valid screen -> `screen=InspectScreen(), plugin_id=\"s19\", label=\"S19 Inspector\", error=None`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "immutable outcome of a guarded full-screen inspector launch carrying a validated Textual Screen instance or None, plugin identity, and optional fault diagnostic",
+      "volatile": [],
+      "oracle": [],
+      "key": "ScreenPluginResult"
+    },
+    {
+      "name": "sanitize_plugin_text",
+      "reqs": [
+        "R-PLG-001",
+        "R-PLG-005",
+        "R-PLG-009",
+        "R-PLG-011"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "object",
+          "name": "raw",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "max_len",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "str"
+        ],
+        "raw": "str"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-605) `sanitize_plugin_text(\"S19\\x1b]52;c;YQ==\\x07\\x1bP+q\\x1b\\\\\\x1b_G\\x1b\\\\\\x1b[31m\\r\\nApp\", max_len=40)` -> `\"S19 App\"`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "safely stringifies raw (catching failing __str__ as type name), strips full CWE-150 OSC/DCS/SOS/PM/APC/CSI/incomplete-CSI/ESC/C0/C1 sequences and Unicode bidi overrides, collapses line breaks into single spaces, and caps length at max(0, max_len)",
+      "volatile": [],
+      "oracle": [],
+      "key": "sanitize_plugin_text"
+    },
+    {
+      "name": "normalize_plugin_extensions",
+      "reqs": [
+        "R-PLG-001"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Optional[Iterable[object]]",
+          "name": "raw_extensions",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "tuple[str,...]"
+        ],
+        "raw": "tuple[str,...]"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-606) `normalize_plugin_extensions([\"S19\", \".hex\", \"s19\", \"bad/ext\", \".\", \"\"])` -> `(\".hex\", \".s19\")`; `normalize_plugin_extensions(\".s19\")` -> `()`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "rejects bare str/bytes/bytearray inputs, consumes at most 256 items inside Exception guard, allowlists lowercase dot-prefixed extensions without separators or controls, deduplicates, sorts, and caps at 16 entries and 16 chars each",
+      "volatile": [],
+      "oracle": [],
+      "key": "normalize_plugin_extensions"
+    },
+    {
+      "name": "is_plugins_disabled",
+      "reqs": [
+        "R-PLG-002"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Optional[Mapping[str,str]]",
+          "name": "env",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "cli_no_plugins",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "bool"
+        ],
+        "raw": "bool"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-607) `is_plugins_disabled(env={\"FOLIO_NO_PLUGINS\": \" 1 \"}, cli_no_plugins=False)` -> `True`; `is_plugins_disabled(env={\"FOLIO_NO_PLUGINS\": \"0\"}, cli_no_plugins=False)` -> `False`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "returns True when cli_no_plugins is True or FOLIO_NO_PLUGINS holds a case-insensitive truthy value in 1/true/yes/on",
+      "volatile": [],
+      "oracle": [],
+      "key": "is_plugins_disabled"
+    },
+    {
+      "name": "validate_plugin_object",
+      "reqs": [
+        "R-PLG-001",
+        "R-PLG-004",
+        "R-PLG-005"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "object",
+          "name": "candidate",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "entry_point_name",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "tuple[LoadedPlugin?,PluginDiagnostic?]"
+        ],
+        "raw": "tuple[LoadedPlugin?,PluginDiagnostic?]"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-608) plugin with `api_version=True` or `id=\"s19\\n\"` or uninstantiated class -> `(None, PluginDiagnostic(entry_point=\"bad\", plugin_id=None, severity=\"warning\", message=\"...\"))`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "sanitizes entry_point_name, guards attribute reads against Exception, rejects uninstantiated classes, checks exact non-bool int api_version == PLUGIN_API_VERSION, validates slug id with fullmatch \\A...\\Z, requires str label falling back to id if blank after sanitization, verifies callable matches/render_dossier/open_screen, normalizes extensions, and returns LoadedPlugin or PluginDiagnostic",
+      "volatile": [],
+      "oracle": [],
+      "key": "validate_plugin_object"
+    },
+    {
+      "name": "discover_plugins",
+      "reqs": [
+        "R-PLG-002",
+        "R-PLG-003",
+        "R-PLG-004",
+        "R-PLG-005"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "group",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[Mapping[str,str]]",
+          "name": "env",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "cli_no_plugins",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[Callable]",
+          "name": "entry_points_fn",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "PluginRegistry"
+        ],
+        "raw": "PluginRegistry"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-609) `[ep_z_class, ep_b_crash, ep_a_factory, ep_a_dup]` -> `registry.plugins` ordered `(\"a\", \"z\")` and 2 sanitized diagnostics"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "returns disabled empty registry when kill switch is active without calling entry_points_fn; otherwise calls entry_points_fn(group=group), sorts entry points deterministically by (name, value) with per-entry Exception guards, always instantiates classes and non-instance callable factories while preserving callable instances, validates and deduplicates by id first-wins, and catches Exception only",
+      "volatile": [],
+      "oracle": [],
+      "key": "discover_plugins"
+    },
+    {
+      "name": "PluginRegistry",
+      "reqs": [
+        "R-PLG-001",
+        "R-PLG-002",
+        "R-PLG-003",
+        "R-PLG-006",
+        "R-PLG-007"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "tuple[LoadedPlugin,...]",
+          "name": "plugins",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "tuple[PluginDiagnostic,...]",
+          "name": "diagnostics",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "disabled",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "PluginRegistry"
+        ],
+        "raw": "PluginRegistry"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-610) `PluginRegistry(plugins=(s19_loaded,), diagnostics=(), disabled=False).get(\"s19\")` -> `s19_loaded`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "immutable loaded-plugin registry exposing deterministic lookup by id, path matching with non-path/invalid/remote guards, and fault-isolated matcher iteration",
+      "volatile": [],
+      "oracle": [],
+      "key": "PluginRegistry"
+    },
+    {
+      "name": "PluginRegistry.match_for_path",
+      "reqs": [
+        "R-PLG-006",
+        "R-PLG-007"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "allow_remote",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "tuple[LoadedPlugin?,tuple[PluginDiagnostic,...]]"
+        ],
+        "raw": "tuple[LoadedPlugin?,tuple[PluginDiagnostic,...]]"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-611) `\"\\\\\\\\server\\\\share\\\\fw.s19\"` with `allow_remote=False` -> `(None, ())` with 0 matcher calls; local `\"fw.s19\"` where plugin 1 raises, plugin 2 returns `\"yes\"`, and plugin 3 returns `True` -> `(plugin_3, (diag_err, diag_warn))`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "returns (None, ()) without calling matchers on non-path, invalid, or remote UNC/network paths unless allow_remote is True; otherwise evaluates plugin matchers in order requiring strict bool True, recording warning diagnostic on non-bool returns and error diagnostic on raised Exception, returning first True match",
+      "volatile": [],
+      "oracle": [],
+      "key": "PluginRegistry.match_for_path"
+    },
+    {
+      "name": "PluginRegistry.match_all_for_path",
+      "reqs": [
+        "R-PLG-006",
+        "R-PLG-007"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "allow_remote",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "tuple[tuple[LoadedPlugin,...],tuple[PluginDiagnostic,...]]"
+        ],
+        "raw": "tuple[tuple[LoadedPlugin,...],tuple[PluginDiagnostic,...]]"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-612) two plugins returning `True` on `\"fw.s19\"`, one returning `\"err\"`, and one raising -> `((p1, p2), (diag_warn, diag_err))`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "returns all matching plugins returning strict bool True for a valid local path in registry order while recording warning diagnostics for non-bool returns and error diagnostics for raised Exceptions and enforcing non-path/invalid/remote guards",
+      "volatile": [],
+      "oracle": [],
+      "key": "PluginRegistry.match_all_for_path"
+    },
+    {
+      "name": "safe_render_dossier",
+      "reqs": [
+        "R-PLG-006",
+        "R-PLG-008",
+        "R-PLG-009"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "LoadedPlugin",
+          "name": "loaded",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "width",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Mapping[str,str]",
+          "name": "pal",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "max_lines",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "allow_remote",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "DossierPluginResult"
+        ],
+        "raw": "DossierPluginResult"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-613) renderer mutating `pal[\"accent\"] = \"#000\"` raises `TypeError` caught cleanly -> `renderable=None`, `error.severity=\"error\"`, caller `pal` unchanged; string `\"[red]\\x1b[31mhi\"` -> `Text(\"[red]hi\")` with 0 spans; `Text(\"x\", style=Style(color=\"#FF8A3D\", link=\"https://e\\x07\\x1b]52;c;YQ==\\x07\", meta={\"@click\":\"app.quit\"}))` -> `Text(\"x\")` preserving `#FF8A3D` with `link=None` and `meta={}`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "silently returns renderable=None, error=None on non-path/invalid/remote paths; clamps width >= 20 and max_lines >= 1 defending against bool/non-int; wraps string-coerced pal in MappingProxyType; catches Exception only; rejects class/non-renderable returns with warning diagnostic; neutralizes str into literal-bracket Text with 0 spans; eagerly materializes Rich renderables via bounded truecolor Console(markup=False) stripping control segments, Style.link, Style.meta, and CWE-150 escapes while capping lines, per-line chars, and total segments",
+      "volatile": [],
+      "oracle": [],
+      "key": "safe_render_dossier"
+    },
+    {
+      "name": "safe_open_screen",
+      "reqs": [
+        "R-PLG-006",
+        "R-PLG-010",
+        "R-PLG-011"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "LoadedPlugin",
+          "name": "loaded",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Mapping[str,str]",
+          "name": "pal",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "allow_remote",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "ScreenPluginResult"
+        ],
+        "raw": "ScreenPluginResult"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-614) opener returning `\"not-a-screen\"` or `ModalScreen` class -> `screen=None`, `error.severity=\"warning\"`; opener raising `RuntimeError(\"boom\\x1b[31m\")` -> `screen=None`, `error.severity=\"error\"`, sanitized message"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "returns screen=None with warning diagnostic on non-path/invalid/remote paths; wraps string-coerced pal in MappingProxyType; calls loaded.plugin.open_screen inside Exception-only guard; verifies non-None return is a Textual Screen instance and not a class; returns warning diagnostic on invalid return or error diagnostic on raised Exception",
+      "volatile": [],
+      "oracle": [],
+      "key": "safe_open_screen"
+    },
+    {
+      "name": "main",
+      "reqs": [
+        "R-PLGU-001",
+        "R-PLGU-002"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Optional[list[str]]",
+          "name": "argv=None",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [
+          "result"
+        ],
+        "raw": "None result"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-701) argv `[\"--no-plugins\", \"--empty\"]` -> constructs FolioApp with `no_plugins=True, empty=True`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "parses CLI arguments including --no-plugins (reading sys.argv when argv is None) and launches FolioApp with no_plugins propagated",
+      "volatile": [],
+      "oracle": [],
+      "key": "main"
+    },
+    {
+      "name": "_probe_local_regular_file",
+      "reqs": [
+        "R-PLGU-003",
+        "R-PLGU-004",
+        "R-PLGU-007",
+        "R-PLGU-008"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str path, bool is_dir=False, bool",
+          "name": "is_link=False",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "str",
+        "names": [
+          "status"
+        ],
+        "raw": "str status"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-721) remote `\"\\\\\\\\server\\\\share\\\\fw.s19\"` -> `\"remote\"` with 0 lstat calls; Explorer FindHit symlink with cached `is_link=False` -> `\"link\"`; local FIFO -> `\"nonregular\"`; regular local `.s19` -> `\"ok\"`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "checks remote network path first without stat I/O, then dir/cached link flags, then local os.lstat and os.path.islink and S_ISREG returning one of ok, empty, dir, link, remote, or nonregular",
+      "volatile": [],
+      "oracle": [],
+      "key": "_probe_local_regular_file"
+    },
+    {
+      "name": "FolioApp.__init__",
+      "reqs": [
+        "R-PLGU-001",
+        "R-PLGU-002"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Optional[str] initial_path=None, bool no_plugins=False, Optional[PluginRegistry]",
+          "name": "plugin_registry=None",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [
+          "result"
+        ],
+        "raw": "None result"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-702) `no_plugins=True` -> `self.plugin_registry == PluginRegistry(plugins=(), diagnostics=(), disabled=True)`; injected registry preserved verbatim"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "initializes plugin registry via discover_plugins(cli_no_plugins=no_plugins) unless injected and sets up bounded plugin dossier cache, active-match memo, and diagnostic dedup set",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp.__init__"
+    },
+    {
+      "name": "FolioApp.on_mount",
+      "reqs": [
+        "R-PLGU-001",
+        "R-PLGU-002"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "None",
+          "name": "unused=None",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [
+          "result"
+        ],
+        "raw": "None result"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-703) 0 plugins enabled and 0 diagnostics -> 0 plugin event_log entries; 1 plugin loaded plus 1 warning diag -> logs sanitized loaded summary and warning diag; disabled -> logs warning disabled notice"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "logs sanitized startup plugin summary when plugins are loaded, logs disabled notice when plugin_registry.disabled is True, emits each startup PluginDiagnostic with matching severity, and stays quiet on zero-plugin enabled startup",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp.on_mount"
+    },
+    {
+      "name": "FolioApp._log_plugin_diagnostic",
+      "reqs": [
+        "R-PLGU-001",
+        "R-PLGU-004",
+        "R-PLGU-007"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "PluginDiagnostic diag, str context_key=\"\", bool",
+          "name": "dedupe=False",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [
+          "result"
+        ],
+        "raw": "None result"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-704) duplicate `(context_key, diag.plugin_id, diag.message)` with `dedupe=True` -> logged once; hostile escapes in `diag` stripped before EventLog"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "emits a defensively sanitized plugin diagnostic to EventLog with severity mapped from diag.severity and optional bounded deduplication key to prevent scroll spam",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp._log_plugin_diagnostic"
+    },
+    {
+      "name": "FolioApp._active_plugin_target",
+      "reqs": [
+        "R-PLGU-003",
+        "R-PLGU-004",
+        "R-PLGU-005",
+        "R-PLGU-007",
+        "R-PLGU-008",
+        "R-PLGU-009"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "None",
+          "name": "unused=None",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "tuple[str,bool,bool,Optional[float],Optional[int]]",
+        "names": [
+          "target"
+        ],
+        "raw": "tuple[str,bool,bool,float?,int?] target"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-705) Workbench file selected -> `(entry.path, False, entry.is_link, entry.modified, entry.size)`; Explorer folder selected -> `(path, True, is_link, modified, size)`; Pane B active file -> Pane B file tuple"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "resolves active highlighted target `(path, is_dir, is_link, modified, size)` across Dual Pane B, Miller Explorer, and Workbench Tree views without remote stat calls",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp._active_plugin_target"
+    },
+    {
+      "name": "FolioApp._sync_active_plugin_match",
+      "reqs": [
+        "R-PLGU-009"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "None",
+          "name": "unused=None",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "Optional[LoadedPlugin]",
+        "names": [
+          "matched"
+        ],
+        "raw": "LoadedPlugin? matched"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-722) Explorer 120x34 focus moves from `#explorer-center` dir to `#explorer-right` `.s19` file -> `_active_plugin_match` updates immediately from `None` to S19 plugin"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "updates cached `_active_plugin_match` for the active target using a lightweight memo keyed by `(path, is_dir, is_link)` and `_probe_local_regular_file`, returning immediately when disabled or empty",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp._sync_active_plugin_match"
+    },
+    {
+      "name": "FolioApp._plugin_dossier_for_path",
+      "reqs": [
+        "R-PLGU-003",
+        "R-PLGU-004"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str path, Optional[float] modified, Optional[int] size, bool is_link=False, int",
+          "name": "width=40",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "tuple[Optional[DossierPluginResult],Optional[LoadedPlugin]]",
+        "names": [
+          "resolved"
+        ],
+        "raw": "tuple[DossierPluginResult?,LoadedPlugin?] resolved"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-706) local regular `.s19` matching plugin returning Text -> `(DossierPluginResult(renderable=Text, ...), loaded)`; symlink or FIFO -> `(None, None)` with 0 plugin calls; plugin returning `None` -> `(DossierPluginResult(renderable=None, error=None), loaded)`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "enforces `_probe_local_regular_file` before invoking plugins; resolves first matching plugin, caches safe_render_dossier keyed by `(plugin_id, path, modified, size, width, palette_name)` on UI thread, logs deduplicated diagnostics, and returns `(result, matched_plugin)`",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp._plugin_dossier_for_path"
+    },
+    {
+      "name": "FolioApp._refresh_pane_b_dossier",
+      "reqs": [
+        "R-PLGU-003",
+        "R-PLGU-004"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "DossierInspector",
+          "name": "insp",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [
+          "result"
+        ],
+        "raw": "None result"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-707) Pane B highlights local `.s19` matching plugin -> `insp.update_explorer_view` receives `plugin_dossier` and `plugin_match`; symlink or non-matching file -> built-in preview"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "renders Dual Pane B file Dossier with plugin preview and matched plugin metadata when matched on a regular local non-denied file, falling back cleanly to built-in FilePreview on None or error",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp._refresh_pane_b_dossier"
+    },
+    {
+      "name": "FolioApp._refresh_explorer_dossier",
+      "reqs": [
+        "R-PLGU-003",
+        "R-PLGU-004"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "force=False",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [
+          "result"
+        ],
+        "raw": "None result"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-708) `explorer_content_active=True` with hit -> renders built-in MATCH DOSSIER; palette switch invalidates sig and re-renders plugin preview with new palette tokens"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "preserves Match Dossier priority during active content search, includes palette_name and dossier_w in `_explorer_dossier_sig`, checks plugin cache and match before built-in `_preview_cache`, and dispatches Explorer preview worker on cache miss",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp._refresh_explorer_dossier"
+    },
+    {
+      "name": "FolioApp._spawn_explorer_preview_worker",
+      "reqs": [
+        "R-PLGU-003",
+        "R-PLGU-004"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "int gen, str path, bool is_dir, Optional[float] modified, Optional[int] size, bool",
+          "name": "is_link",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [
+          "result"
+        ],
+        "raw": "None result"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-709) Explorer `.s19` worker -> returns `plugin_dossier` and `plugin_cache_key` without writing `_plugin_dossier_cache` from worker thread; failing plugin -> falls back to `read_file_preview` and carries error diagnostic"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "snapshots immutable `(pal_name, dict(self.pal), dossier_w, self.plugin_registry)` on UI thread, probes local regular file and runs safe_render_dossier off UI thread without mutating shared caches, falls back to read_file_preview on None/error, and posts ExplorerPreviewMessage carrying plugin_cache_key and diagnostics",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp._spawn_explorer_preview_worker"
+    },
+    {
+      "name": "FolioApp.on_explorer_preview_message",
+      "reqs": [
+        "R-PLGU-003",
+        "R-PLGU-004"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "ExplorerPreviewMessage",
+          "name": "message",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [
+          "result"
+        ],
+        "raw": "None result"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-710) fresh message matching current generation and palette -> caches and updates DossierInspector with plugin section; Pane B active or palette changed mid-flight -> stale message dropped without cache poisoning"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "drops stale generation or Pane-B-active messages, writes `_plugin_dossier_cache` strictly on UI thread when `cache_key[5] == self.palette_name`, logs deduplicated plugin diagnostics, and updates DossierInspector with plugin_dossier and plugin_match or built-in preview fallback",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp.on_explorer_preview_message"
+    },
+    {
+      "name": "FolioApp.refresh_surfaces",
+      "reqs": [
+        "R-PLGU-003",
+        "R-PLGU-004",
+        "R-PLGU-009"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "None",
+          "name": "unused=None",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [
+          "result"
+        ],
+        "raw": "None result"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-711) Workbench regular local `.s19` outside content search -> Dossier shows plugin preview and KeyLegendBar includes `I Inspect`; binary content-match active -> built-in MATCH EVIDENCE preserved; `TopBar._action_spans` stays length 2"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "updates Workbench DossierInspector with plugin preview or built-in fallback while preserving text and binary content-match excerpts and skipping denied/offline entries, refreshes KeyLegendBar with synced plugin match, and keeps TopBar exact two-chip layout untouched",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp.refresh_surfaces"
+    },
+    {
+      "name": "FolioApp.refresh_key_legend",
+      "reqs": [
+        "R-PLGU-009"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "None",
+          "name": "unused=None",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [
+          "result"
+        ],
+        "raw": "None result"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-723) Explorer focus moves to `.s19` file in 120x34 -> `refresh_key_legend()` updates `_active_plugin_match` and KeyLegendBar immediately displays `I Inspect`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "synchronizes `_active_plugin_match` via `_sync_active_plugin_match()` before refreshing KeyLegendBar so focus transitions in Explorer, Workbench, and Pane B always reflect current plugin match state",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp.refresh_key_legend"
+    },
+    {
+      "name": "FolioApp.action_cycle_palette",
+      "reqs": [
+        "R-PLGU-003"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "None",
+          "name": "unused=None",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [
+          "result"
+        ],
+        "raw": "None result"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-724) press `t` on matched Explorer `.s19` -> `_explorer_dossier_sig` cleared and plugin `render_dossier` invoked with new palette"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "cycles host palette and resets `_explorer_dossier_sig` so cached Explorer and Workbench plugin previews immediately re-render with updated palette tokens",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp.action_cycle_palette"
+    },
+    {
+      "name": "FolioApp.action_rescan",
+      "reqs": [
+        "R-PLGU-003",
+        "R-PLGU-004",
+        "R-PLGU-009"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "force=False",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [
+          "result"
+        ],
+        "raw": "None result"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-725) `action_rescan(force=True)` -> `_plugin_dossier_cache` emptied and `_explorer_preview_gen` incremented"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "cancels in-flight Explorer preview workers and clears `_plugin_dossier_cache`, `_logged_plugin_diag_keys`, and `_active_plugin_match_memo` during rescan so stale pre-rescan worker results cannot repopulate caches",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp.action_rescan"
+    },
+    {
+      "name": "FolioApp.load_folder",
+      "reqs": [
+        "R-PLGU-003"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "path",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [
+          "result"
+        ],
+        "raw": "None result"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-726) loading new folder clears stale `_plugin_dossier_cache` entries from prior root"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "clears `_plugin_dossier_cache` and `_active_plugin_match_memo` alongside `_preview_cache` when loading a new root folder",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp.load_folder"
+    },
+    {
+      "name": "FolioApp.action_plugin_inspect",
+      "reqs": [
+        "R-PLGU-005",
+        "R-PLGU-006",
+        "R-PLGU-007"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Optional[str] plugin_id=None, bool",
+          "name": "allow_input_focus=False",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [
+          "result"
+        ],
+        "raw": "None result"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-712) tree focused on matching `.s19` -> pushes returned Screen and rescans on `dismiss(True)` or `dismiss({\"modified\": True})`; pushed plain plugin Screen -> pressing `I` suppressed; Input focused -> raw `I` suppressed while palette `allow_input_focus=True` launches; hostile dismiss dict or push crash isolated"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "suppresses action while `len(self.screen_stack) > 1` or ModalScreen active or (`not allow_input_focus` and Input focused); validates registry, local regular file via `_probe_local_regular_file`, and plugin match; runs safe_open_screen with read-only palette; pushes Screen inside Exception guard; safely inspects dismiss payload to trigger forced rescan on modification",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp.action_plugin_inspect"
+    },
+    {
+      "name": "FolioCommands._items",
+      "reqs": [
+        "R-PLGU-008"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "None",
+          "name": "unused=None",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "list[tuple[str,str,object]]",
+        "names": [
+          "items"
+        ],
+        "raw": "list[tuple[str,str,object]] items"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-713) 2 plugins match active local regular `.s19` -> palette lists both sanitized `Inspect with <label> (I)` items plus general inspect item; symlink target -> 0 matching plugin entries"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "exposes one sanitized `Inspect with <label> (I)` command per plugin matching the active local regular file (verified via `_probe_local_regular_file`) with `allow_input_focus=True` callback plus a general `Inspect selected file with plugin (I)` entry reflecting registry status",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioCommands._items"
+    },
+    {
+      "name": "FolioCommands.discover",
+      "reqs": [
+        "R-PLGU-008"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "None",
+          "name": "unused=None",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "Hits",
+        "names": [
+          "hits"
+        ],
+        "raw": "Hits hits"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-727) label `\"[bold][@click=app.quit]S19[/]\"` and filename `\"bad[/invalid].s19\"` -> yields DiscoveryHit without MarkupError and zero click-action spans"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "yields DiscoveryHit entries wrapping title in literal `Text(title)` with `text=title` and `help=textual_escape(help_text)` so hostile brackets in plugin labels or filenames never inject `@click` actions or raise MarkupError",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioCommands.discover"
+    },
+    {
+      "name": "FolioCommands.search",
+      "reqs": [
+        "R-PLGU-008"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "query",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "Hits",
+        "names": [
+          "hits"
+        ],
+        "raw": "Hits hits"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-728) query `\"S19\"` with filename `\"bad[/invalid].s19\"` -> yields Hit without MarkupError and zero injected action spans"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "yields Hit entries with `text=title` and `help=textual_escape(help_text)` preventing Rich/Textual markup parsing crashes or click injection in CommandPalette search results",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioCommands.search"
+    },
+    {
+      "name": "DossierInspector.update_view",
+      "reqs": [
+        "R-PLGU-003",
+        "R-PLGU-004"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Optional[Entry] entry, Optional[FilePreview] preview, Optional[DossierPluginResult] plugin_dossier=None, Optional[LoadedPlugin]",
+          "name": "plugin_match=None",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [
+          "result"
+        ],
+        "raw": "None result"
+      },
+      "module": "src/folio/widgets.py",
+      "examples": [
+        "(T-714) `plugin_dossier` with renderable -> renders `PLUGIN · <label>` header, clickable `[I] Inspect` chip with meta marker, and sanitized `plugin_dossier.renderable`; `plugin_dossier=None` -> renders built-in FilePreview unchanged"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "renders Workbench Dossier body with plugin preview section or matched inspect header above built-in preview and records clickable `[I] Inspect` chip span",
+      "volatile": [],
+      "oracle": [],
+      "key": "DossierInspector.update_view"
+    },
+    {
+      "name": "DossierInspector.update_explorer_view",
+      "reqs": [
+        "R-PLGU-003",
+        "R-PLGU-004"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str name, str path, bool is_dir, Optional[int] size, Optional[float] modified, str filetype, Optional[DossierPluginResult] plugin_dossier=None, Optional[LoadedPlugin]",
+          "name": "plugin_match=None",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [
+          "result"
+        ],
+        "raw": "None result"
+      },
+      "module": "src/folio/widgets.py",
+      "examples": [
+        "(T-715) `is_dir=False`, `plugin_dossier` with renderable -> renders `PLUGIN · <label>` header, clickable `[I] Inspect` chip, and sanitized plugin body; `is_dir=True` -> ignores plugin preview and renders folder summary"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "renders Explorer and Pane B Dossier body with plugin preview section or matched inspect header above built-in preview and records clickable `[I] Inspect` chip span",
+      "volatile": [],
+      "oracle": [],
+      "key": "DossierInspector.update_explorer_view"
+    },
+    {
+      "name": "DossierInspector._append_plugin_dossier",
+      "reqs": [
+        "R-PLGU-003",
+        "R-PLGU-004",
+        "R-PLGU-005"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Text out, Optional[DossierPluginResult] plugin_dossier, Optional[LoadedPlugin] plugin_match, int w, dict[str,str]",
+          "name": "pal",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "bool",
+        "names": [
+          "replaced_body"
+        ],
+        "raw": "bool replaced_body"
+      },
+      "module": "src/folio/widgets.py",
+      "examples": [
+        "(T-716) wrapped header at 106x24 or CJK filename/label -> visual `line_y` and `(x0, x1)` match real Textual `render_lines`, chip carries `folio_plugin_inspect` meta; `renderable=None, error=None` with `plugin_match` -> appends compact `[I] Inspect` bar and returns `False`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "computes true wrapped visual `line_y` via `out.wrap(...)` and cell-width clipped `(x0, x1)` via `cell_len`, attaches unforgeable `Style(..., meta={\"folio_plugin_inspect\": True})` to `[I] Inspect` chip, appends sanitized plugin Text when renderable is present, and returns True when plugin replaced built-in preview body",
+      "volatile": [],
+      "oracle": [],
+      "key": "DossierInspector._append_plugin_dossier"
+    },
+    {
+      "name": "DossierInspector.on_click",
+      "reqs": [
+        "R-PLGU-005"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Click",
+          "name": "event",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [
+          "result"
+        ],
+        "raw": "None result"
+      },
+      "module": "src/folio/widgets.py",
+      "examples": [
+        "(T-717) click on scrolled, wrapped, or CJK `[I] Inspect` chip -> invokes `app.action_plugin_inspect()`; click outside chip -> no-op"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "invokes `app.action_plugin_inspect()` when `_inspect_chip_span` is active and click matches either unforgeable `folio_plugin_inspect` style metadata or `#inspector-body` content offset inside `_inspect_chip_span`",
+      "volatile": [],
+      "oracle": [],
+      "key": "DossierInspector.on_click"
+    },
+    {
+      "name": "QuickDock.render",
+      "reqs": [
+        "R-PLGU-009"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "None",
+          "name": "unused=None",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "Text",
+        "names": [
+          "rendered"
+        ],
+        "raw": "Text rendered"
+      },
+      "module": "src/folio/widgets.py",
+      "examples": [
+        "(T-718) 1 plugin `S19 Inspector` at height 24 -> line count `<= 24` and contains `PLG 1 · S19 Inspector`; height 7 with 2 drive rows -> line count `<= 7`; 0 plugins enabled -> identical line layout to v2.2.1 with no `PLG` line"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "renders a sanitized single-line plugin status (`PLG <n> · <labels>` or `PLG OFF`) gated strictly within `h` lines (including ultra-compact `h <= 7` with drives) keeping `_drive_spans` aligned, and adds 0 rows when zero plugins are loaded and enabled",
+      "volatile": [],
+      "oracle": [],
+      "key": "QuickDock.render"
+    },
+    {
+      "name": "KeyLegendBar.render",
+      "reqs": [
+        "R-PLGU-009"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "None",
+          "name": "unused=None",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "Text",
+        "names": [
+          "rendered"
+        ],
+        "raw": "Text rendered"
+      },
+      "module": "src/folio/widgets.py",
+      "examples": [
+        "(T-719) active `.s19` matches loaded plugin at widths 104, 120, and 145 -> legend contains `I Inspect` within width; non-matching file or 0 plugins -> `I Inspect` omitted"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "inserts `(\"I\", \"Inspect\")` via `pairs.insert(-2, ...)` before `_pack_chips` in normal file-browsing modes only when `_active_plugin_match` is set, staying visible at 104, 120, and 145+ widths and keeping zero-plugin legend unchanged",
+      "volatile": [],
+      "oracle": [],
+      "key": "KeyLegendBar.render"
+    },
+    {
+      "name": "KEYMAP_SECTIONS",
+      "reqs": [
+        "R-PLGU-010"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "None",
+          "name": "unused=None",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "tuple",
+        "names": [
+          "sections"
+        ],
+        "raw": "tuple sections"
+      },
+      "module": "src/folio/op_modals.py",
+      "examples": [
+        "(T-720) `\"plugin_inspect\"` resolves to `FolioApp.action_plugin_inspect` and renders in HelpModal at 120x34 and 80x24"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "includes `(\"I\", \"Inspect file with loaded plugin\", \"plugin_inspect\")` in QUICK ACTIONS & TOOLS mapped to live `FolioApp.action_plugin_inspect` without exceeding two-column HelpModal height",
+      "volatile": [],
+      "oracle": [],
+      "key": "KEYMAP_SECTIONS"
+    }
+  ],
+  "calls": [
+    {
+      "caller": "DossierInspector._append_plugin_dossier",
+      "callee": "sanitize_plugin_text",
+      "sites": [
+        "src/folio/widgets.py:2161",
+        "src/folio/widgets.py:2162",
+        "src/folio/widgets.py:2191",
+        "src/folio/widgets.py:2192"
+      ]
+    },
+    {
+      "caller": "DossierInspector.update_explorer_view",
+      "callee": "DossierInspector._append_plugin_dossier",
+      "sites": [
+        "src/folio/widgets.py:2372"
+      ]
+    },
+    {
+      "caller": "DossierInspector.update_view",
+      "callee": "DossierInspector._append_plugin_dossier",
+      "sites": [
+        "src/folio/widgets.py:2480"
+      ]
+    },
+    {
+      "caller": "FolioApp.__init__",
+      "callee": "discover_plugins",
+      "sites": [
+        "src/folio/app.py:1319"
+      ]
+    },
+    {
+      "caller": "FolioApp._log_plugin_diagnostic",
+      "callee": "sanitize_plugin_text",
+      "sites": [
+        "src/folio/app.py:2693",
+        "src/folio/app.py:2697"
+      ]
+    },
+    {
+      "caller": "FolioApp._plugin_dossier_for_path",
+      "callee": "FolioApp._log_plugin_diagnostic",
+      "sites": [
+        "src/folio/app.py:2774",
+        "src/folio/app.py:2794"
+      ]
+    },
+    {
+      "caller": "FolioApp._plugin_dossier_for_path",
+      "callee": "PluginRegistry.match_for_path",
+      "sites": [
+        "src/folio/app.py:2772"
+      ]
+    },
+    {
+      "caller": "FolioApp._plugin_dossier_for_path",
+      "callee": "_probe_local_regular_file",
+      "sites": [
+        "src/folio/app.py:2770"
+      ]
+    },
+    {
+      "caller": "FolioApp._plugin_dossier_for_path",
+      "callee": "safe_render_dossier",
+      "sites": [
+        "src/folio/app.py:2789"
+      ]
+    },
+    {
+      "caller": "FolioApp._refresh_explorer_dossier",
+      "callee": "DossierInspector.update_explorer_view",
+      "sites": [
+        "src/folio/app.py:5440",
+        "src/folio/app.py:5470",
+        "src/folio/app.py:5492",
+        "src/folio/app.py:5511",
+        "src/folio/app.py:5551",
+        "src/folio/app.py:5575",
+        "src/folio/app.py:5598"
+      ]
+    },
+    {
+      "caller": "FolioApp._refresh_explorer_dossier",
+      "callee": "FolioApp._log_plugin_diagnostic",
+      "sites": [
+        "src/folio/app.py:5534"
+      ]
+    },
+    {
+      "caller": "FolioApp._refresh_explorer_dossier",
+      "callee": "FolioApp._spawn_explorer_preview_worker",
+      "sites": [
+        "src/folio/app.py:5524",
+        "src/folio/app.py:5612"
+      ]
+    },
+    {
+      "caller": "FolioApp._refresh_explorer_dossier",
+      "callee": "PluginRegistry.match_for_path",
+      "sites": [
+        "src/folio/app.py:5532"
+      ]
+    },
+    {
+      "caller": "FolioApp._refresh_explorer_dossier",
+      "callee": "_probe_local_regular_file",
+      "sites": [
+        "src/folio/app.py:5531"
+      ]
+    },
+    {
+      "caller": "FolioApp._refresh_pane_b_dossier",
+      "callee": "DossierInspector.update_explorer_view",
+      "sites": [
+        "src/folio/app.py:3430",
+        "src/folio/app.py:3441",
+        "src/folio/app.py:3463",
+        "src/folio/app.py:3489",
+        "src/folio/app.py:3513"
+      ]
+    },
+    {
+      "caller": "FolioApp._refresh_pane_b_dossier",
+      "callee": "FolioApp._plugin_dossier_for_path",
+      "sites": [
+        "src/folio/app.py:3504"
+      ]
+    },
+    {
+      "caller": "FolioApp._spawn_explorer_preview_worker",
+      "callee": "PluginRegistry.match_for_path",
+      "sites": [
+        "src/folio/app.py:5353"
+      ]
+    },
+    {
+      "caller": "FolioApp._spawn_explorer_preview_worker",
+      "callee": "_probe_local_regular_file",
+      "sites": [
+        "src/folio/app.py:5352"
+      ]
+    },
+    {
+      "caller": "FolioApp._spawn_explorer_preview_worker",
+      "callee": "safe_render_dossier",
+      "sites": [
+        "src/folio/app.py:5367"
+      ]
+    },
+    {
+      "caller": "FolioApp._sync_active_plugin_match",
+      "callee": "FolioApp._active_plugin_target",
+      "sites": [
+        "src/folio/app.py:2736"
+      ]
+    },
+    {
+      "caller": "FolioApp._sync_active_plugin_match",
+      "callee": "FolioApp._log_plugin_diagnostic",
+      "sites": [
+        "src/folio/app.py:2746"
+      ]
+    },
+    {
+      "caller": "FolioApp._sync_active_plugin_match",
+      "callee": "PluginRegistry.match_for_path",
+      "sites": [
+        "src/folio/app.py:2744"
+      ]
+    },
+    {
+      "caller": "FolioApp._sync_active_plugin_match",
+      "callee": "_probe_local_regular_file",
+      "sites": [
+        "src/folio/app.py:2741"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_cycle_palette",
+      "callee": "FolioApp.refresh_surfaces",
+      "sites": [
+        "src/folio/app.py:7738"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_plugin_inspect",
+      "callee": "FolioApp._active_plugin_target",
+      "sites": [
+        "src/folio/app.py:6884"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_plugin_inspect",
+      "callee": "FolioApp._log_plugin_diagnostic",
+      "sites": [
+        "src/folio/app.py:6908",
+        "src/folio/app.py:6916",
+        "src/folio/app.py:6939"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_plugin_inspect",
+      "callee": "FolioApp.action_rescan",
+      "sites": [
+        "src/folio/app.py:6931"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_plugin_inspect",
+      "callee": "PluginRegistry.match_for_path",
+      "sites": [
+        "src/folio/app.py:6906"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_plugin_inspect",
+      "callee": "_probe_local_regular_file",
+      "sites": [
+        "src/folio/app.py:6885"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_plugin_inspect",
+      "callee": "safe_open_screen",
+      "sites": [
+        "src/folio/app.py:6914"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_plugin_inspect",
+      "callee": "sanitize_plugin_text",
+      "sites": [
+        "src/folio/app.py:6902",
+        "src/folio/app.py:6910",
+        "src/folio/app.py:6929",
+        "src/folio/app.py:6936",
+        "src/folio/app.py:6944"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_rescan",
+      "callee": "FolioApp.refresh_surfaces",
+      "sites": [
+        "src/folio/app.py:3207",
+        "src/folio/app.py:3244",
+        "src/folio/app.py:4050",
+        "src/folio/app.py:4722",
+        "src/folio/app.py:4755",
+        "src/folio/app.py:4770",
+        "src/folio/app.py:4774",
+        "src/folio/app.py:4816",
+        "src/folio/app.py:4905",
+        "src/folio/app.py:4939",
+        "src/folio/app.py:7600",
+        "src/folio/app.py:7633",
+        "src/folio/app.py:7644",
+        "src/folio/app.py:7653",
+        "src/folio/app.py:7671"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_rescan",
+      "callee": "FolioCommands.search",
+      "sites": [
+        "src/folio/explorer.py:730",
+        "src/folio/explorer.py:733",
+        "src/folio/search.py:586",
+        "src/folio/search.py:749",
+        "src/folio/search.py:843"
+      ]
+    },
+    {
+      "caller": "FolioApp.load_folder",
+      "callee": "FolioApp.refresh_surfaces",
+      "sites": [
+        "src/folio/app.py:2871",
+        "src/folio/app.py:4755"
+      ]
+    },
+    {
+      "caller": "FolioApp.on_explorer_preview_message",
+      "callee": "DossierInspector.update_explorer_view",
+      "sites": [
+        "src/folio/app.py:5651"
+      ]
+    },
+    {
+      "caller": "FolioApp.on_explorer_preview_message",
+      "callee": "FolioApp._log_plugin_diagnostic",
+      "sites": [
+        "src/folio/app.py:5639",
+        "src/folio/app.py:5641"
+      ]
+    },
+    {
+      "caller": "FolioApp.on_mount",
+      "callee": "FolioApp._log_plugin_diagnostic",
+      "sites": [
+        "src/folio/app.py:1422"
+      ]
+    },
+    {
+      "caller": "FolioApp.on_mount",
+      "callee": "FolioApp.load_folder",
+      "sites": [
+        "src/folio/app.py:1437"
+      ]
+    },
+    {
+      "caller": "FolioApp.on_mount",
+      "callee": "FolioApp.refresh_surfaces",
+      "sites": [
+        "src/folio/app.py:1432",
+        "src/folio/app.py:4050"
+      ]
+    },
+    {
+      "caller": "FolioApp.on_mount",
+      "callee": "sanitize_plugin_text",
+      "sites": [
+        "src/folio/app.py:1414"
+      ]
+    },
+    {
+      "caller": "FolioApp.refresh_key_legend",
+      "callee": "FolioApp._sync_active_plugin_match",
+      "sites": [
+        "src/folio/app.py:6129"
+      ]
+    },
+    {
+      "caller": "FolioApp.refresh_surfaces",
+      "callee": "DossierInspector.update_view",
+      "sites": [
+        "src/folio/app.py:6119"
+      ]
+    },
+    {
+      "caller": "FolioApp.refresh_surfaces",
+      "callee": "FolioApp._plugin_dossier_for_path",
+      "sites": [
+        "src/folio/app.py:6110"
+      ]
+    },
+    {
+      "caller": "FolioApp.refresh_surfaces",
+      "callee": "FolioApp._refresh_explorer_dossier",
+      "sites": [
+        "src/folio/app.py:6088"
+      ]
+    },
+    {
+      "caller": "FolioApp.refresh_surfaces",
+      "callee": "FolioApp._refresh_pane_b_dossier",
+      "sites": [
+        "src/folio/app.py:6086",
+        "src/folio/app.py:6102"
+      ]
+    },
+    {
+      "caller": "FolioApp.refresh_surfaces",
+      "callee": "FolioApp.refresh_key_legend",
+      "sites": [
+        "src/folio/app.py:6089",
+        "src/folio/app.py:6125"
+      ]
+    },
+    {
+      "caller": "FolioApp.refresh_surfaces",
+      "callee": "FolioCommands.search",
+      "sites": [
+        "src/folio/search.py:586"
+      ]
+    },
+    {
+      "caller": "FolioCommands._items",
+      "callee": "FolioApp._active_plugin_target",
+      "sites": [
+        "src/folio/app.py:749"
+      ]
+    },
+    {
+      "caller": "FolioCommands._items",
+      "callee": "FolioApp.action_plugin_inspect",
+      "sites": [
+        "src/folio/app.py:760",
+        "src/folio/app.py:780"
+      ]
+    },
+    {
+      "caller": "FolioCommands._items",
+      "callee": "FolioApp.action_rescan",
+      "sites": [
+        "src/folio/app.py:841"
+      ]
+    },
+    {
+      "caller": "FolioCommands._items",
+      "callee": "PluginRegistry.match_all_for_path",
+      "sites": [
+        "src/folio/app.py:751"
+      ]
+    },
+    {
+      "caller": "FolioCommands._items",
+      "callee": "_probe_local_regular_file",
+      "sites": [
+        "src/folio/app.py:750"
+      ]
+    },
+    {
+      "caller": "FolioCommands._items",
+      "callee": "sanitize_plugin_text",
+      "sites": [
+        "src/folio/app.py:752",
+        "src/folio/app.py:754",
+        "src/folio/app.py:755",
+        "src/folio/app.py:770"
+      ]
+    },
+    {
+      "caller": "FolioCommands.discover",
+      "callee": "FolioCommands._items",
+      "sites": [
+        "src/folio/app.py:854"
+      ]
+    },
+    {
+      "caller": "FolioCommands.search",
+      "callee": "FolioCommands._items",
+      "sites": [
+        "src/folio/app.py:867"
+      ]
+    },
+    {
+      "caller": "PluginRegistry.match_all_for_path",
+      "callee": "sanitize_plugin_text",
+      "sites": [
+        "src/folio/plugins.py:198",
+        "src/folio/plugins.py:201",
+        "src/folio/plugins.py:754"
+      ]
+    },
+    {
+      "caller": "PluginRegistry.match_for_path",
+      "callee": "sanitize_plugin_text",
+      "sites": [
+        "src/folio/plugins.py:198",
+        "src/folio/plugins.py:201",
+        "src/folio/plugins.py:709"
+      ]
+    },
+    {
+      "caller": "QuickDock.render",
+      "callee": "sanitize_plugin_text",
+      "sites": [
+        "src/folio/widgets.py:372",
+        "src/folio/widgets.py:375"
+      ]
+    },
+    {
+      "caller": "discover_plugins",
+      "callee": "is_plugins_disabled",
+      "sites": [
+        "src/folio/plugins.py:775"
+      ]
+    },
+    {
+      "caller": "discover_plugins",
+      "callee": "sanitize_plugin_text",
+      "sites": [
+        "src/folio/plugins.py:198",
+        "src/folio/plugins.py:201",
+        "src/folio/plugins.py:788",
+        "src/folio/plugins.py:804",
+        "src/folio/plugins.py:829",
+        "src/folio/plugins.py:926"
+      ]
+    },
+    {
+      "caller": "discover_plugins",
+      "callee": "validate_plugin_object",
+      "sites": [
+        "src/folio/plugins.py:914"
+      ]
+    },
+    {
+      "caller": "main",
+      "callee": "FolioApp.__init__",
+      "sites": [
+        "src/folio/app.py:8122"
+      ]
+    },
+    {
+      "caller": "safe_open_screen",
+      "callee": "sanitize_plugin_text",
+      "sites": [
+        "src/folio/plugins.py:1099",
+        "src/folio/plugins.py:1140",
+        "src/folio/plugins.py:1156",
+        "src/folio/plugins.py:198",
+        "src/folio/plugins.py:201"
+      ]
+    },
+    {
+      "caller": "safe_render_dossier",
+      "callee": "KeyLegendBar.render",
+      "sites": [
+        "src/folio/plugins.py:342"
+      ]
+    },
+    {
+      "caller": "safe_render_dossier",
+      "callee": "QuickDock.render",
+      "sites": [
+        "src/folio/plugins.py:342"
+      ]
+    },
+    {
+      "caller": "safe_render_dossier",
+      "callee": "sanitize_plugin_text",
+      "sites": [
+        "src/folio/plugins.py:1003",
+        "src/folio/plugins.py:1050",
+        "src/folio/plugins.py:198",
+        "src/folio/plugins.py:201"
+      ]
+    },
+    {
+      "caller": "validate_plugin_object",
+      "callee": "normalize_plugin_extensions",
+      "sites": [
+        "src/folio/plugins.py:647"
+      ]
+    },
+    {
+      "caller": "validate_plugin_object",
+      "callee": "sanitize_plugin_text",
+      "sites": [
+        "src/folio/plugins.py:198",
+        "src/folio/plugins.py:201",
+        "src/folio/plugins.py:499",
+        "src/folio/plugins.py:514",
+        "src/folio/plugins.py:538",
+        "src/folio/plugins.py:543",
+        "src/folio/plugins.py:571",
+        "src/folio/plugins.py:582",
+        "src/folio/plugins.py:583",
+        "src/folio/plugins.py:610",
+        "src/folio/plugins.py:616"
+      ]
+    }
+  ],
+  "top_level_sites": {
+    "FolioApp.on_mount": [
+      ".dev-flow-v2.2/inc-3/evidence/capture_live_vte.py:117",
+      ".dev-flow-v2.3/inc-2/evidence/capture_live_vte.py:156"
+    ],
+    "main": [
+      ".dev-flow-v2.2/inc-3/evidence/capture_live_vte.py:244",
+      ".dev-flow-v2.3/inc-2/evidence/capture_live_vte.py:305",
+      "prototypes/bigscreen-r4/capture_vte.py:91",
+      "prototypes/compare-r7/capture_vte.py:98",
+      "prototypes/dualfolder-r5/capture_vte.py:97",
+      "prototypes/evolution-r2/capture_vte.py:87",
+      "prototypes/explorer-r3/capture_vte.py:86",
+      "prototypes/revamp-r6/capture_vte.py:98",
+      "prototypes/ui-redesign/capture_vte.py:94"
+    ],
+    "validate_plugin_object": [
+      ".dev-flow-v2.3/inc-2/evidence/capture_live_vte.py:147"
+    ],
+    "QuickDock.render": [
+      ".dev-flow-v2.3/inc-2/evidence/capture_live_vte.py:175",
+      ".dev-flow-v2.3/inc-2/evidence/capture_live_vte.py:200"
+    ],
+    "KeyLegendBar.render": [
+      ".dev-flow-v2.3/inc-2/evidence/capture_live_vte.py:175",
+      ".dev-flow-v2.3/inc-2/evidence/capture_live_vte.py:200"
+    ],
+    "FolioApp.refresh_surfaces": [
+      "src/folio/app.py:1451",
+      "src/folio/app.py:1888",
+      "src/folio/app.py:2050",
+      "src/folio/app.py:2333",
+      "src/folio/app.py:2341",
+      "src/folio/app.py:2348",
+      "src/folio/app.py:2356",
+      "src/folio/app.py:2397",
+      "src/folio/app.py:2429",
+      "src/folio/app.py:2447",
+      "src/folio/app.py:2470",
+      "src/folio/app.py:2519",
+      "src/folio/app.py:2533",
+      "src/folio/app.py:2673",
+      "src/folio/app.py:2900",
+      "src/folio/app.py:2918",
+      "src/folio/app.py:3257",
+      "src/folio/app.py:3267",
+      "src/folio/app.py:3321",
+      "src/folio/app.py:3340",
+      "src/folio/app.py:3350",
+      "src/folio/app.py:3363",
+      "src/folio/app.py:3379",
+      "src/folio/app.py:3408",
+      "src/folio/app.py:3417",
+      "src/folio/app.py:3423",
+      "src/folio/app.py:3532",
+      "src/folio/app.py:3543",
+      "src/folio/app.py:3567",
+      "src/folio/app.py:3575",
+      "src/folio/app.py:3594",
+      "src/folio/app.py:3601",
+      "src/folio/app.py:3894",
+      "src/folio/app.py:3987",
+      "src/folio/app.py:4063",
+      "src/folio/app.py:4083",
+      "src/folio/app.py:4099",
+      "src/folio/app.py:4130",
+      "src/folio/app.py:4144",
+      "src/folio/app.py:4161",
+      "src/folio/app.py:4179",
+      "src/folio/app.py:4262",
+      "src/folio/app.py:4292",
+      "src/folio/app.py:4309",
+      "src/folio/app.py:4319",
+      "src/folio/app.py:4455",
+      "src/folio/app.py:4469",
+      "src/folio/app.py:4498",
+      "src/folio/app.py:4512",
+      "src/folio/app.py:4522",
+      "src/folio/app.py:4548",
+      "src/folio/app.py:4565",
+      "src/folio/app.py:4618",
+      "src/folio/app.py:4634",
+      "src/folio/app.py:4865",
+      "src/folio/app.py:4876",
+      "src/folio/app.py:4992",
+      "src/folio/app.py:5000",
+      "src/folio/app.py:5044",
+      "src/folio/app.py:5064",
+      "src/folio/app.py:5088",
+      "src/folio/app.py:5101",
+      "src/folio/app.py:5119",
+      "src/folio/app.py:5674",
+      "src/folio/app.py:6147",
+      "src/folio/app.py:6156",
+      "src/folio/app.py:6196",
+      "src/folio/app.py:6234",
+      "src/folio/app.py:6240",
+      "src/folio/app.py:6251",
+      "src/folio/app.py:6262",
+      "src/folio/app.py:6270",
+      "src/folio/app.py:6338",
+      "src/folio/app.py:6358",
+      "src/folio/app.py:6375",
+      "src/folio/app.py:6403",
+      "src/folio/app.py:6410",
+      "src/folio/app.py:6414",
+      "src/folio/app.py:6428",
+      "src/folio/app.py:6450",
+      "src/folio/app.py:6454",
+      "src/folio/app.py:6461",
+      "src/folio/app.py:6480",
+      "src/folio/app.py:6495",
+      "src/folio/app.py:6500",
+      "src/folio/app.py:6506",
+      "src/folio/app.py:6524",
+      "src/folio/app.py:6540",
+      "src/folio/app.py:6550",
+      "src/folio/app.py:6566",
+      "src/folio/app.py:6612",
+      "src/folio/app.py:6674",
+      "src/folio/app.py:6700",
+      "src/folio/app.py:6717",
+      "src/folio/app.py:6777",
+      "src/folio/app.py:6831",
+      "src/folio/app.py:7161",
+      "src/folio/app.py:7299",
+      "src/folio/app.py:7388",
+      "src/folio/app.py:7487",
+      "src/folio/app.py:7576",
+      "src/folio/app.py:7702",
+      "src/folio/app.py:7727",
+      "src/folio/app.py:7746",
+      "src/folio/app.py:7802",
+      "src/folio/app.py:7821",
+      "src/folio/app.py:8060",
+      "src/folio/app.py:8068",
+      "src/folio/app.py:8073",
+      "src/folio/op_modals.py:729",
+      "src/folio/widgets.py:1310",
+      "src/folio/widgets.py:1318",
+      "src/folio/widgets.py:1331"
+    ],
+    "FolioApp.load_folder": [
+      "src/folio/app.py:2159",
+      "src/folio/app.py:2590",
+      "src/folio/app.py:2636",
+      "src/folio/app.py:3555",
+      "src/folio/app.py:4690",
+      "src/folio/app.py:5062",
+      "src/folio/app.py:6583",
+      "src/folio/app.py:6603",
+      "src/folio/app.py:6644",
+      "src/folio/app.py:6807"
+    ],
+    "FolioApp._refresh_pane_b_dossier": [
+      "src/folio/app.py:3085"
+    ],
+    "FolioApp.action_rescan": [
+      "src/folio/app.py:3630",
+      "src/folio/app.py:7063",
+      "src/folio/app.py:7101",
+      "src/folio/app.py:7159",
+      "src/folio/app.py:7248",
+      "src/folio/app.py:7297",
+      "src/folio/app.py:7322",
+      "src/folio/app.py:7380",
+      "src/folio/app.py:7390",
+      "src/folio/app.py:7394",
+      "src/folio/app.py:7530",
+      "src/folio/app.py:7548",
+      "src/folio/app.py:7554",
+      "src/folio/app.py:8045",
+      "src/folio/widgets.py:697"
+    ],
+    "FolioApp._refresh_explorer_dossier": [
+      "src/folio/app.py:4860",
+      "src/folio/app.py:4987",
+      "src/folio/app.py:6166"
+    ],
+    "FolioApp.refresh_key_legend": [
+      "src/folio/app.py:6172",
+      "src/folio/app.py:6175",
+      "src/folio/app.py:7804",
+      "src/folio/app.py:7826",
+      "src/folio/explorer_widgets.py:250",
+      "src/folio/explorer_widgets.py:254",
+      "src/folio/explorer_widgets.py:698",
+      "src/folio/explorer_widgets.py:702",
+      "src/folio/explorer_widgets.py:990",
+      "src/folio/explorer_widgets.py:994",
+      "src/folio/widgets.py:281",
+      "src/folio/widgets.py:289"
+    ],
+    "FolioCommands.search": [
+      "src/folio/app.py:6279",
+      "src/folio/bash_runner.py:571",
+      "src/folio/search.py:695"
+    ]
+  },
+  "findings": [
+    {
+      "kind": "graph_node_without_mark",
+      "where": "src/folio/plugins.py",
+      "msg": "`PluginDiagnostic`"
+    },
+    {
+      "kind": "graph_node_without_mark",
+      "where": "src/folio/plugins.py",
+      "msg": "`LoadedPlugin`"
+    },
+    {
+      "kind": "graph_node_without_mark",
+      "where": "src/folio/plugins.py",
+      "msg": "`DossierPluginResult`"
+    },
+    {
+      "kind": "graph_node_without_mark",
+      "where": "src/folio/plugins.py",
+      "msg": "`ScreenPluginResult`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/plugins.py:424",
+      "msg": "`max_len`: graph no default vs code default `MAX_PLUGIN_DIAG_LEN`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/plugins.py:424",
+      "msg": "graph `None` vs code `str`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/plugins.py:438",
+      "msg": "graph `None` vs code `tuple[str, ...]`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/plugins.py:475",
+      "msg": "`env`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/plugins.py:475",
+      "msg": "`cli_no_plugins`: graph no default vs code default `False`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/plugins.py:475",
+      "msg": "graph `None` vs code `bool`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/plugins.py:493",
+      "msg": "graph `None` vs code `tuple[LoadedPlugin | None, PluginDiagnostic | None]`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/plugins.py:766",
+      "msg": "`group`: graph no default vs code default `PLUGIN_ENTRY_POINT_GROUP`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/plugins.py:766",
+      "msg": "`env`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/plugins.py:766",
+      "msg": "`cli_no_plugins`: graph no default vs code default `False`"
+    },
+    {
+      "kind": "input_type_mismatch",
+      "where": "src/folio/plugins.py:766",
+      "msg": "`entry_points_fn`: graph `Optional[Callable]` vs code `Callable[..., Iterable[Any]] | None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/plugins.py:766",
+      "msg": "`entry_points_fn`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/plugins.py:766",
+      "msg": "graph `None` vs code `PluginRegistry`"
+    },
+    {
+      "kind": "graph_node_without_mark",
+      "where": "src/folio/plugins.py",
+      "msg": "`PluginRegistry`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/plugins.py:676",
+      "msg": "`allow_remote`: graph no default vs code default `False`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/plugins.py:676",
+      "msg": "graph `None` vs code `tuple[LoadedPlugin | None, tuple[PluginDiagnostic, ...]]`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/plugins.py:720",
+      "msg": "`allow_remote`: graph no default vs code default `False`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/plugins.py:720",
+      "msg": "graph `None` vs code `tuple[tuple[LoadedPlugin, ...], tuple[PluginDiagnostic, ...]]`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/plugins.py:946",
+      "msg": "`max_lines`: graph no default vs code default `DEFAULT_DOSSIER_MAX_LINES`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/plugins.py:946",
+      "msg": "`allow_remote`: graph no default vs code default `False`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/plugins.py:946",
+      "msg": "graph `None` vs code `DossierPluginResult`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/plugins.py:1080",
+      "msg": "`allow_remote`: graph no default vs code default `False`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/plugins.py:1080",
+      "msg": "graph `None` vs code `ScreenPluginResult`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/app.py:8109",
+      "msg": "graph input `argv=None` not a parameter of `main`"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:8109",
+      "msg": "parameter `argv: list[str] | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/app.py:424",
+      "msg": "graph input `is_link=False` not a parameter of `_probe_local_regular_file`"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:424",
+      "msg": "parameter `path: str` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:424",
+      "msg": "parameter `is_dir: bool` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:424",
+      "msg": "parameter `is_link: bool` not in graph"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/app.py:424",
+      "msg": "graph `str` vs code `Literal['ok', 'empty', 'dir', 'link', 'remote', 'nonregular']`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/app.py:1125",
+      "msg": "graph input `plugin_registry=None` not a parameter of `FolioApp.__init__`"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:1125",
+      "msg": "parameter `initial_path: str | Path | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:1125",
+      "msg": "parameter `empty: bool` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:1125",
+      "msg": "parameter `palette_name: str | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:1125",
+      "msg": "parameter `bar_form: str | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:1125",
+      "msg": "parameter `bookmarks_path: str | Path | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:1125",
+      "msg": "parameter `tools_path: str | Path | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:1125",
+      "msg": "parameter `ready_file: str` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:1125",
+      "msg": "parameter `cd_file: str | Path | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:1125",
+      "msg": "parameter `explore: bool` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:1125",
+      "msg": "parameter `layout_mode: str | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:1125",
+      "msg": "parameter `fs_watch_enabled: bool` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:1125",
+      "msg": "parameter `no_plugins: bool` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:1125",
+      "msg": "parameter `plugin_registry: PluginRegistry | None` not in graph"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/app.py:1125",
+      "msg": "constructor node: graph `None` vs class `FolioApp`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/app.py:1401",
+      "msg": "graph input `unused=None` not a parameter of `FolioApp.on_mount`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/app.py:2686",
+      "msg": "graph input `dedupe=False` not a parameter of `FolioApp._log_plugin_diagnostic`"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:2686",
+      "msg": "parameter `diag: PluginDiagnostic` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:2686",
+      "msg": "parameter `context_key: str` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:2686",
+      "msg": "parameter `dedupe: bool` not in graph"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/app.py:2708",
+      "msg": "graph input `unused=None` not a parameter of `FolioApp._active_plugin_target`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/app.py:2708",
+      "msg": "graph `tuple[str,bool,bool,Optional[float],Optional[int]]` vs code `tuple[str, bool, bool, float | None, int | None]`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/app.py:2730",
+      "msg": "graph input `unused=None` not a parameter of `FolioApp._sync_active_plugin_match`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/app.py:2759",
+      "msg": "graph input `width=40` not a parameter of `FolioApp._plugin_dossier_for_path`"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:2759",
+      "msg": "parameter `path: str` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:2759",
+      "msg": "parameter `modified: float | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:2759",
+      "msg": "parameter `size: int | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:2759",
+      "msg": "parameter `is_link: bool` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:2759",
+      "msg": "parameter `width: int` not in graph"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/app.py:2759",
+      "msg": "graph `tuple[Optional[DossierPluginResult],Optional[LoadedPlugin]]` vs code `tuple[DossierPluginResult | None, LoadedPlugin | None]`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/app.py:5409",
+      "msg": "graph input `force=False` not a parameter of `FolioApp._refresh_explorer_dossier`"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:5409",
+      "msg": "parameter `force: bool` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:5300",
+      "msg": "parameter `gen: int` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:5300",
+      "msg": "parameter `path: str` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:5300",
+      "msg": "parameter `is_dir: bool` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:5300",
+      "msg": "parameter `modified: float | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:5300",
+      "msg": "parameter `size: int | None` not in graph"
+    },
+    {
+      "kind": "input_type_mismatch",
+      "where": "src/folio/app.py:5300",
+      "msg": "`is_link`: graph `int gen, str path, bool is_dir, Optional[float] modified, Optional[int] size, bool` vs code `bool`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/app.py:5936",
+      "msg": "graph input `unused=None` not a parameter of `FolioApp.refresh_surfaces`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/app.py:6127",
+      "msg": "graph input `unused=None` not a parameter of `FolioApp.refresh_key_legend`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/app.py:7730",
+      "msg": "graph input `unused=None` not a parameter of `FolioApp.action_cycle_palette`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/app.py:7578",
+      "msg": "graph input `force=False` not a parameter of `FolioApp.action_rescan`"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:7578",
+      "msg": "parameter `force: bool` not in graph"
+    },
+    {
+      "kind": "input_type_mismatch",
+      "where": "src/folio/app.py:2797",
+      "msg": "`path`: graph `str` vs code `str | None`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/app.py:6862",
+      "msg": "graph input `allow_input_focus=False` not a parameter of `FolioApp.action_plugin_inspect`"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:6862",
+      "msg": "parameter `plugin_id: str | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:6862",
+      "msg": "parameter `allow_input_focus: bool` not in graph"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/app.py:743",
+      "msg": "graph input `unused=None` not a parameter of `FolioCommands._items`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/app.py:852",
+      "msg": "graph input `unused=None` not a parameter of `FolioCommands.discover`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/widgets.py:2023",
+      "msg": "graph input `plugin_match=None` not a parameter of `DossierInspector.update_view`"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/widgets.py:2023",
+      "msg": "parameter `entry: Entry | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/widgets.py:2023",
+      "msg": "parameter `preview: FilePreview | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/widgets.py:2023",
+      "msg": "parameter `plugin_dossier: DossierPluginResult | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/widgets.py:2023",
+      "msg": "parameter `plugin_match: LoadedPlugin | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/widgets.py:2043",
+      "msg": "graph input `plugin_match=None` not a parameter of `DossierInspector.update_explorer_view`"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/widgets.py:2043",
+      "msg": "parameter `name: str` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/widgets.py:2043",
+      "msg": "parameter `path: str` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/widgets.py:2043",
+      "msg": "parameter `is_dir: bool` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/widgets.py:2043",
+      "msg": "parameter `size: int | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/widgets.py:2043",
+      "msg": "parameter `modified: float | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/widgets.py:2043",
+      "msg": "parameter `filetype: str` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/widgets.py:2043",
+      "msg": "parameter `pinned_group: str` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/widgets.py:2043",
+      "msg": "parameter `listing: DirListing | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/widgets.py:2043",
+      "msg": "parameter `preview: FilePreview | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/widgets.py:2043",
+      "msg": "parameter `pending: bool` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/widgets.py:2043",
+      "msg": "parameter `is_finder: bool` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/widgets.py:2043",
+      "msg": "parameter `pane_badge: str` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/widgets.py:2043",
+      "msg": "parameter `plugin_dossier: DossierPluginResult | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/widgets.py:2043",
+      "msg": "parameter `plugin_match: LoadedPlugin | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/widgets.py:2111",
+      "msg": "parameter `out: Text` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/widgets.py:2111",
+      "msg": "parameter `plugin_dossier: DossierPluginResult | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/widgets.py:2111",
+      "msg": "parameter `plugin_match: LoadedPlugin | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/widgets.py:2111",
+      "msg": "parameter `w: int` not in graph"
+    },
+    {
+      "kind": "input_type_mismatch",
+      "where": "src/folio/widgets.py:2111",
+      "msg": "`pal`: graph `Text out, Optional[DossierPluginResult] plugin_dossier, Optional[LoadedPlugin] plugin_match, int w, dict[str,str]` vs code `dict[str, str]`"
+    },
+    {
+      "kind": "input_type_mismatch",
+      "where": "src/folio/widgets.py:2083",
+      "msg": "`event`: graph `Click` vs code `events.Click`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/widgets.py:291",
+      "msg": "graph input `unused=None` not a parameter of `QuickDock.render`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/widgets.py:706",
+      "msg": "graph input `unused=None` not a parameter of `KeyLegendBar.render`"
+    },
+    {
+      "kind": "graph_node_without_mark",
+      "where": "src/folio/op_modals.py",
+      "msg": "`KEYMAP_SECTIONS`"
+    }
+  ],
+  "parse_failures": []
+}
