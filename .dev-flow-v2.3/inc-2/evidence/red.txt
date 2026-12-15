@@ -1,0 +1,204 @@
+folio.app.__file__ = /home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/src/folio/app.py
+folio.widgets.__file__ = /home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/src/folio/widgets.py
+folio.op_modals.__file__ = /home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/src/folio/op_modals.py
+git HEAD = ff142af
+---
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF                    [100%]
+=================================== FAILURES ===================================
+E   AssertionError: assert 'folio.plugins' in []
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:520: AssertionError: assert 'folio.plugins' in []
+E   AttributeError: 'FolioApp' object has no attribute 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:552: AttributeError: 'FolioApp' object has no attribute 'plugin_registry'
+E   AttributeError: 'FolioApp' object has no attribute 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:597: AttributeError: 'FolioApp' object has no attribute 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: main() takes 0 positional arguments but 1 was given
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:691: TypeError: main() takes 0 positional arguments but 1 was given
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'no_plugins'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'no_plugins'
+E   AttributeError: 'FolioApp' object has no attribute 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:765: AttributeError: 'FolioApp' object has no attribute 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'no_plugins'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'no_plugins'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   AttributeError: module 'folio.app' has no attribute '_probe_local_regular_file'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:1328: AttributeError: module 'folio.app' has no attribute '_probe_local_regular_file'
+E   AttributeError: module 'folio.app' has no attribute '_probe_local_regular_file'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:1358: AttributeError: module 'folio.app' has no attribute '_probe_local_regular_file'
+E   AttributeError: module 'folio.app' has no attribute '_probe_local_regular_file'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:1414: AttributeError: module 'folio.app' has no attribute '_probe_local_regular_file'
+E   AttributeError: module 'folio.app' has no attribute '_probe_local_regular_file'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:1441: AttributeError: module 'folio.app' has no attribute '_probe_local_regular_file'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'no_plugins'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'no_plugins'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'no_plugins'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'no_plugins'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:287: TypeError: FolioApp.__init__() got an unexpected keyword argument 'plugin_registry'
+E   AssertionError: Missing ('I', ..., 'plugin_inspect') in QUICK ACTIONS & TOOLS: (('y', 'Copy selected / marked path(s)', 'copy_path'), ('e', 'Open file with OS default app', 'open_os'), ('x', 'Reveal in Explorer / file mgr', 'reveal_fm'), ('!', 'Open terminal in folder', 'open_shell'), ('s', 'Send to Tool / tools.json', 'send_to_tool'), (':', 'Ad-hoc cmd (Bash / Pwsh)', 'adhoc_pwsh'), ('` / ^T', 'Toggle Bash terminal drawer', 'toggle_bash_drawer'))
+    assert 0 == 1
+     +  where 0 = len([])
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:2760: AssertionError: Missing ('I', ..., 'plugin_inspect') in QUICK ACTIONS & TOOLS: (('y', 'Copy selected / marked path(s)', 'copy_path'), ('e', 'Open file with OS default app', 'open_os'), ('x', 'Reveal in Explorer / file mgr', 'reveal_fm'), ('!', 'Open terminal in folder', 'open_shell'), ('s', 'Send to Tool / tools.json', 'send_to_tool'), (':', 'Ad-hoc cmd (Bash / Pwsh)', 'adhoc_pwsh'), ('` / ^T', 'Toggle Bash terminal drawer', 'toggle_bash_drawer'))
+E   AssertionError: assert False
+     +  where False = hasattr(FolioApp, 'action_plugin_inspect')
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:2774: AssertionError: assert False
+E   AssertionError: HelpModal at (120, 34) missing `I` plugin inspect row:
+      GROUPS & ROOTS ─────────────────────────────   QUICK ACTIONS & TOOLS ──────────────────────
+       [ / ]       Switch active group                y           Copy selected / marked path(s) 
+       1 - 9       Jump to pinned slot in group       e           Open file with OS default app  
+       p           Pin / unpin selected folder        x           Reveal in Explorer / file mgr  
+       Ctrl+G      Assign folder to a group           !           Open terminal in folder        
+       Ctrl+O      Workspace Hub (all groups)         s           Send to Tool / tools.json      
+       Ctrl+L      Jump to path / Smart Places        :           Ad-hoc cmd (Bash / Pwsh)       
+       a           Open local folder by path          ` / ^T      Toggle Bash terminal drawer    
+       Bksp / u    Go up to parent folder (..)       
+                                                     QUEUE & SAFE FILE OPS ──────────────────────
+      NAVIGATION & FILTER ────────────────────────    Space       Mark+next · Shift+↑↓ range     
+       ↑↓  j/k     Move cursor (Tree or Dock)         v / ^A      Visual range / Select all      
+       ←→  h/l     Collapse/Expand · Dock: group      X           Clear marked queue             
+       Alt+←       Navigate back in pane              c / m / z   Copy / Move / Zip & Extract    
+       Alt+→       Navigate forward in pane           C           Compare folders / files & expo…
+       g / G       Jump to top / bottom of tree       D / Del     OS Trash (f / ↵ confirms)      
+       Tab         Cycle Dock / Tree / Dossier        R / n / N   Rename / New file / folder     
+       /           Instant filename filter           
+       Ctrl+F      Content search (text/bin/doc)     DUAL SPLIT & SYSTEM ────────────────────────
+       Esc         Clear filter / return to tree      S           Toggle Dual-Folder split       
+       o           Cycle sort order                   \ / Alt↑↓   Switch active Pane A / B       
+                                                      t / b / w   Palette / Bars / Layout mode   
+      EXPLORER & ROOT FINDER ─────────────────────    l           Toggle Cockpit / Event Log     
+       f           Toggle Workbench / Explorer        r / F5      Refresh folder (auto-detect on)
+       J           Toggle Explorer Places rail        Ctrl+P      Command palette (by name)      
+       Alt+V       Jump to clipboard path             Q / q       Quit & cd shell / Quit         
+       d           Cycle drives & root anchors        ?           Toggle this keymap reference   
+       Alt+F       Finder scope (All / Dirs)         
+       Alt+D       Toggle Finder fast/deep cap       
+       Alt+H       Toggle hidden / ignored dirs      
+       g           Reveal Finder hit in Miller       
+    assert False
+     +  where False = any(<generator object test_r_plgu_010_help_modal_renders_inspect_at_120x34_and_80x24.<locals>.<genexpr> at 0x763f2c2cbed0>)
+/home/javiergranados/.gemini/antigravity-cli/worktrees/64a9b19a-ea8e-448d-8ea8-fdfe9efcd81f/subagent-E4-Inc-2-Blind-UI-Tester-self-a6ea1003/tests/test_v23_inc2_plugins_ui.py:2804: AssertionError: HelpModal at (120, 34) missing `I` plugin inspect row:
+=========================== short test summary info ============================
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_001_zero_plugin_quiet_startup
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_001_loaded_plugin_summary_log
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_001_startup_warning_and_error_diagnostic_logging
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_001_injected_plugin_registry_passthrough
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_002_cli_no_plugins_flag_parsing
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_002_app_constructor_no_plugins_propagation
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_002_env_disable_propagation
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_002_zero_entry_point_invocations_when_disabled
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_003_workbench_plugin_dossier_preview_and_chip
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_003_explorer_async_preview_ui_only_cache
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_003_dual_pane_b_plugin_dossier_preview
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_003_palette_resize_rescan_and_load_cache_invalidation
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_003_text_and_binary_content_match_priority
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_003_cjk_wide_label_header_clipping_and_alignment
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_004_none_return_fallback_keeps_inspect_bar
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_004_renderer_exception_fallback_and_sanitized_log
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_004_directory_target_skipped
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_004_symlink_and_explorer_finder_lstat_skip
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_004_nonregular_fifo_file_skipped
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_004_remote_unc_zero_stat_and_denied_offline_skip
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_004_deduplicated_diagnostic_logging_and_rescan_reset
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_005_shortcut_launch_workbench_readonly_palette
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_005_shortcut_launch_explorer_and_pane_b
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_005_wrapped_and_cjk_dossier_chip_click_launch
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_005_unmodified_dismiss_skips_rescan
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_005_modified_dismiss_triggers_forced_rescan
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_005_hostile_dismiss_payload_isolated
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_006_filter_input_focus_suppresses_shortcut
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_006_open_modal_suppresses_shortcut
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_006_pushed_plugin_screen_reentrancy_suppressed
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_006_tree_focus_restoration_reenables_shortcut
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_007_disabled_plugins_launch_notice
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_007_empty_registry_launch_notice
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_007_unmatched_file_sanitized_basename_notice
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_007_directory_and_lstat_symlink_refusal
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_007_nonregular_fifo_launch_refusal
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_007_remote_unc_launch_warning_zero_lstat
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_007_non_screen_none_unknown_and_opener_exception_isolated
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_007_synchronous_push_screen_exception_isolated
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_008_palette_multi_plugin_and_general_entries
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_008_palette_zero_plugin_and_disabled_status_help
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_008_palette_hostile_markup_and_click_escaping_live
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_008_palette_omits_symlink_and_nonregular_targets
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_008_palette_explicit_launch_from_focused_input
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_009_zero_plugin_quick_dock_silence
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_009_loaded_plugin_quick_dock_height_budget_and_h7
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_009_disabled_plugin_quick_dock_line
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_009_explorer_120x34_and_focus_transition_match_sync
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_009_key_legend_inspect_chip_widths_104_120_145
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_009_top_bar_exact_two_chip_invariant
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_010_keymap_sections_plugin_inspect_entry
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_010_live_action_plugin_inspect_resolution
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_010_help_modal_renders_inspect_at_120x34_and_80x24
+53 failed in 1.05s

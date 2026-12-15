@@ -1,0 +1,34 @@
+mutant-run: 11 mutant(s)
+R-PLG-001: KILLED
+    1 failed in 0.20s
+
+R-PLG-002: KILLED
+    1 failed, 7 passed in 0.20s
+
+R-PLG-003: KILLED
+    1 failed, 12 passed in 0.20s
+
+R-PLG-004: KILLED
+    1 failed, 17 passed in 0.20s
+
+R-PLG-005: KILLED
+    1 failed, 2 passed in 0.19s
+
+R-PLG-006: KILLED
+    1 failed, 62 passed in 0.21s
+
+R-PLG-007: KILLED
+    1 failed, 66 passed in 0.21s
+
+R-PLG-008: KILLED
+    1 failed, 69 passed in 0.21s
+
+R-PLG-009: KILLED
+    1 failed, 74 passed in 0.24s
+
+R-PLG-010: KILLED
+    1 failed, 94 passed in 0.24s
+
+R-PLG-011: KILLED
+    1 failed, 88 passed in 0.23s
+

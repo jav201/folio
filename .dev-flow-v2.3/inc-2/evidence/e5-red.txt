@@ -1,0 +1,40 @@
+folio.app: /home/javiergranados/Github/folio/src/folio/app.py
+folio.widgets: /home/javiergranados/Github/folio/src/folio/widgets.py
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/javiergranados/miniforge3/envs/deskenv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/javiergranados/Github/folio
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.9, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 53 items / 49 deselected / 4 selected
+
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_004_deduplicated_diagnostic_logging_and_rescan_reset FAILED [ 25%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_005_wrapped_and_cjk_dossier_chip_click_launch FAILED [ 50%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_008_palette_multi_plugin_and_general_entries PASSED [ 75%]
+tests/test_v23_inc2_plugins_ui.py::test_r_plgu_008_palette_explicit_launch_from_focused_input PASSED [100%]
+
+=================================== FAILURES ===================================
+_______ test_r_plgu_004_deduplicated_diagnostic_logging_and_rescan_reset _______
+tests/test_v23_inc2_plugins_ui.py:1576: in test_r_plgu_004_deduplicated_diagnostic_logging_and_rescan_reset
+    assert len(exp_match_logs) == 1, f"Expected single deduplicated Explorer matcher error, got {exp_match_logs!r}"
+E   AssertionError: Expected single deduplicated Explorer matcher error, got ['Plugin [s19]: matches() failed: RuntimeError: explorer matcher exploded', 'Plugin [s19]: matches() failed: RuntimeError: explorer matcher exploded']
+E   assert 2 == 1
+E    +  where 2 = len(['Plugin [s19]: matches() failed: RuntimeError: explorer matcher exploded', 'Plugin [s19]: matches() failed: RuntimeError: explorer matcher exploded'])
+__________ test_r_plgu_005_wrapped_and_cjk_dossier_chip_click_launch ___________
+tests/test_v23_inc2_plugins_ui.py:1703: in test_r_plgu_005_wrapped_and_cjk_dossier_chip_click_launch
+    assert insp._inspect_chip_span == (vis_y, x0, x1)
+E   AssertionError: assert (9, 24, 35) == (10, 24, 35)
+E     
+E     At index 0 diff: 9 != 10
+E     
+E     Full diff: (-: missing in left side, +: extra in left side)
+E       (
+E     -     10,
+E     ?     ^^...
+E     
+E     ...Full output truncated, use '-vv' to show
+=========================== short test summary info ============================
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_004_deduplicated_diagnostic_logging_and_rescan_reset
+FAILED tests/test_v23_inc2_plugins_ui.py::test_r_plgu_005_wrapped_and_cjk_dossier_chip_click_launch
+================== 2 failed, 2 passed, 49 deselected in 2.35s ==================

@@ -1,0 +1,110 @@
+PACKAGE_FILE: /home/javiergranados/Github/folio/src/folio/plugins.py
+................F..............................F..................F...F. [ 69%]
+..F.......F...........FFFFF....                                          [100%]
+=================================== FAILURES ===================================
+_________________ test_r_plg_004_uninstantiated_class_rejected _________________
+tests/test_v23_inc1_plugins.py:668: in test_r_plg_004_uninstantiated_class_rejected
+    loaded_evil, diag_evil = plugins.validate_plugin_object(_EvilUninstantiated, "evil_cls")
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/folio/plugins.py:438: in validate_plugin_object
+    f"uninstantiated plugin class {candidate.__name__}",
+                                   ^^^^^^^^^^^^^^^^^^
+tests/test_v23_inc1_plugins.py:663: in __name__
+    raise RuntimeError("boom in metaclass.__name__")
+E   RuntimeError: boom in metaclass.__name__
+____________ test_r_plg_005_import_factory_property_crash_isolated _____________
+tests/test_v23_inc1_plugins.py:925: in test_r_plg_005_import_factory_property_crash_isolated
+    _CrashingIdPlugin(),
+    ^^^^^^^^^^^^^^^^^^^
+tests/test_v23_inc1_plugins.py:85: in __init__
+    self.id = plugin_id
+    ^^^^^^^
+E   AttributeError: property 'id' of 'test_r_plg_005_import_factory_property_crash_isolated.<locals>._CrashingIdPlugin' object has no setter
+_________________ test_r_plg_007_non_bool_return_warning_skip __________________
+tests/test_v23_inc1_plugins.py:1389: in test_r_plg_007_non_bool_return_warning_skip
+    matched, diags = reg.match_for_path(tmp_path / "fw.s19")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/folio/plugins.py:625: in match_for_path
+    if not isinstance(matched, bool):
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_v23_inc1_plugins.py:1377: in __class__
+    raise RuntimeError("boom in __class__")
+E   RuntimeError: boom in __class__
+__________________ test_r_plg_008_width_and_max_lines_clamped __________________
+tests/test_v23_inc1_plugins.py:1511: in test_r_plg_008_width_and_max_lines_clamped
+    assert dumb_25_lens and max(dumb_25_lens) <= 25
+E   assert ([80, 80, 80, 80, 80] and 80 <= 25)
+E    +  where 80 = max([80, 80, 80, 80, 80])
+____________ test_r_plg_009_renderer_and_paint_time_crash_fallback _____________
+tests/test_v23_inc1_plugins.py:1703: in test_r_plg_009_renderer_and_paint_time_crash_fallback
+    paint_console.print(res_mc.renderable)
+../../miniforge3/envs/deskenv/lib/python3.12/site-packages/rich/console.py:1704: in print
+    with self:
+         ^^^^
+../../miniforge3/envs/deskenv/lib/python3.12/site-packages/rich/console.py:864: in __exit__
+    self._exit_buffer()
+../../miniforge3/envs/deskenv/lib/python3.12/site-packages/rich/console.py:820: in _exit_buffer
+    self._check_buffer()
+../../miniforge3/envs/deskenv/lib/python3.12/site-packages/rich/console.py:2055: in _check_buffer
+    self._write_buffer()
+../../miniforge3/envs/deskenv/lib/python3.12/site-packages/rich/console.py:2122: in _write_buffer
+    text = self._render_buffer(self._buffer[:])
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../miniforge3/envs/deskenv/lib/python3.12/site-packages/rich/console.py:2144: in _render_buffer
+    style.render(
+../../miniforge3/envs/deskenv/lib/python3.12/site-packages/rich/style.py:712: in render
+    attrs = self._ansi or self._make_ansi_codes(color_system)
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../miniforge3/envs/deskenv/lib/python3.12/site-packages/rich/style.py:377: in _make_ansi_codes
+    sgr.extend(self._color.downgrade(color_system).get_ansi_codes())
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../miniforge3/envs/deskenv/lib/python3.12/site-packages/rich/color.py:508: in get_ansi_codes
+    assert self.triplet is not None
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError
+_____________ test_r_plg_009_style_link_meta_and_control_stripped ______________
+tests/test_v23_inc1_plugins.py:1932: in test_r_plg_009_style_link_meta_and_control_stripped
+    assert "\x1b]52;" not in emitted
+E   AssertionError: assert '\x1b]52;' not in '\x1b[38;2;2...mhi\x1b[0m\n'
+E     
+E     '\x1b]52;' is contained here:
+E       [38;2;255;0;0m]52;c;YQ==[38;2;0;0;0;48;2;255;0;0m]52;c;YQ==[38;2;0;0;0mhi[0m
+E     ?                +++++
+_____________ test_r_plg_011_non_screen_warning_diag[not-a-screen] _____________
+tests/test_v23_inc1_plugins.py:2291: in test_r_plg_011_non_screen_warning_diag
+    assert res_h.screen is None
+E   AssertionError: assert <test_v23_inc1_plugins.test_r_plg_011_non_screen_warning_diag.<locals>._FakeScreen object at 0x7ba843fd8d70> is None
+E    +  where <test_v23_inc1_plugins.test_r_plg_011_non_screen_warning_diag.<locals>._FakeScreen object at 0x7ba843fd8d70> = ScreenPluginResult(screen=<test_v23_inc1_plugins.test_r_plg_011_non_screen_warning_diag.<locals>._FakeScreen object at 0x7ba843fd8d70>, plugin_id='s19', label='S19 Inspector', error=None).screen
+_________________ test_r_plg_011_non_screen_warning_diag[123] __________________
+tests/test_v23_inc1_plugins.py:2291: in test_r_plg_011_non_screen_warning_diag
+    assert res_h.screen is None
+E   AssertionError: assert <test_v23_inc1_plugins.test_r_plg_011_non_screen_warning_diag.<locals>._FakeScreen object at 0x7ba843fd9df0> is None
+E    +  where <test_v23_inc1_plugins.test_r_plg_011_non_screen_warning_diag.<locals>._FakeScreen object at 0x7ba843fd9df0> = ScreenPluginResult(screen=<test_v23_inc1_plugins.test_r_plg_011_non_screen_warning_diag.<locals>._FakeScreen object at 0x7ba843fd9df0>, plugin_id='s19', label='S19 Inspector', error=None).screen
+_______________ test_r_plg_011_non_screen_warning_diag[bad_obj2] _______________
+tests/test_v23_inc1_plugins.py:2291: in test_r_plg_011_non_screen_warning_diag
+    assert res_h.screen is None
+E   AssertionError: assert <test_v23_inc1_plugins.test_r_plg_011_non_screen_warning_diag.<locals>._FakeScreen object at 0x7ba843fd8a40> is None
+E    +  where <test_v23_inc1_plugins.test_r_plg_011_non_screen_warning_diag.<locals>._FakeScreen object at 0x7ba843fd8a40> = ScreenPluginResult(screen=<test_v23_inc1_plugins.test_r_plg_011_non_screen_warning_diag.<locals>._FakeScreen object at 0x7ba843fd8a40>, plugin_id='s19', label='S19 Inspector', error=None).screen
+_______________ test_r_plg_011_non_screen_warning_diag[bad_obj3] _______________
+tests/test_v23_inc1_plugins.py:2291: in test_r_plg_011_non_screen_warning_diag
+    assert res_h.screen is None
+E   AssertionError: assert <test_v23_inc1_plugins.test_r_plg_011_non_screen_warning_diag.<locals>._FakeScreen object at 0x7ba843fdac30> is None
+E    +  where <test_v23_inc1_plugins.test_r_plg_011_non_screen_warning_diag.<locals>._FakeScreen object at 0x7ba843fdac30> = ScreenPluginResult(screen=<test_v23_inc1_plugins.test_r_plg_011_non_screen_warning_diag.<locals>._FakeScreen object at 0x7ba843fdac30>, plugin_id='s19', label='S19 Inspector', error=None).screen
+_______________ test_r_plg_011_non_screen_warning_diag[bad_obj4] _______________
+tests/test_v23_inc1_plugins.py:2291: in test_r_plg_011_non_screen_warning_diag
+    assert res_h.screen is None
+E   AssertionError: assert <test_v23_inc1_plugins.test_r_plg_011_non_screen_warning_diag.<locals>._FakeScreen object at 0x7ba843fdbd10> is None
+E    +  where <test_v23_inc1_plugins.test_r_plg_011_non_screen_warning_diag.<locals>._FakeScreen object at 0x7ba843fdbd10> = ScreenPluginResult(screen=<test_v23_inc1_plugins.test_r_plg_011_non_screen_warning_diag.<locals>._FakeScreen object at 0x7ba843fdbd10>, plugin_id='s19', label='S19 Inspector', error=None).screen
+=========================== short test summary info ============================
+FAILED tests/test_v23_inc1_plugins.py::test_r_plg_004_uninstantiated_class_rejected
+FAILED tests/test_v23_inc1_plugins.py::test_r_plg_005_import_factory_property_crash_isolated
+FAILED tests/test_v23_inc1_plugins.py::test_r_plg_007_non_bool_return_warning_skip
+FAILED tests/test_v23_inc1_plugins.py::test_r_plg_008_width_and_max_lines_clamped
+FAILED tests/test_v23_inc1_plugins.py::test_r_plg_009_renderer_and_paint_time_crash_fallback
+FAILED tests/test_v23_inc1_plugins.py::test_r_plg_009_style_link_meta_and_control_stripped
+FAILED tests/test_v23_inc1_plugins.py::test_r_plg_011_non_screen_warning_diag[not-a-screen]
+FAILED tests/test_v23_inc1_plugins.py::test_r_plg_011_non_screen_warning_diag[123]
+FAILED tests/test_v23_inc1_plugins.py::test_r_plg_011_non_screen_warning_diag[bad_obj2]
+FAILED tests/test_v23_inc1_plugins.py::test_r_plg_011_non_screen_warning_diag[bad_obj3]
+FAILED tests/test_v23_inc1_plugins.py::test_r_plg_011_non_screen_warning_diag[bad_obj4]
+11 failed, 92 passed in 0.41s
