@@ -1,0 +1,1162 @@
+{
+  "marks": [
+    {
+      "name": "sanitize_plugin_text",
+      "reqs": [
+        "R-PLG-001",
+        "R-PLG-005",
+        "R-PLG-009",
+        "R-PLG-011"
+      ],
+      "file": "src/folio/plugins.py",
+      "line": 424,
+      "def": {
+        "qualname": "sanitize_plugin_text",
+        "line": 425,
+        "params": [
+          {
+            "name": "raw",
+            "type": "object",
+            "default": null
+          },
+          {
+            "name": "max_len",
+            "type": "int",
+            "default": "MAX_PLUGIN_DIAG_LEN"
+          }
+        ],
+        "returns": "str"
+      }
+    },
+    {
+      "name": "normalize_plugin_extensions",
+      "reqs": [
+        "R-PLG-001"
+      ],
+      "file": "src/folio/plugins.py",
+      "line": 438,
+      "def": {
+        "qualname": "normalize_plugin_extensions",
+        "line": 439,
+        "params": [
+          {
+            "name": "raw_extensions",
+            "type": "Iterable[object] | None",
+            "default": null
+          }
+        ],
+        "returns": "tuple[str, ...]"
+      }
+    },
+    {
+      "name": "is_plugins_disabled",
+      "reqs": [
+        "R-PLG-002"
+      ],
+      "file": "src/folio/plugins.py",
+      "line": 475,
+      "def": {
+        "qualname": "is_plugins_disabled",
+        "line": 476,
+        "params": [
+          {
+            "name": "env",
+            "type": "Mapping[str, str] | None",
+            "default": "None"
+          },
+          {
+            "name": "cli_no_plugins",
+            "type": "bool",
+            "default": "False"
+          }
+        ],
+        "returns": "bool"
+      }
+    },
+    {
+      "name": "validate_plugin_object",
+      "reqs": [
+        "R-PLG-001",
+        "R-PLG-004",
+        "R-PLG-005"
+      ],
+      "file": "src/folio/plugins.py",
+      "line": 493,
+      "def": {
+        "qualname": "validate_plugin_object",
+        "line": 494,
+        "params": [
+          {
+            "name": "candidate",
+            "type": "object",
+            "default": null
+          },
+          {
+            "name": "entry_point_name",
+            "type": "str",
+            "default": null
+          }
+        ],
+        "returns": "tuple[LoadedPlugin | None, PluginDiagnostic | None]"
+      }
+    },
+    {
+      "name": "PluginRegistry.match_for_path",
+      "reqs": [
+        "R-PLG-006",
+        "R-PLG-007"
+      ],
+      "file": "src/folio/plugins.py",
+      "line": 676,
+      "def": {
+        "qualname": "PluginRegistry.match_for_path",
+        "line": 677,
+        "params": [
+          {
+            "name": "path",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "allow_remote",
+            "type": "bool",
+            "default": "False"
+          }
+        ],
+        "returns": "tuple[LoadedPlugin | None, tuple[PluginDiagnostic, ...]]"
+      }
+    },
+    {
+      "name": "PluginRegistry.match_all_for_path",
+      "reqs": [
+        "R-PLG-006",
+        "R-PLG-007"
+      ],
+      "file": "src/folio/plugins.py",
+      "line": 720,
+      "def": {
+        "qualname": "PluginRegistry.match_all_for_path",
+        "line": 721,
+        "params": [
+          {
+            "name": "path",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "allow_remote",
+            "type": "bool",
+            "default": "False"
+          }
+        ],
+        "returns": "tuple[tuple[LoadedPlugin, ...], tuple[PluginDiagnostic, ...]]"
+      }
+    },
+    {
+      "name": "discover_plugins",
+      "reqs": [
+        "R-PLG-002",
+        "R-PLG-003",
+        "R-PLG-004",
+        "R-PLG-005"
+      ],
+      "file": "src/folio/plugins.py",
+      "line": 766,
+      "def": {
+        "qualname": "discover_plugins",
+        "line": 767,
+        "params": [
+          {
+            "name": "group",
+            "type": "str",
+            "default": "PLUGIN_ENTRY_POINT_GROUP"
+          },
+          {
+            "name": "env",
+            "type": "Mapping[str, str] | None",
+            "default": "None"
+          },
+          {
+            "name": "cli_no_plugins",
+            "type": "bool",
+            "default": "False"
+          },
+          {
+            "name": "entry_points_fn",
+            "type": "Callable[..., Iterable[Any]] | None",
+            "default": "None"
+          }
+        ],
+        "returns": "PluginRegistry"
+      }
+    },
+    {
+      "name": "safe_render_dossier",
+      "reqs": [
+        "R-PLG-006",
+        "R-PLG-008",
+        "R-PLG-009"
+      ],
+      "file": "src/folio/plugins.py",
+      "line": 946,
+      "def": {
+        "qualname": "safe_render_dossier",
+        "line": 947,
+        "params": [
+          {
+            "name": "loaded",
+            "type": "LoadedPlugin",
+            "default": null
+          },
+          {
+            "name": "path",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "width",
+            "type": "int",
+            "default": null
+          },
+          {
+            "name": "pal",
+            "type": "Mapping[str, str]",
+            "default": null
+          },
+          {
+            "name": "max_lines",
+            "type": "int",
+            "default": "DEFAULT_DOSSIER_MAX_LINES"
+          },
+          {
+            "name": "allow_remote",
+            "type": "bool",
+            "default": "False"
+          }
+        ],
+        "returns": "DossierPluginResult"
+      }
+    },
+    {
+      "name": "safe_open_screen",
+      "reqs": [
+        "R-PLG-006",
+        "R-PLG-010",
+        "R-PLG-011"
+      ],
+      "file": "src/folio/plugins.py",
+      "line": 1080,
+      "def": {
+        "qualname": "safe_open_screen",
+        "line": 1081,
+        "params": [
+          {
+            "name": "loaded",
+            "type": "LoadedPlugin",
+            "default": null
+          },
+          {
+            "name": "path",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "pal",
+            "type": "Mapping[str, str]",
+            "default": null
+          },
+          {
+            "name": "allow_remote",
+            "type": "bool",
+            "default": "False"
+          }
+        ],
+        "returns": "ScreenPluginResult"
+      }
+    }
+  ],
+  "graph_nodes": [
+    {
+      "name": "PluginDiagnostic",
+      "reqs": [
+        "R-PLG-004",
+        "R-PLG-005",
+        "R-PLG-007",
+        "R-PLG-009",
+        "R-PLG-011"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "entry_point",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[str]",
+          "name": "plugin_id",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "severity",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "message",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "PluginDiagnostic"
+        ],
+        "raw": "PluginDiagnostic"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-601) `PluginDiagnostic(entry_point=\"bad\", plugin_id=None, severity=\"warning\", message=\"incompatible api_version 99\")` -> immutable diagnostic record"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "immutable fault diagnostic recording sanitized entry point name, optional plugin id, severity (`warning` for contract/validation/refusal or `error` for raised Exception), and sanitized message",
+      "volatile": [],
+      "oracle": [],
+      "key": "PluginDiagnostic"
+    },
+    {
+      "name": "LoadedPlugin",
+      "reqs": [
+        "R-PLG-001",
+        "R-PLG-003",
+        "R-PLG-004"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "id",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "label",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "api_version",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "tuple[str,...]",
+          "name": "extensions",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "entry_point",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "FolioPlugin",
+          "name": "plugin",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "LoadedPlugin"
+        ],
+        "raw": "LoadedPlugin"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-602) valid s19 plugin -> `LoadedPlugin(id=\"s19\", label=\"S19 Inspector\", api_version=1, extensions=(\".hex\",\".s19\"), entry_point=\"s19\", plugin=inst)`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "immutable descriptor pairing a validated plugin instance with its strict slug id, non-blank sanitized label, exact integer API version, normalized lowercase dot-prefixed extensions, and sanitized entry point name",
+      "volatile": [],
+      "oracle": [],
+      "key": "LoadedPlugin"
+    },
+    {
+      "name": "DossierPluginResult",
+      "reqs": [
+        "R-PLG-008",
+        "R-PLG-009"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Optional[Text]",
+          "name": "renderable",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "plugin_id",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "label",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[PluginDiagnostic]",
+          "name": "error",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "DossierPluginResult"
+        ],
+        "raw": "DossierPluginResult"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-603) valid preview -> `renderable=Text(\"segments: 3\"), plugin_id=\"s19\", label=\"S19 Inspector\", error=None`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "immutable outcome of a guarded Dossier preview render carrying the eagerly materialized and sanitized Rich Text renderable or None fallback, plugin identity, and optional fault diagnostic",
+      "volatile": [],
+      "oracle": [],
+      "key": "DossierPluginResult"
+    },
+    {
+      "name": "ScreenPluginResult",
+      "reqs": [
+        "R-PLG-010",
+        "R-PLG-011"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Optional[Screen]",
+          "name": "screen",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "plugin_id",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "label",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[PluginDiagnostic]",
+          "name": "error",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "ScreenPluginResult"
+        ],
+        "raw": "ScreenPluginResult"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-604) valid screen -> `screen=InspectScreen(), plugin_id=\"s19\", label=\"S19 Inspector\", error=None`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "immutable outcome of a guarded full-screen inspector launch carrying a validated Textual Screen instance or None, plugin identity, and optional fault diagnostic",
+      "volatile": [],
+      "oracle": [],
+      "key": "ScreenPluginResult"
+    },
+    {
+      "name": "sanitize_plugin_text",
+      "reqs": [
+        "R-PLG-001",
+        "R-PLG-005",
+        "R-PLG-009",
+        "R-PLG-011"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "object",
+          "name": "raw",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "max_len",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "str"
+        ],
+        "raw": "str"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-605) `sanitize_plugin_text(\"S19\\x1b]52;c;YQ==\\x07\\x1bP+q\\x1b\\\\\\x1b_G\\x1b\\\\\\x1b[31m\\r\\nApp\", max_len=40)` -> `\"S19 App\"`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "safely stringifies raw (catching failing __str__ as type name), strips full CWE-150 OSC/DCS/SOS/PM/APC/CSI/incomplete-CSI/ESC/C0/C1 sequences and Unicode bidi overrides, collapses line breaks into single spaces, and caps length at max(0, max_len)",
+      "volatile": [],
+      "oracle": [],
+      "key": "sanitize_plugin_text"
+    },
+    {
+      "name": "normalize_plugin_extensions",
+      "reqs": [
+        "R-PLG-001"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Optional[Iterable[object]]",
+          "name": "raw_extensions",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "tuple[str,...]"
+        ],
+        "raw": "tuple[str,...]"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-606) `normalize_plugin_extensions([\"S19\", \".hex\", \"s19\", \"bad/ext\", \".\", \"\"])` -> `(\".hex\", \".s19\")`; `normalize_plugin_extensions(\".s19\")` -> `()`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "rejects bare str/bytes/bytearray inputs, consumes at most 256 items inside Exception guard, allowlists lowercase dot-prefixed extensions without separators or controls, deduplicates, sorts, and caps at 16 entries and 16 chars each",
+      "volatile": [],
+      "oracle": [],
+      "key": "normalize_plugin_extensions"
+    },
+    {
+      "name": "is_plugins_disabled",
+      "reqs": [
+        "R-PLG-002"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Optional[Mapping[str,str]]",
+          "name": "env",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "cli_no_plugins",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "bool"
+        ],
+        "raw": "bool"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-607) `is_plugins_disabled(env={\"FOLIO_NO_PLUGINS\": \" 1 \"}, cli_no_plugins=False)` -> `True`; `is_plugins_disabled(env={\"FOLIO_NO_PLUGINS\": \"0\"}, cli_no_plugins=False)` -> `False`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "returns True when cli_no_plugins is True or FOLIO_NO_PLUGINS holds a case-insensitive truthy value in 1/true/yes/on",
+      "volatile": [],
+      "oracle": [],
+      "key": "is_plugins_disabled"
+    },
+    {
+      "name": "validate_plugin_object",
+      "reqs": [
+        "R-PLG-001",
+        "R-PLG-004",
+        "R-PLG-005"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "object",
+          "name": "candidate",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "entry_point_name",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "tuple[LoadedPlugin?,PluginDiagnostic?]"
+        ],
+        "raw": "tuple[LoadedPlugin?,PluginDiagnostic?]"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-608) plugin with `api_version=True` or `id=\"s19\\n\"` or uninstantiated class -> `(None, PluginDiagnostic(entry_point=\"bad\", plugin_id=None, severity=\"warning\", message=\"...\"))`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "sanitizes entry_point_name, guards attribute reads against Exception, rejects uninstantiated classes, checks exact non-bool int api_version == PLUGIN_API_VERSION, validates slug id with fullmatch \\A...\\Z, requires str label falling back to id if blank after sanitization, verifies callable matches/render_dossier/open_screen, normalizes extensions, and returns LoadedPlugin or PluginDiagnostic",
+      "volatile": [],
+      "oracle": [],
+      "key": "validate_plugin_object"
+    },
+    {
+      "name": "discover_plugins",
+      "reqs": [
+        "R-PLG-002",
+        "R-PLG-003",
+        "R-PLG-004",
+        "R-PLG-005"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "group",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[Mapping[str,str]]",
+          "name": "env",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "cli_no_plugins",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[Callable]",
+          "name": "entry_points_fn",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "PluginRegistry"
+        ],
+        "raw": "PluginRegistry"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-609) `[ep_z_class, ep_b_crash, ep_a_factory, ep_a_dup]` -> `registry.plugins` ordered `(\"a\", \"z\")` and 2 sanitized diagnostics"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "returns disabled empty registry when kill switch is active without calling entry_points_fn; otherwise calls entry_points_fn(group=group), sorts entry points deterministically by (name, value) with per-entry Exception guards, always instantiates classes and non-instance callable factories while preserving callable instances, validates and deduplicates by id first-wins, and catches Exception only",
+      "volatile": [],
+      "oracle": [],
+      "key": "discover_plugins"
+    },
+    {
+      "name": "PluginRegistry",
+      "reqs": [
+        "R-PLG-001",
+        "R-PLG-002",
+        "R-PLG-003",
+        "R-PLG-006",
+        "R-PLG-007"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "tuple[LoadedPlugin,...]",
+          "name": "plugins",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "tuple[PluginDiagnostic,...]",
+          "name": "diagnostics",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "disabled",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "PluginRegistry"
+        ],
+        "raw": "PluginRegistry"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-610) `PluginRegistry(plugins=(s19_loaded,), diagnostics=(), disabled=False).get(\"s19\")` -> `s19_loaded`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "immutable loaded-plugin registry exposing deterministic lookup by id, path matching with non-path/invalid/remote guards, and fault-isolated matcher iteration",
+      "volatile": [],
+      "oracle": [],
+      "key": "PluginRegistry"
+    },
+    {
+      "name": "PluginRegistry.match_for_path",
+      "reqs": [
+        "R-PLG-006",
+        "R-PLG-007"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "allow_remote",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "tuple[LoadedPlugin?,tuple[PluginDiagnostic,...]]"
+        ],
+        "raw": "tuple[LoadedPlugin?,tuple[PluginDiagnostic,...]]"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-611) `\"\\\\\\\\server\\\\share\\\\fw.s19\"` with `allow_remote=False` -> `(None, ())` with 0 matcher calls; local `\"fw.s19\"` where plugin 1 raises, plugin 2 returns `\"yes\"`, and plugin 3 returns `True` -> `(plugin_3, (diag_err, diag_warn))`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "returns (None, ()) without calling matchers on non-path, invalid, or remote UNC/network paths unless allow_remote is True; otherwise evaluates plugin matchers in order requiring strict bool True, recording warning diagnostic on non-bool returns and error diagnostic on raised Exception, returning first True match",
+      "volatile": [],
+      "oracle": [],
+      "key": "PluginRegistry.match_for_path"
+    },
+    {
+      "name": "PluginRegistry.match_all_for_path",
+      "reqs": [
+        "R-PLG-006",
+        "R-PLG-007"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "allow_remote",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "tuple[tuple[LoadedPlugin,...],tuple[PluginDiagnostic,...]]"
+        ],
+        "raw": "tuple[tuple[LoadedPlugin,...],tuple[PluginDiagnostic,...]]"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-612) two plugins returning `True` on `\"fw.s19\"`, one returning `\"err\"`, and one raising -> `((p1, p2), (diag_warn, diag_err))`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "returns all matching plugins returning strict bool True for a valid local path in registry order while recording warning diagnostics for non-bool returns and error diagnostics for raised Exceptions and enforcing non-path/invalid/remote guards",
+      "volatile": [],
+      "oracle": [],
+      "key": "PluginRegistry.match_all_for_path"
+    },
+    {
+      "name": "safe_render_dossier",
+      "reqs": [
+        "R-PLG-006",
+        "R-PLG-008",
+        "R-PLG-009"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "LoadedPlugin",
+          "name": "loaded",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "width",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Mapping[str,str]",
+          "name": "pal",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "max_lines",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "allow_remote",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "DossierPluginResult"
+        ],
+        "raw": "DossierPluginResult"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-613) renderer mutating `pal[\"accent\"] = \"#000\"` raises `TypeError` caught cleanly -> `renderable=None`, `error.severity=\"error\"`, caller `pal` unchanged; string `\"[red]\\x1b[31mhi\"` -> `Text(\"[red]hi\")` with 0 spans; `Text(\"x\", style=Style(color=\"#FF8A3D\", link=\"https://e\\x07\\x1b]52;c;YQ==\\x07\", meta={\"@click\":\"app.quit\"}))` -> `Text(\"x\")` preserving `#FF8A3D` with `link=None` and `meta={}`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "silently returns renderable=None, error=None on non-path/invalid/remote paths; clamps width >= 20 and max_lines >= 1 defending against bool/non-int; wraps string-coerced pal in MappingProxyType; catches Exception only; rejects class/non-renderable returns with warning diagnostic; neutralizes str into literal-bracket Text with 0 spans; eagerly materializes Rich renderables via bounded truecolor Console(markup=False) stripping control segments, Style.link, Style.meta, and CWE-150 escapes while capping lines, per-line chars, and total segments",
+      "volatile": [],
+      "oracle": [],
+      "key": "safe_render_dossier"
+    },
+    {
+      "name": "safe_open_screen",
+      "reqs": [
+        "R-PLG-006",
+        "R-PLG-010",
+        "R-PLG-011"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "LoadedPlugin",
+          "name": "loaded",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Mapping[str,str]",
+          "name": "pal",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "allow_remote",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "ScreenPluginResult"
+        ],
+        "raw": "ScreenPluginResult"
+      },
+      "module": "src/folio/plugins.py",
+      "examples": [
+        "(T-614) opener returning `\"not-a-screen\"` or `ModalScreen` class -> `screen=None`, `error.severity=\"warning\"`; opener raising `RuntimeError(\"boom\\x1b[31m\")` -> `screen=None`, `error.severity=\"error\"`, sanitized message"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "returns screen=None with warning diagnostic on non-path/invalid/remote paths; wraps string-coerced pal in MappingProxyType; calls loaded.plugin.open_screen inside Exception-only guard; verifies non-None return is a Textual Screen instance and not a class; returns warning diagnostic on invalid return or error diagnostic on raised Exception",
+      "volatile": [],
+      "oracle": [],
+      "key": "safe_open_screen"
+    }
+  ],
+  "calls": [
+    {
+      "caller": "PluginRegistry.match_all_for_path",
+      "callee": "sanitize_plugin_text",
+      "sites": [
+        "src/folio/plugins.py:198",
+        "src/folio/plugins.py:201",
+        "src/folio/plugins.py:754"
+      ]
+    },
+    {
+      "caller": "PluginRegistry.match_for_path",
+      "callee": "sanitize_plugin_text",
+      "sites": [
+        "src/folio/plugins.py:198",
+        "src/folio/plugins.py:201",
+        "src/folio/plugins.py:709"
+      ]
+    },
+    {
+      "caller": "discover_plugins",
+      "callee": "is_plugins_disabled",
+      "sites": [
+        "src/folio/plugins.py:775"
+      ]
+    },
+    {
+      "caller": "discover_plugins",
+      "callee": "sanitize_plugin_text",
+      "sites": [
+        "src/folio/plugins.py:198",
+        "src/folio/plugins.py:201",
+        "src/folio/plugins.py:788",
+        "src/folio/plugins.py:804",
+        "src/folio/plugins.py:829",
+        "src/folio/plugins.py:926"
+      ]
+    },
+    {
+      "caller": "discover_plugins",
+      "callee": "validate_plugin_object",
+      "sites": [
+        "src/folio/plugins.py:914"
+      ]
+    },
+    {
+      "caller": "safe_open_screen",
+      "callee": "sanitize_plugin_text",
+      "sites": [
+        "src/folio/plugins.py:1099",
+        "src/folio/plugins.py:1140",
+        "src/folio/plugins.py:1156",
+        "src/folio/plugins.py:198",
+        "src/folio/plugins.py:201"
+      ]
+    },
+    {
+      "caller": "safe_render_dossier",
+      "callee": "sanitize_plugin_text",
+      "sites": [
+        "src/folio/plugins.py:1003",
+        "src/folio/plugins.py:1050",
+        "src/folio/plugins.py:198",
+        "src/folio/plugins.py:201"
+      ]
+    },
+    {
+      "caller": "validate_plugin_object",
+      "callee": "normalize_plugin_extensions",
+      "sites": [
+        "src/folio/plugins.py:647"
+      ]
+    },
+    {
+      "caller": "validate_plugin_object",
+      "callee": "sanitize_plugin_text",
+      "sites": [
+        "src/folio/plugins.py:198",
+        "src/folio/plugins.py:201",
+        "src/folio/plugins.py:499",
+        "src/folio/plugins.py:514",
+        "src/folio/plugins.py:538",
+        "src/folio/plugins.py:543",
+        "src/folio/plugins.py:571",
+        "src/folio/plugins.py:582",
+        "src/folio/plugins.py:583",
+        "src/folio/plugins.py:610",
+        "src/folio/plugins.py:616"
+      ]
+    }
+  ],
+  "top_level_sites": {},
+  "findings": [
+    {
+      "kind": "graph_node_without_mark",
+      "where": "src/folio/plugins.py",
+      "msg": "`PluginDiagnostic`"
+    },
+    {
+      "kind": "graph_node_without_mark",
+      "where": "src/folio/plugins.py",
+      "msg": "`LoadedPlugin`"
+    },
+    {
+      "kind": "graph_node_without_mark",
+      "where": "src/folio/plugins.py",
+      "msg": "`DossierPluginResult`"
+    },
+    {
+      "kind": "graph_node_without_mark",
+      "where": "src/folio/plugins.py",
+      "msg": "`ScreenPluginResult`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/plugins.py:424",
+      "msg": "`max_len`: graph no default vs code default `MAX_PLUGIN_DIAG_LEN`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/plugins.py:424",
+      "msg": "graph `None` vs code `str`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/plugins.py:438",
+      "msg": "graph `None` vs code `tuple[str, ...]`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/plugins.py:475",
+      "msg": "`env`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/plugins.py:475",
+      "msg": "`cli_no_plugins`: graph no default vs code default `False`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/plugins.py:475",
+      "msg": "graph `None` vs code `bool`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/plugins.py:493",
+      "msg": "graph `None` vs code `tuple[LoadedPlugin | None, PluginDiagnostic | None]`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/plugins.py:766",
+      "msg": "`group`: graph no default vs code default `PLUGIN_ENTRY_POINT_GROUP`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/plugins.py:766",
+      "msg": "`env`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/plugins.py:766",
+      "msg": "`cli_no_plugins`: graph no default vs code default `False`"
+    },
+    {
+      "kind": "input_type_mismatch",
+      "where": "src/folio/plugins.py:766",
+      "msg": "`entry_points_fn`: graph `Optional[Callable]` vs code `Callable[..., Iterable[Any]] | None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/plugins.py:766",
+      "msg": "`entry_points_fn`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/plugins.py:766",
+      "msg": "graph `None` vs code `PluginRegistry`"
+    },
+    {
+      "kind": "graph_node_without_mark",
+      "where": "src/folio/plugins.py",
+      "msg": "`PluginRegistry`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/plugins.py:676",
+      "msg": "`allow_remote`: graph no default vs code default `False`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/plugins.py:676",
+      "msg": "graph `None` vs code `tuple[LoadedPlugin | None, tuple[PluginDiagnostic, ...]]`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/plugins.py:720",
+      "msg": "`allow_remote`: graph no default vs code default `False`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/plugins.py:720",
+      "msg": "graph `None` vs code `tuple[tuple[LoadedPlugin, ...], tuple[PluginDiagnostic, ...]]`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/plugins.py:946",
+      "msg": "`max_lines`: graph no default vs code default `DEFAULT_DOSSIER_MAX_LINES`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/plugins.py:946",
+      "msg": "`allow_remote`: graph no default vs code default `False`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/plugins.py:946",
+      "msg": "graph `None` vs code `DossierPluginResult`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/plugins.py:1080",
+      "msg": "`allow_remote`: graph no default vs code default `False`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/plugins.py:1080",
+      "msg": "graph `None` vs code `ScreenPluginResult`"
+    }
+  ],
+  "parse_failures": []
+}
