@@ -1,0 +1,260 @@
+{
+  "title": "folio v2.2 Fast Exportable Compare Tool — Round 7 Prototype Decision Board",
+  "subtitle": "3 structurally distinct WinMerge / Beyond Compare replacements compared across 3 scenes × 2 pinned terminal sizes (150×44 desktop & 120×34 laptop), captured live in GNOME VTE truecolor. Pick one full option OR recombine individual surfaces.",
+  "question": "Which option — or per-surface recombination (Folder Layout, File/Hex View, Export UX, Key Binding, Formats) — should we lock for folio v2.2 Compare Tool?",
+  "run_command": "PYTHONPATH=src /home/javiergranados/miniforge3/envs/deskenv/bin/python prototypes/compare-r7/folio_compare_proto.py",
+  "variants": [
+    {
+      "id": "A",
+      "short": "A · Classic Modal",
+      "name": "Option A — Full-Screen WinMerge / Beyond Compare Classic + Centered Export Modal",
+      "tagline": "Maximum horizontal width for side-by-side folders & code, zero-ambiguity modal export.",
+      "summary": "Mirrors classic desktop diff tools inside folio: symmetric Left | Status | Right folder table with instant 1-5 filter chips, Enter drills into full-width side-by-side intra-line code diff (with whitespace/case/split/hex toggles), and E opens a focused Export Compare Report modal with atomic temp+replace safety.",
+      "pros": [
+        "Maximum horizontal column width for long paths, sizes, timestamps, and wide C/A2L lines",
+        "Zero learning curve for WinMerge / Beyond Compare veterans — symmetric Left | Status | Right grammar",
+        "Centered Export Modal cleanly presents Format (HTML/MD/CSV/.diff), Scope, Inline Diff toggle, Output Path, and Enter/y/Esc actions"
+      ],
+      "cons": [
+        "Inspecting several changed files requires Enter → view → Esc → arrow → Enter drill-down loop",
+        "Export Modal temporarily obscures the diff table while choosing export options",
+        "No global visual diff map or full-file hunk minimap for large files"
+      ],
+      "frames": [
+        {
+          "scene": "folder_diff",
+          "scene_label": "1 · Folder Compare",
+          "size": "150x44",
+          "label": "Scene 1 · Symmetric Left | Status | Right Folder Compare (150×44)",
+          "path": "captures/png/optA__folder_diff_150x44.png",
+          "callouts": [
+            "Top bar shows COMPARE FAST badge, left ⇄ right roots, and clickable [E Export] + [Esc Close] chips",
+            "Filter strip (1 All · 2 Diff · 3 Left · 4 Right · 5 Same) pairs with live speed telemetry: 1,420 files · 0.14s · 0B skipped 1,409",
+            "Symmetric Left/Right panes align filename, size, and modified date across a clean center STATUS spine (≠ DIFF / < LEFT / > RGHT / = SAME)"
+          ]
+        },
+        {
+          "scene": "folder_diff",
+          "scene_label": "1 · Folder Compare",
+          "size": "120x34",
+          "label": "Scene 1 · Symmetric Folder Compare — Laptop Fit (120×34)",
+          "path": "captures/png/optA__folder_diff_120x34.png",
+          "callouts": [
+            "At 120×34, Modified timestamps tuck automatically so paths and byte sizes never collide or wrap",
+            "Filter telemetry and footer hint bar clip cleanly within 120 columns"
+          ]
+        },
+        {
+          "scene": "file_hex_diff",
+          "scene_label": "2 · File & Hex Diff",
+          "size": "150x44",
+          "label": "Scene 2 · Full-Width Side-by-Side Intra-Line Code Diff (150×44)",
+          "path": "captures/png/optA__file_hex_diff_150x44.png",
+          "callouts": [
+            "Single-line header packs HUNK 1/4 badge, [-w WS] [-i Case] [u Split] [h Text] toggles, and [E Export] chip",
+            "Intra-line changed spans (TORQUE_LIM_410 → 420, 115 → 110 && ..., 0xA41C → 0xB92F) compute lazily only for visible rows (0.8 ms)"
+          ]
+        },
+        {
+          "scene": "file_hex_diff",
+          "scene_label": "2 · File & Hex Diff",
+          "size": "120x34",
+          "label": "Scene 2 · Side-by-Side Code Diff — Laptop Fit (120×34)",
+          "path": "captures/png/optA__file_hex_diff_120x34.png",
+          "callouts": [
+            "Header options adapt cleanly onto 1 row with zero wrapping of [Esc Folder]",
+            "Both Left and Right panes preserve line numbers, Δ center gutter, and crisp intra-line highlight contrast"
+          ]
+        },
+        {
+          "scene": "export_sync",
+          "scene_label": "3 · Export & Sync",
+          "size": "150x44",
+          "label": "Scene 3 · Centered Export Compare Report Modal (150×44)",
+          "path": "captures/png/optA__export_sync_150x44.png",
+          "callouts": [
+            "1-key format selection: [1] HTML Side-by-Side, [2] Markdown, [3] CSV, [4] Unified .diff",
+            "Scope (Differences only vs All rows) + Inline intra-line diff toggle + editable atomic output path",
+            "Action bar offers [Enter Export Report], [y Export + Copy Path], and [Esc Cancel]"
+          ]
+        },
+        {
+          "scene": "export_sync",
+          "scene_label": "3 · Export & Sync",
+          "size": "120x34",
+          "label": "Scene 3 · Centered Export Modal — Laptop Fit (120×34)",
+          "path": "captures/png/optA__export_sync_120x34.png",
+          "callouts": [
+            "Centered 78-col modal fits comfortably inside 120×34 with unclipped security footer (HTML escaped · CSV formula-safe · git-apply .diff)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "short": "B · Master-Detail",
+      "name": "Option B — Master-Detail Live Preview Workbench + Slide-Up Export Drawer",
+      "tagline": "Zero Enter/Esc ping-pong when triaging dozens of changed files; non-blocking export bar.",
+      "summary": "Splits the Compare screen 35% / 65%: arrowing through the Diff Tree on the left streams a live unified diff preview on the right immediately (plus z/Enter to zoom into full-width Side-by-Side or 64 KB windowed Binary Hex Diff). Pressing E slides a compact 4-row Export Drawer up from the bottom — just like folio's Bash Drawer — keeping the diff visible above.",
+      "pros": [
+        "Fastest triage across many changed files: arrow ↑/↓ updates the live diff preview instantly without Enter/Esc ping-pong",
+        "Zoomed 64 KB Windowed Binary Hex Diff highlights changed firmware/calibration bytes + ASCII with 0 full-file RAM",
+        "Slide-up Bottom Export Drawer keeps your diff visible above while picking HTML/MD/CSV/.diff — matches folio's Bash Drawer UX"
+      ],
+      "cons": [
+        "Right preview pane uses unified diff while un-zoomed (requires Enter/z for full side-by-side)",
+        "Left Diff Tree hides size/mtime columns by default to stay compact at 35% width (shows fast-tier badge: size / edge / meta / [BIN])"
+      ],
+      "frames": [
+        {
+          "scene": "folder_diff",
+          "scene_label": "1 · Folder Compare",
+          "size": "150x44",
+          "label": "Scene 1 · 35/65 Master-Detail Diff Tree + Live Unified Preview (150×44)",
+          "path": "captures/png/optB__folder_diff_150x44.png",
+          "callouts": [
+            "Left 35% Diff Tree lists changed files with status glyph and fast-tier badge (size / edge / [BIN] / meta)",
+            "Right 65% pane previews src/inverter_ctrl.c immediately with unified line numbers and intra-line highlights — zero Enter/Esc round trips",
+            "Header offers [z Zoom] for full-width side-by-side/hex and [E Export] for slide-up export"
+          ]
+        },
+        {
+          "scene": "folder_diff",
+          "scene_label": "1 · Folder Compare",
+          "size": "120x34",
+          "label": "Scene 1 · Master-Detail Workbench — Laptop Fit (120×34)",
+          "path": "captures/png/optB__folder_diff_120x34.png",
+          "callouts": [
+            "Laser-straight vertical divider across all rows including [BIN] firmware files",
+            "Unified live preview remains wide and legible at 120×34 without horizontal crowding"
+          ]
+        },
+        {
+          "scene": "file_hex_diff",
+          "scene_label": "2 · File & Hex Diff",
+          "size": "150x44",
+          "label": "Scene 2 · Zoomed 64 KB Windowed Binary Hex Diff + ASCII (150×44)",
+          "path": "captures/png/optB__file_hex_diff_150x44.png",
+          "callouts": [
+            "Streams 2.84 MB firmware (.s19 / .bin) in 64 KB windows — never loads full binaries into RAM",
+            "Illuminates exact changed bytes (EV41 → EV42, 0x73 → 0x6E, CRC16 A41C → B92F) alongside live ASCII columns",
+            "Bottom Diff Summary lists every changed offset window for rapid jump navigation"
+          ]
+        },
+        {
+          "scene": "file_hex_diff",
+          "scene_label": "2 · File & Hex Diff",
+          "size": "120x34",
+          "label": "Scene 2 · Zoomed Binary Hex Diff — Laptop Fit (120×34)",
+          "path": "captures/png/optB__file_hex_diff_120x34.png",
+          "callouts": [
+            "Automatically switches to pure 16-byte Hex mode below 130 cols so all 32 hex bytes per row stay unclipped"
+          ]
+        },
+        {
+          "scene": "export_sync",
+          "scene_label": "3 · Export & Sync",
+          "size": "150x44",
+          "label": "Scene 3 · Non-Blocking Slide-Up Bottom Export Drawer (150×44)",
+          "path": "captures/png/optB__export_sync_150x44.png",
+          "callouts": [
+            "4-row slide-up Export Drawer echoes folio's Bash Drawer pattern — diff tree + live preview stay visible above",
+            "Single-key format chips ([1] HTML · [2] Markdown · [3] CSV · [4] Unified .diff) + scope + Save path + Enter / y / Esc"
+          ]
+        },
+        {
+          "scene": "export_sync",
+          "scene_label": "3 · Export & Sync",
+          "size": "120x34",
+          "label": "Scene 3 · Slide-Up Export Drawer — Laptop Fit (120×34)",
+          "path": "captures/png/optB__export_sync_120x34.png",
+          "callouts": [
+            "Full edge-to-edge Export Drawer docks cleanly at 120×34 while preserving 17+ rows of live diff above"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "short": "C · Triage + Minimap",
+      "name": "Option C — Tri-Band Visual Triage Dashboard + Vertical Hunk Minimap + Sync/Export Dock",
+      "tagline": "Visual at-a-glance density maps (folder DIFF MAP + file Hunk Minimap) and unified Batch Sync + Export dock.",
+      "summary": "Leads with visual density indicators inspired by high-end profilers and WinMerge's Location Pane: a proportional DIFF MAP bar at top of Folder Compare, a single unified triage table with directional sync queue arrows (→ L→R / ← R→L) and exact byte deltas + detection tier, a 6-col vertical Hunk Minimap rail flanking Side-by-Side File Diff, and a split Batch Sync Pre-Flight + Export Report dock at bottom.",
+      "pros": [
+        "Proportional DIFF MAP bar and vertical Hunk Minimap rail show where changes cluster across 1,400+ files or 1,800+ lines at a single glance",
+        "Unified triage table packs Sync direction, Path, Status, Left/Right sizes, exact Byte Delta, and Detection Tier without duplicating filenames",
+        "Split Bottom Dock pairs safe fileops.py Batch Sync Pre-Flight alongside 1-key Export Report (HTML/MD/CSV/.diff)"
+      ],
+      "cons": [
+        "Unified path table omits per-side Modified timestamps by default (trades timestamps for Sync + Delta + Tier columns)",
+        "Vertical Hunk Minimap rail consumes 7 columns of horizontal code width on narrow 120×34 screens"
+      ],
+      "frames": [
+        {
+          "scene": "folder_diff",
+          "scene_label": "1 · Folder Compare",
+          "size": "150x44",
+          "label": "Scene 1 · Proportional DIFF MAP + Directional Sync Triage Table (150×44)",
+          "path": "captures/png/optC__folder_diff_150x44.png",
+          "callouts": [
+            "Hero DIFF MAP renders real proportional color blocks (≠11 warn · <2 left · >2 right · =1405 same) — zero prose wall",
+            "Single-path triage table prevents duplicate filename repetition and adds SYNC direction (→ L→R / ← R→L), exact DELTA (+370 B / ±0 B), and TIER (size-0B / edge-4K / chunk-64K)",
+            "Header highlights [3 QUEUED SYNC] counter right beside [E Export]"
+          ]
+        },
+        {
+          "scene": "folder_diff",
+          "scene_label": "1 · Folder Compare",
+          "size": "120x34",
+          "label": "Scene 1 · Triage Dashboard — Laptop Fit (120×34)",
+          "path": "captures/png/optC__folder_diff_120x34.png",
+          "callouts": [
+            "All 7 columns (SYNC, PATH, STATUS, LEFT, RIGHT, DELTA, TIER) fit cleanly at 120×34 with zero truncation"
+          ]
+        },
+        {
+          "scene": "file_hex_diff",
+          "scene_label": "2 · File & Hex Diff",
+          "size": "150x44",
+          "label": "Scene 2 · Side-by-Side Code Diff + Vertical Hunk Minimap Rail (150×44)",
+          "path": "captures/png/optC__file_hex_diff_150x44.png",
+          "callouts": [
+            "6-column vertical MAP rail shows full-file hunk density across 1,840 lines with ▶ viewport markers (amber=replace, green=insert, red=delete)",
+            "Side-by-side code diff preserves full intra-line spans and Δ center gutter"
+          ]
+        },
+        {
+          "scene": "file_hex_diff",
+          "scene_label": "2 · File & Hex Diff",
+          "size": "120x34",
+          "label": "Scene 2 · Code Diff + Hunk Minimap — Laptop Fit (120×34)",
+          "path": "captures/png/optC__file_hex_diff_120x34.png",
+          "callouts": [
+            "Vertical minimap stays vivid and legible at 120×34; long code lines gracefully crop with …"
+          ]
+        },
+        {
+          "scene": "export_sync",
+          "scene_label": "3 · Export & Sync",
+          "size": "150x44",
+          "label": "Scene 3 · Split Bottom Action Dock — Batch Sync Pre-Flight + Export Report (150×44)",
+          "path": "captures/png/optC__export_sync_150x44.png",
+          "callouts": [
+            "Left dock stages Batch Sync Pre-Flight via folio's existing safe fileops.py engine (overwrite .bak preview + total bytes)",
+            "Right dock runs atomic Export Report ([Enter] Export HTML · [U] Quick Unified .diff · clipboard path copy)"
+          ]
+        },
+        {
+          "scene": "export_sync",
+          "scene_label": "3 · Export & Sync",
+          "size": "120x34",
+          "label": "Scene 3 · Split Sync + Export Dock — Laptop Fit (120×34)",
+          "path": "captures/png/optC__export_sync_120x34.png",
+          "callouts": [
+            "Both 50/50 dock columns align flush edge-to-edge at 120×34 while top triage rows and DIFF MAP remain visible"
+          ]
+        }
+      ]
+    }
+  ]
+}
