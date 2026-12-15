@@ -81,4 +81,4 @@ tests/test_v22_inc3_export_ui.py::test_cmpu_013_refuses_missing_parent_directory
 tests/test_v22_inc3_export_ui.py::test_cmpu_013_refuses_empty_path_and_allows_retry_after_refusal PASSED [ 98%]
 tests/test_v22_inc3_export_ui.py::test_cmpu_013_refuses_windows_reserved_device_names PASSED [100%]
 
-============================= 72 passed in 50.51s ==============================
+============================= 72 passed in 57.38s ==============================

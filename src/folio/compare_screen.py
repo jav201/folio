@@ -659,7 +659,29 @@ def _copy_regular_file_atomic(
 
 
 def _copy_dir_no_symlinks(src_abs: str, final_target: str, *, policy: str) -> str | None:
-    """Iteratively copy a regular directory without following or duplicating symlinks (F-1)."""
+    """Iteratively copy a regular directory without following or duplicating symlinks (F-1, F-12)."""
+    # Pre-walk src_abs read-only to refuse nested symlinks/special files before creating any target dir/files (F-12)
+    pre_stack: list[str] = [src_abs]
+    while pre_stack:
+        cur_check = pre_stack.pop()
+        try:
+            with os.scandir(to_native_path(cur_check)) as it:
+                pre_entries = sorted(list(it), key=lambda d: d.name)
+        except (PermissionError, OSError, ValueError) as exc:
+            return _sanitize_error_text(exc)
+        for de in pre_entries:
+            c_path = os.path.join(cur_check, de.name)
+            try:
+                c_st = os.lstat(to_native_path(c_path))
+            except (PermissionError, OSError, ValueError) as exc:
+                return _sanitize_error_text(exc)
+            if stat.S_ISLNK(c_st.st_mode) or _is_reparse_point(c_st):
+                return _SYMLINK_REFUSAL_MSG
+            if stat.S_ISDIR(c_st.st_mode):
+                pre_stack.append(c_path)
+            elif not stat.S_ISREG(c_st.st_mode):
+                return "Refused: unsupported special file inside source directory."
+
     native_final = to_native_path(final_target)
     try:
         dst_st = os.lstat(native_final)
@@ -1220,7 +1242,7 @@ class CompareExportModal(ModalScreen[ExportResult | None]):
                     file_result=file_res,
                     options=opts,
                 )
-                if copy_path and res.ok:
+                if copy_path and res.ok and not self._screen_closed and not self._closed:
                     try:
                         copy_text_to_clipboard(res.output_path)
                     except ActionError as exc:
@@ -1257,6 +1279,8 @@ class CompareExportModal(ModalScreen[ExportResult | None]):
             self.action_cancel()
 
     def action_cancel(self) -> None:
+        if self._exporting:
+            return
         if not self._screen_closed and not self._closed and self.is_current:
             self.dismiss(None)
 
@@ -2373,10 +2397,10 @@ class CompareScreen(ModalScreen[bool]):
         max_size = max(self._hex_result.left_total_size, self._hex_result.right_total_size)
         last_valid = 0 if max_size <= 0 else ((max_size - 1) // win_bytes) * win_bytes
         cur_off = self._hex_result.offset
-        next_off = min(last_valid, cur_off + win_bytes)
-        if next_off == cur_off:
+        if cur_off >= last_valid or cur_off + win_bytes >= max_size:
             self._set_notice(f"Already at final 64 KB hex window (0x{cur_off:08X}).")
             return
+        next_off = min(last_valid, cur_off + win_bytes)
         self._start_hex_window(next_off)
 
     def action_page_up(self) -> None:
@@ -2594,6 +2618,9 @@ class CompareScreen(ModalScreen[bool]):
             f"Compare applied hunk #{res.hunk_id} to {os.path.basename(res.target_path)}",
             "information",
         )
+        if self.active_view != "file":
+            self.start_folder_compare(reset_cursor=False)
+            return
         file_view = self.query_one("#cmp-file-view", CompareFileDiffView)
         prefer = file_view.view_mode if file_view.view_mode in {"split", "unified"} else "split"
         self._start_file_diff(reset_scroll=False, prefer_view=prefer)
@@ -2779,6 +2806,9 @@ class CompareScreen(ModalScreen[bool]):
             return
 
         # 2. Cooperatively cancel any active background worker without closing screen
+        if self._hunk_busy:
+            self._set_notice("Finishing hunk write…")
+            return
         if self._folder_busy or self._file_busy or self._hex_busy:
             if self._folder_busy and self._folder_cancel is not None:
                 self._folder_cancel.set()

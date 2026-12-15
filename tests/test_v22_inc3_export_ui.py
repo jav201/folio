@@ -91,6 +91,35 @@ def _patch_clipboard(
         )
 
 
+def _can_symlink(tmp_path: Path) -> bool:
+    """Return True if os.symlink succeeds on this OS/privilege level (F-8 Windows CI guard)."""
+    if not hasattr(os, "symlink"):
+        return False
+    probe_target = tmp_path / ".sym_probe_target"
+    probe_link = tmp_path / ".sym_probe_link"
+    try:
+        probe_target.write_text("ok", encoding="utf-8")
+        os.symlink(probe_target, probe_link)
+        return True
+    except (OSError, NotImplementedError):
+        return False
+    finally:
+        for p in (probe_link, probe_target):
+            try:
+                p.unlink()
+            except OSError:
+                pass
+
+
+def _require_symlink(tmp_path: Path) -> None:
+    if not _can_symlink(tmp_path):
+        pytest.skip("os.symlink unavailable without privilege on this platform")
+
+
+def _symlink(src: Path, dst: Path, *, target_is_directory: bool = False) -> None:
+    os.symlink(src, dst, target_is_directory=target_is_directory)
+
+
 def _make_app(
     tmp_path: Path,
     initial_path: str | Path,
@@ -558,8 +587,7 @@ def test_cmpu_009_ui_refuses_symlinks_mismatch_error_and_missing_source(
     tmp_path: Path,
 ) -> None:
     """R-CMPU-009/5: Refuses symlink source/dest/ancestor (incl. TOCTOU overwrite), error, mismatch, and missing-source."""
-    if not hasattr(os, "symlink"):
-        pytest.skip("os.symlink unavailable on this platform")
+    _require_symlink(tmp_path)
 
     from folio.compare_screen import CompareScreen, CompareSyncModal
 
@@ -575,17 +603,17 @@ def test_cmpu_009_ui_refuses_symlinks_mismatch_error_and_missing_source(
     outside_secret.write_text("ORIGINAL_SECRET", encoding="utf-8")
 
     # 1. Symlink source row
-    os.symlink(outside_secret, left / "src_link.txt")
+    _symlink(outside_secret, left / "src_link.txt")
     # 2. Pre-existing symlink destination target
     (left / "dst_link.txt").write_text("ATTACKER_PAYLOAD", encoding="utf-8")
-    os.symlink(outside_secret, right / "dst_link.txt")
+    _symlink(outside_secret, right / "dst_link.txt")
     # 3. TOCTOU regular pair swapped to symlink destination under policy="overwrite"
     (left / "toctou.txt").write_text("ATTACKER_PAYLOAD", encoding="utf-8")
     (right / "toctou.txt").write_text("LEGIT_RIGHT_CONTENT_LONGER", encoding="utf-8")
     # 4. Symlinked destination ancestor directory
     (left / "anc").mkdir()
     (left / "anc" / "nested.txt").write_text("NESTED_PAYLOAD", encoding="utf-8")
-    os.symlink(outside_dir, right / "anc")
+    _symlink(outside_dir, right / "anc", target_is_directory=True)
     # 5. Type mismatch (file vs directory)
     (left / "mismatch").write_text("FILE_SIDE", encoding="utf-8")
     (right / "mismatch").mkdir()
@@ -596,7 +624,8 @@ def test_cmpu_009_ui_refuses_symlinks_mismatch_error_and_missing_source(
     unreadable = left / "unreadable_dir"
     unreadable.mkdir()
     (unreadable / "hidden.txt").write_text("secret", encoding="utf-8")
-    os.chmod(unreadable, 0o000)
+    if os.name != "nt":
+        os.chmod(unreadable, 0o000)
 
     try:
 
@@ -650,7 +679,7 @@ def test_cmpu_009_ui_refuses_symlinks_mismatch_error_and_missing_source(
 
                 # Swap regular destination file to symlink right before commit
                 (right / "toctou.txt").unlink()
-                os.symlink(outside_secret, right / "toctou.txt")
+                _symlink(outside_secret, right / "toctou.txt")
 
                 await pilot.click("#cmp-sync-commit")
                 await _wait_until(
@@ -665,13 +694,13 @@ def test_cmpu_009_ui_refuses_symlinks_mismatch_error_and_missing_source(
 
         asyncio.run(_run())
     finally:
-        os.chmod(unreadable, 0o700)
+        if os.name != "nt":
+            os.chmod(unreadable, 0o700)
 
 
 def test_cmpu_009_plan_compare_row_copy_unit_guards(tmp_path: Path) -> None:
     """R-CMPU-009/6: Direct unit verification of plan_compare_row_copy guards (T-509, F-1)."""
-    if not hasattr(os, "symlink"):
-        pytest.skip("os.symlink unavailable on this platform")
+    _require_symlink(tmp_path)
 
     from folio.compare_screen import plan_compare_row_copy
 
@@ -782,7 +811,7 @@ def test_cmpu_009_plan_compare_row_copy_unit_guards(tmp_path: Path) -> None:
 
     # 7. Live symlink destination target (T-509 / F-1)
     (right / "target_sym.txt").unlink()
-    os.symlink(outside_secret, right / "target_sym.txt")
+    _symlink(outside_secret, right / "target_sym.txt")
     src, dst_parent, needs_mkdir, err = plan_compare_row_copy(
         target_sym_row, "left_to_right", str(left), str(right)
     )
@@ -790,7 +819,7 @@ def test_cmpu_009_plan_compare_row_copy_unit_guards(tmp_path: Path) -> None:
     assert "link" in err.casefold() or "refus" in err.casefold()
 
     # 8. Live symlink destination ancestor
-    os.symlink(outside_dir, right / "anc_dir")
+    _symlink(outside_dir, right / "anc_dir", target_is_directory=True)
     src, dst_parent, needs_mkdir, err = plan_compare_row_copy(
         anc_child_row, "left_to_right", str(left), str(right)
     )
@@ -798,7 +827,7 @@ def test_cmpu_009_plan_compare_row_copy_unit_guards(tmp_path: Path) -> None:
 
     # 9. Live symlink source (TOCTOU swap after scan)
     (left / "plain.txt").unlink()
-    os.symlink(outside_secret, left / "plain.txt")
+    _symlink(outside_secret, left / "plain.txt")
     src, dst_parent, needs_mkdir, err = plan_compare_row_copy(
         plain_row, "left_to_right", str(left), str(right)
     )
@@ -810,8 +839,7 @@ def test_cmpu_009_safe_subdir_and_execute_row_copy_symlink_proof(
     tmp_path: Path,
 ) -> None:
     """R-CMPU-009/7: Direct unit checks on safe_ensure_dest_subdir & execute_compare_row_copy (T-519, F-1)."""
-    if not hasattr(os, "symlink"):
-        pytest.skip("os.symlink unavailable on this platform")
+    _require_symlink(tmp_path)
 
     from folio.compare_screen import execute_compare_row_copy, safe_ensure_dest_subdir
 
@@ -830,7 +858,7 @@ def test_cmpu_009_safe_subdir_and_execute_row_copy_symlink_proof(
     assert (right / "nested" / "level2").is_dir()
 
     # 2. safe_ensure_dest_subdir refuses symlink ancestor, file ancestor, and root escape
-    os.symlink(outside_dir, right / "sym_anc")
+    _symlink(outside_dir, right / "sym_anc", target_is_directory=True)
     assert safe_ensure_dest_subdir(str(right), str(right / "sym_anc" / "sub")) is not None
     assert not (outside_dir / "sub").exists()
 
@@ -843,7 +871,7 @@ def test_cmpu_009_safe_subdir_and_execute_row_copy_symlink_proof(
     # 3. T-519: execute_compare_row_copy with policy="overwrite" on symlink dest target MUST refuse
     src_attack = left / "a.txt"
     src_attack.write_text("ATTACKER_PAYLOAD", encoding="utf-8")
-    os.symlink(outside_secret, right / "a.txt")
+    _symlink(outside_secret, right / "a.txt")
     outcome = execute_compare_row_copy(
         str(src_attack),
         str(right),
@@ -857,7 +885,7 @@ def test_cmpu_009_safe_subdir_and_execute_row_copy_symlink_proof(
 
     # 4. Symlink source refused
     src_sym = left / "sym_src.txt"
-    os.symlink(outside_secret, src_sym)
+    _symlink(outside_secret, src_sym)
     outcome_sym = execute_compare_row_copy(
         str(src_sym),
         str(right),
@@ -880,6 +908,21 @@ def test_cmpu_009_safe_subdir_and_execute_row_copy_symlink_proof(
         needs_mkdir=False,
     )
     assert len(outcome_dir_clash.failed) >= 1
+
+    # 6. F-12: Directory containing nested symlink MUST be refused before creating target dir or copying earlier files
+    pkg_src = left / "pkg"
+    pkg_src.mkdir()
+    (pkg_src / "a_first.txt").write_text("FIRST_FILE", encoding="utf-8")
+    _symlink(outside_secret, pkg_src / "z_nested_link.txt")
+    outcome_pkg = execute_compare_row_copy(
+        str(pkg_src),
+        str(right),
+        dest_root=str(right),
+        policy="overwrite",
+        needs_mkdir=False,
+    )
+    assert len(outcome_pkg.failed) >= 1
+    assert not (right / "pkg").exists(), "F-12: partial directory created before rejecting nested symlink"
     assert (right / "clash").is_dir()
     assert not (right / "clash" / "clash").exists()
 
@@ -1009,6 +1052,67 @@ def test_cmpu_010_split_ltr_confirm_splices_only_selected_hunk_and_cancel_noop(
 
     asyncio.run(_run())
 
+    # F-10: Esc during in-flight _hunk_busy MUST NOT dismiss CompareScreen with modified=False
+    import folio.compare_file as compare_file_mod
+    import folio.compare_screen as compare_screen_mod
+
+    work2 = tmp_path / "work_hunk_busy"
+    work2.mkdir()
+    l2, r2 = _make_two_hunk_files(work2)
+    hunk_started = threading.Event()
+    hunk_release = threading.Event()
+    orig_apply = compare_file_mod.apply_hunk_copy
+
+    def _gated_apply(*args: Any, **kwargs: Any) -> Any:
+        hunk_started.set()
+        hunk_release.wait(timeout=5.0)
+        return orig_apply(*args, **kwargs)
+
+    orig_screen_apply = getattr(compare_screen_mod, "apply_hunk_copy", orig_apply)
+    compare_file_mod.apply_hunk_copy = _gated_apply
+    compare_screen_mod.apply_hunk_copy = _gated_apply
+
+    async def _run_hunk_busy() -> None:
+        app = _make_app(tmp_path, work2)
+        async with app.run_test(size=(150, 44)) as pilot:
+            screen = await _open_compare_via_picker(pilot, app, l2, r2)
+            file_view = screen.query_one("#cmp-file-view")
+            await _wait_until(
+                pilot,
+                lambda: file_view.diff_result is not None and len(file_view.diff_result.hunks) == 2,
+                desc="two-hunk file diff loaded for F-10",
+            )
+            await pilot.press(">")
+            await _wait_until(
+                pilot,
+                lambda: isinstance(app.screen, HunkCopyConfirmModal),
+                desc="HunkCopyConfirmModal open for F-10",
+            )
+            await pilot.click("#cmp-hunk-confirm")
+            await _wait_until(
+                pilot,
+                lambda: hunk_started.is_set() and getattr(screen, "_hunk_busy", False),
+                desc="in-flight hunk worker active for F-10",
+            )
+            await pilot.press("escape")
+            await pilot.pause(0.08)
+            assert isinstance(app.screen, CompareScreen), (
+                "F-10: Esc dismissed CompareScreen while _hunk_busy was True"
+            )
+            hunk_release.set()
+            await _wait_until(
+                pilot,
+                lambda: not getattr(screen, "_hunk_busy", False) and screen.modified is True,
+                desc="hunk worker finished and marked screen modified",
+            )
+
+    try:
+        asyncio.run(_run_hunk_busy())
+    finally:
+        hunk_release.set()
+        compare_file_mod.apply_hunk_copy = orig_apply
+        compare_screen_mod.apply_hunk_copy = orig_screen_apply
+
 
 def test_cmpu_010_unified_mode_rtl_hunk_copy_uses_unified_hunk_mapping(
     tmp_path: Path,
@@ -1124,7 +1228,7 @@ def test_cmpu_010_stale_edit_and_symlink_swap_refused_without_overwrite(
     asyncio.run(_run_stale())
 
     # 2) Symlink swap on destination before confirm
-    if hasattr(os, "symlink"):
+    if _can_symlink(tmp_path):
         work2 = tmp_path / "work2"
         work2.mkdir()
         left2, right2 = _make_two_hunk_files(work2)
@@ -1202,6 +1306,45 @@ def test_cmpu_010_hex_mode_refuses_hunk_copy(tmp_path: Path) -> None:
             assert screen.modified is False
 
     asyncio.run(_run())
+
+    # F-11: Manual 'h' Hex Diff on a text file WITH active hunks must also refuse > and < with notice
+    left_txt = work / "text_l.txt"
+    right_txt = work / "text_r.txt"
+    left_txt.write_text("line_left_one\ncommon\n", encoding="utf-8")
+    right_txt.write_text("line_right_one\ncommon\n", encoding="utf-8")
+
+    async def _run_manual_hex() -> None:
+        app = _make_app(tmp_path, work)
+        async with app.run_test(size=(150, 44)) as pilot:
+            screen = await _open_compare_via_picker(pilot, app, left_txt, right_txt)
+            file_view = screen.query_one("#cmp-file-view")
+            await _wait_until(
+                pilot,
+                lambda: file_view.view_mode == "split"
+                and file_view.diff_result is not None
+                and len(file_view.diff_result.hunks) >= 1,
+                desc="text file diff with active hunks loaded",
+            )
+            await pilot.press("h")
+            await _wait_until(
+                pilot,
+                lambda: file_view.view_mode == "hex" and file_view.hex_result is not None,
+                desc="manual h toggle switched text file into hex mode",
+            )
+            assert file_view.current_hunk_id() is None
+            await pilot.press(">")
+            await pilot.pause(0.08)
+            assert isinstance(app.screen, CompareScreen)
+            notices = _collect_compare_notices(app, screen)
+            assert "text diff" in notices.lower() or "hunk" in notices.lower()
+            await pilot.press("<")
+            await pilot.pause(0.08)
+            assert isinstance(app.screen, CompareScreen)
+            assert left_txt.read_text(encoding="utf-8") == "line_left_one\ncommon\n"
+            assert right_txt.read_text(encoding="utf-8") == "line_right_one\ncommon\n"
+            assert screen.modified is False
+
+    asyncio.run(_run_manual_hex())
 
 
 def test_cmpu_010_zero_hunk_identical_file_refuses_hunk_copy(tmp_path: Path) -> None:
@@ -1933,7 +2076,35 @@ def test_cmpu_012_y_exports_and_copies_path_to_clipboard(
             await pilot.press("2")
             modal.query_one("#cmp-export-path", Input).value = str(out_path)
             await pilot.pause(0.03)
-            await pilot.press("y")
+
+            # F-13: Esc while _exporting is True must NOT dismiss CompareExportModal prematurely
+            import folio.compare_export as compare_export_mod
+            import folio.compare_screen as compare_screen_mod
+
+            exp_started = threading.Event()
+            exp_release = threading.Event()
+            orig_export = compare_export_mod.export_compare_report
+
+            def _gated_export(*args: Any, **kwargs: Any) -> Any:
+                exp_started.set()
+                exp_release.wait(timeout=5.0)
+                return orig_export(*args, **kwargs)
+
+            monkeypatch.setattr(compare_screen_mod, "export_compare_report", _gated_export)
+            try:
+                await pilot.press("y")
+                await _wait_until(
+                    pilot,
+                    lambda: exp_started.is_set() and getattr(modal, "_exporting", False),
+                    desc="in-flight export started for F-13",
+                )
+                await pilot.press("escape")
+                await pilot.pause(0.08)
+                assert isinstance(app.screen, CompareExportModal), (
+                    "F-13: Esc dismissed CompareExportModal while export worker was active"
+                )
+            finally:
+                exp_release.set()
 
             await _wait_until(
                 pilot,
@@ -2110,8 +2281,7 @@ def test_cmpu_013_refuses_regular_and_dangling_symlink_destinations(
     tmp_path: Path,
 ) -> None:
     """R-CMPU-013/1: Regular & dangling symlink destinations keep modal open, show error, leave target untouched (T-515)."""
-    if not hasattr(os, "symlink"):
-        pytest.skip("os.symlink unavailable on this platform")
+    _require_symlink(tmp_path)
 
     from folio.compare_screen import CompareExportModal, CompareScreen
 
@@ -2128,11 +2298,11 @@ def test_cmpu_013_refuses_regular_and_dangling_symlink_destinations(
     secret = tmp_path / "secret_target.txt"
     secret.write_text("SECRET_DO_NOT_OVERWRITE\n", encoding="utf-8")
     reg_link = out_dir / "report_link.html"
-    os.symlink(secret, reg_link)
+    _symlink(secret, reg_link)
 
     dangling_target = tmp_path / "nonexistent_target.txt"
     dangling_link = out_dir / "dangling_link.html"
-    os.symlink(dangling_target, dangling_link)
+    _symlink(dangling_target, dangling_link)
 
     async def _run() -> None:
         app = _make_app(tmp_path, work)
@@ -2390,7 +2560,7 @@ def test_cmpu_013_refuses_windows_reserved_device_names(
                 )
                 assert isinstance(app.screen, CompareExportModal)
                 assert "\x1b" not in _widget_text(err_widget)
-                assert not reserved_dest.exists()
+                assert list(out_dir.iterdir()) == []
 
                 await pilot.press("escape")
                 await _wait_until(

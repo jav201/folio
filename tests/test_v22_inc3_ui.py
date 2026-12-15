@@ -319,6 +319,21 @@ async def _collect_palette_hits(app: FolioApp, query: str) -> list[Any]:
     return hits
 
 
+def _try_symlink(target: Path, link_path: Path, *, target_is_directory: bool = False) -> bool:
+    """Create a symlink if permitted by the OS, returning False on Windows without symlink privilege (F-8)."""
+    if not hasattr(os, "symlink"):
+        return False
+    try:
+        os.symlink(target, link_path, target_is_directory=target_is_directory)
+        return True
+    except (OSError, NotImplementedError):
+        return False
+
+
+def _sample_row_count(left: Path) -> int:
+    return 5 if (left / "sym_link.txt").is_symlink() else 4
+
+
 def _make_sample_folder_pair(tmp_path: Path) -> tuple[Path, Path]:
     ws = tmp_path / "ws"
     left = ws / "left_dir"
@@ -332,7 +347,7 @@ def _make_sample_folder_pair(tmp_path: Path) -> tuple[Path, Path]:
     (right / "only_right.txt").write_text("right only\n", encoding="utf-8")
     (left / "identical.txt").write_text("same content\n", encoding="utf-8")
     (right / "identical.txt").write_text("same content\n", encoding="utf-8")
-    os.symlink(left / "identical.txt", left / "sym_link.txt")
+    _try_symlink(left / "identical.txt", left / "sym_link.txt")
     return left, right
 
 
@@ -481,27 +496,31 @@ async def test_picker_fallback_prefilled_and_submit(tmp_path: Path) -> None:
 
 @pytest.mark.asyncio
 async def test_command_palette_exposes_compare_action(tmp_path: Path) -> None:
-    """R-CMPU-001/5: Command palette lists Compare action and launches compare when invoked."""
+    """R-CMPU-001/5: Real CommandPalette (ctrl+p) exposes Compare via FolioCommands and launches it (F-11)."""
+    from textual.command import CommandPalette
     from folio.compare_screen import ComparePickerModal, CompareScreen
 
+    assert FolioCommands in FolioApp.COMMANDS
     ws = tmp_path / "ws"
     ws.mkdir()
     (ws / "item.txt").write_text("x\n", encoding="utf-8")
 
     app = _make_app(tmp_path, ws)
     async with app.run_test(size=(140, 38)) as pilot:
-        await pilot.pause()
-        hits = await _collect_palette_hits(app, "compare")
-        cmp_hits = [h for h in hits if "compare" in _hit_text(h).lower()]
-        assert cmp_hits, f"No Compare hit found in FolioCommands: {[_hit_text(h) for h in hits]}"
-
-        res = cmp_hits[0].command()
-        if inspect.isawaitable(res):
-            await res
+        await pilot.pause(0.05)
+        await pilot.press("ctrl+p")
+        await _wait_until(
+            pilot,
+            lambda: isinstance(app.screen, CommandPalette),
+            desc="CommandPalette open on ctrl+p",
+        )
+        await pilot.press(*"Compare folders")
+        await pilot.pause(0.15)
+        await pilot.press("enter")
         await _wait_until(
             pilot,
             lambda: isinstance(app.screen, (ComparePickerModal, CompareScreen)),
-            desc="Compare UI opened from command palette hit",
+            desc="Compare UI opened from live CommandPalette",
         )
 
 
@@ -520,7 +539,7 @@ def test_resolve_compare_targets_priority_and_validation(tmp_path: Path) -> None
     file_a.write_text("a\n", encoding="utf-8")
     file_b.write_text("b\n", encoding="utf-8")
     sym_file = tmp_path / "sym_file.txt"
-    os.symlink(file_a, sym_file)
+    has_sym = _try_symlink(file_a, sym_file)
     missing = tmp_path / "does_not_exist"
 
     # (1) Two marked dirs -> folder
@@ -567,14 +586,15 @@ def test_resolve_compare_targets_priority_and_validation(tmp_path: Path) -> None
     )
     assert res_missing in {"mismatch", "picker"}
 
-    res_sym, _, _ = resolve_compare_targets(
-        [str(file_a), str(sym_file)],
-        dual_open=False,
-        pane_a_dir=str(dir_a),
-        pane_b_dir=None,
-        active_dir=str(dir_c),
-    )
-    assert res_sym in {"mismatch", "picker"}
+    if has_sym:
+        res_sym, _, _ = resolve_compare_targets(
+            [str(file_a), str(sym_file)],
+            dual_open=False,
+            pane_a_dir=str(dir_a),
+            pane_b_dir=None,
+            active_dir=str(dir_c),
+        )
+        assert res_sym in {"mismatch", "picker"}
 
     # (5) Dual Split active with 2 valid dirs and no 2 marked items -> folder
     res, l_out, r_out = resolve_compare_targets(
@@ -816,9 +836,10 @@ async def test_folder_compare_runs_off_ui_thread_and_populates_table(
     async with app.run_test(size=(140, 38)) as pilot:
         screen = await _open_compare_via_picker(app, pilot, left, right)
         table = screen.query_one("#cmp-folder-table", CompareFolderTable)
+        want_n = _sample_row_count(left)
         await _wait_until(
             pilot,
-            lambda: len(table.rows) >= 5,
+            lambda: len(table.rows) >= want_n,
             desc="folder compare rows populated",
         )
         assert worker_threads, "compare_folders was never called"
@@ -826,7 +847,10 @@ async def test_folder_compare_runs_off_ui_thread_and_populates_table(
             "compare_folders ran on main UI thread instead of background worker"
         )
         rels = {r.rel_path for r in table.rows}
-        assert {"changed.txt", "only_left.txt", "only_right.txt", "identical.txt", "sym_link.txt"} <= rels
+        expected_rels = {"changed.txt", "only_left.txt", "only_right.txt", "identical.txt"}
+        if want_n == 5:
+            expected_rels.add("sym_link.txt")
+        assert expected_rels <= rels
 
 
 @pytest.mark.asyncio
@@ -1083,7 +1107,7 @@ async def test_wide_150x44_folder_table_shows_modified_and_badges(tmp_path: Path
         screen = await _open_compare_via_picker(app, pilot, left, right)
         table = screen.query_one("#cmp-folder-table", CompareFolderTable)
         header = screen.query_one("#cmp-header", CompareHeaderBar)
-        await _wait_until(pilot, lambda: len(table.rows) >= 5, desc="folder rows at 150x44")
+        await _wait_until(pilot, lambda: len(table.rows) >= _sample_row_count(left), desc="folder rows at 150x44")
         await pilot.pause()
 
         table_plain = _assert_zero_overflow(table, "CompareFolderTable@150x44")
@@ -1115,7 +1139,7 @@ async def test_laptop_120x34_folder_table_tucks_modified_zero_overflow(tmp_path:
         screen = await _open_compare_via_picker(app, pilot, left, right)
         table = screen.query_one("#cmp-folder-table", CompareFolderTable)
         header = screen.query_one("#cmp-header", CompareHeaderBar)
-        await _wait_until(pilot, lambda: len(table.rows) >= 5, desc="folder rows at 120x34")
+        await _wait_until(pilot, lambda: len(table.rows) >= _sample_row_count(left), desc="folder rows at 120x34")
         await pilot.pause()
 
         table_plain = _assert_zero_overflow(table, "CompareFolderTable@120x34")
@@ -1145,8 +1169,12 @@ async def test_laptop_120x34_folder_table_tucks_modified_zero_overflow(tmp_path:
 
 
 @pytest.mark.asyncio
-async def test_hostile_ansi_osc_filename_sanitized_in_folder_table(tmp_path: Path) -> None:
-    """R-CMPU-004/4: Hostile ANSI/OSC filenames render with zero ESC/BEL control bytes (T-504)."""
+async def test_hostile_ansi_osc_filename_sanitized_in_folder_table(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """R-CMPU-004/4: Hostile ANSI/OSC filenames render with zero ESC/BEL control bytes (T-504, F-8)."""
+    from folio.compare_folder import FolderCompareResult, FolderCompareRow
     from folio.compare_widgets import CompareFolderTable, CompareHeaderBar
 
     ws = tmp_path / "ws"
@@ -1154,8 +1182,51 @@ async def test_hostile_ansi_osc_filename_sanitized_in_folder_table(tmp_path: Pat
     right = ws / "right"
     left.mkdir(parents=True)
     right.mkdir(parents=True)
-    (left / "a\x1b[31mb.txt").write_text("ansi payload\n", encoding="utf-8")
-    (left / "c\x1b]0;pwn\x07d.txt").write_text("osc payload\n", encoding="utf-8")
+    if os.name != "nt":
+        (left / "a\x1b[31mb.txt").write_text("ansi payload\n", encoding="utf-8")
+        (left / "c\x1b]0;pwn\x07d.txt").write_text("osc payload\n", encoding="utf-8")
+    else:
+        # Windows NTFS rejects 0x00..0x1F in filenames; inject hostile rows through compare_folders seam (F-8)
+        def _inject_hostile(orig: Callable[..., Any]) -> Callable[..., Any]:
+            def _wrapped(*args: Any, **kwargs: Any) -> FolderCompareResult:
+                base = orig(*args, **kwargs)
+                rows = (
+                    FolderCompareRow(
+                        rel_path="a\x1b[31mb.txt",
+                        status="left_only",
+                        phase="meta-0B",
+                        left_path=str(left / "a\x1b[31mb.txt"),
+                        right_path=None,
+                        left_size=13,
+                        right_size=None,
+                        left_mtime=1734000000.0,
+                        right_mtime=None,
+                        left_kind="file",
+                        right_kind=None,
+                    ),
+                    FolderCompareRow(
+                        rel_path="c\x1b]0;pwn\x07d.txt",
+                        status="left_only",
+                        phase="meta-0B",
+                        left_path=str(left / "c\x1b]0;pwn\x07d.txt"),
+                        right_path=None,
+                        left_size=12,
+                        right_size=None,
+                        left_mtime=1734000000.0,
+                        right_mtime=None,
+                        left_kind="file",
+                        right_kind=None,
+                    ),
+                )
+                return dataclasses.replace(
+                    base,
+                    rows=rows,
+                    counts={**base.counts, "all": 2, "left_only": 2},
+                )
+
+            return _wrapped
+
+        _patch_compare_fn(monkeypatch, "compare_folders", _inject_hostile)
 
     app = _make_app(tmp_path, ws)
     async with app.run_test(size=(120, 34)) as pilot:
@@ -1205,16 +1276,22 @@ async def test_status_filter_keys_1_to_6_without_rescan(
     async with app.run_test(size=(140, 38)) as pilot:
         screen = await _open_compare_via_picker(app, pilot, left, right)
         table = screen.query_one("#cmp-folder-table", CompareFolderTable)
-        await _wait_until(pilot, lambda: len(table.rows) == 5, desc="initial 5 folder rows")
+        want_n = _sample_row_count(left)
+        await _wait_until(pilot, lambda: len(table.rows) == want_n, desc="initial folder rows")
         assert scan_calls == 1
 
+        all_expected = {"changed.txt", "only_left.txt", "only_right.txt", "identical.txt"}
+        link_expected: set[str] = set()
+        if want_n == 5:
+            all_expected.add("sym_link.txt")
+            link_expected.add("sym_link.txt")
         checks = [
             ("2", {"changed.txt"}),
             ("3", {"only_left.txt"}),
             ("4", {"only_right.txt"}),
             ("5", {"identical.txt"}),
-            ("6", {"sym_link.txt"}),
-            ("1", {"changed.txt", "only_left.txt", "only_right.txt", "identical.txt", "sym_link.txt"}),
+            ("6", link_expected),
+            ("1", all_expected),
         ]
         for key, expected in checks:
             await pilot.press(key)
@@ -1251,7 +1328,7 @@ async def test_header_filter_chip_click_filters_without_rescan(
         screen = await _open_compare_via_picker(app, pilot, left, right)
         table = screen.query_one("#cmp-folder-table", CompareFolderTable)
         header = screen.query_one("#cmp-header", CompareHeaderBar)
-        await _wait_until(pilot, lambda: len(table.rows) == 5, desc="initial rows loaded")
+        await _wait_until(pilot, lambda: len(table.rows) == _sample_row_count(left), desc="initial rows loaded")
         assert scan_calls == 1
 
         diff_spans = [
@@ -1299,7 +1376,7 @@ async def test_inline_slash_filter_substring_and_shortcut_suppression(
         screen = await _open_compare_via_picker(app, pilot, left, right)
         table = screen.query_one("#cmp-folder-table", CompareFolderTable)
         filter_inp = screen.query_one("#cmp-filter-input", Input)
-        await _wait_until(pilot, lambda: len(table.rows) == 5, desc="initial rows loaded")
+        await _wait_until(pilot, lambda: len(table.rows) == _sample_row_count(left), desc="initial rows loaded")
         assert scan_calls == 1
 
         await pilot.press("/")
@@ -1362,7 +1439,7 @@ async def test_mode_cycle_and_refresh_recompare(
     async with app.run_test(size=(140, 38)) as pilot:
         screen = await _open_compare_via_picker(app, pilot, left, right)
         table = screen.query_one("#cmp-folder-table", CompareFolderTable)
-        await _wait_until(pilot, lambda: len(modes_seen) == 1 and len(table.rows) == 5, desc="initial fast scan")
+        await _wait_until(pilot, lambda: len(modes_seen) == 1 and len(table.rows) == _sample_row_count(left), desc="initial fast scan")
         assert modes_seen[-1] == "fast"
 
         for idx, expected_mode in enumerate(("content", "size_only", "fast"), start=2):
@@ -1396,7 +1473,7 @@ async def test_empty_filter_match_clamps_cursor_safely(tmp_path: Path) -> None:
         screen = await _open_compare_via_picker(app, pilot, left, right)
         table = screen.query_one("#cmp-folder-table", CompareFolderTable)
         filter_inp = screen.query_one("#cmp-filter-input", Input)
-        await _wait_until(pilot, lambda: len(table.rows) == 5, desc="initial rows loaded")
+        await _wait_until(pilot, lambda: len(table.rows) == _sample_row_count(left), desc="initial rows loaded")
 
         await pilot.press("/")
         filter_inp.value = "__definitely_no_matching_file_999__"
@@ -1430,7 +1507,9 @@ def test_filter_folder_rows_ui_link_error_and_query(tmp_path: Path) -> None:
     by_rel = {r.rel_path: r for r in res.rows}
     diff_row = by_rel["changed.txt"]
     same_row = by_rel["identical.txt"]
-    link_row = by_rel["sym_link.txt"]
+    link_row = by_rel.get("sym_link.txt") or dataclasses.replace(
+        diff_row, rel_path="sym_link.txt", status="link", phase="link", is_link=True
+    )
     error_row = dataclasses.replace(diff_row, rel_path="broken_perm.txt", status="error")
 
     rows = [diff_row, link_row, error_row, same_row]
@@ -1894,6 +1973,27 @@ async def test_hex_64kb_pgdn_pgup_paging_and_exact_multiple_clamp(tmp_path: Path
         await pilot.press("pageup")
         await pilot.pause(0.15)
         assert fv.hex_result.offset == 0
+
+        # F-9: After ']' jumps to non-64KB offset (0x15000) in final window, PgDn must NOT move backwards
+        buf_a2 = bytearray(131072)
+        buf_b2 = bytearray(131072)
+        buf_a2[0:4] = b"\x00A00"
+        buf_b2[0:4] = b"\x00A00"
+        buf_a2[0x15000:0x15004] = b"OLD!"
+        buf_b2[0x15000:0x15004] = b"NEW!"
+        fa.write_bytes(bytes(buf_a2))
+        fb.write_bytes(bytes(buf_b2))
+        await pilot.press("]")
+        await _wait_until(
+            pilot,
+            lambda: fv.hex_result is not None and fv.hex_result.offset == 0x15000,
+            desc="']' jumped to non-64KB offset 0x15000",
+        )
+        await pilot.press("pagedown")
+        await pilot.pause(0.15)
+        assert fv.hex_result.offset == 0x15000, (
+            f"F-9: PgDn jumped backwards from 0x15000 to {fv.hex_result.offset:#x}"
+        )
         assert len(fv.hex_result.rows) > 0
 
 
@@ -2319,17 +2419,31 @@ async def test_top_bar_preserves_exact_two_action_spans(tmp_path: Path) -> None:
 
 @pytest.mark.asyncio
 async def test_folio_commands_exposes_compare(tmp_path: Path) -> None:
-    """R-CMPU-014/3: FolioCommands exposes Compare in command palette discovery."""
+    """R-CMPU-014/3: Real CommandPalette registers FolioCommands and launches Compare (F-11)."""
+    from textual.command import CommandPalette
+    from folio.compare_screen import ComparePickerModal, CompareScreen
+
+    assert FolioCommands in FolioApp.COMMANDS
     ws = tmp_path / "ws"
     ws.mkdir()
 
     app = _make_app(tmp_path, ws)
     async with app.run_test(size=(140, 34)) as pilot:
-        await pilot.pause()
-        hits = await _collect_palette_hits(app, "Compare")
-        matches = [h for h in hits if "compare" in _hit_text(h).lower()]
-        assert matches, f"FolioCommands missing Compare entry: {[_hit_text(h) for h in hits]}"
-        assert callable(matches[0].command)
+        await pilot.pause(0.05)
+        await pilot.press("ctrl+p")
+        await _wait_until(
+            pilot,
+            lambda: isinstance(app.screen, CommandPalette),
+            desc="CommandPalette opened via ctrl+p",
+        )
+        await pilot.press(*"Compare folders")
+        await pilot.pause(0.15)
+        await pilot.press("enter")
+        await _wait_until(
+            pilot,
+            lambda: isinstance(app.screen, (ComparePickerModal, CompareScreen)),
+            desc="ComparePickerModal launched via real CommandPalette",
+        )
 
 
 @pytest.mark.asyncio
@@ -2365,7 +2479,7 @@ async def test_compare_close_rescan_only_when_modified_true(
         )
         screen1 = app.screen
         table1 = screen1.query_one("#cmp-folder-table", CompareFolderTable)
-        await _wait_until(pilot, lambda: len(table1.rows) >= 5, desc="scan done (unmodified)")
+        await _wait_until(pilot, lambda: len(table1.rows) >= _sample_row_count(left), desc="scan done (unmodified)")
         assert getattr(screen1, "modified", False) is False
 
         rescan_calls.clear()
@@ -2389,7 +2503,7 @@ async def test_compare_close_rescan_only_when_modified_true(
         )
         screen2 = app.screen
         table2 = screen2.query_one("#cmp-folder-table", CompareFolderTable)
-        await _wait_until(pilot, lambda: len(table2.rows) >= 5, desc="scan done (modified)")
+        await _wait_until(pilot, lambda: len(table2.rows) >= _sample_row_count(left), desc="scan done (modified)")
         screen2.modified = True
 
         rescan_calls.clear()

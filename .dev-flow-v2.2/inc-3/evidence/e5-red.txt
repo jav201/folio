@@ -1,0 +1,576 @@
+folio.__file__ = /home/javiergranados/Github/folio/src/folio/__init__.py
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/javiergranados/miniforge3/envs/deskenv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/javiergranados/Github/folio
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.9, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 44 items / 43 deselected / 1 selected
+
+tests/test_v22_inc3_ui.py::test_hex_64kb_pgdn_pgup_paging_and_exact_multiple_clamp FAILED [100%]
+
+=================================== FAILURES ===================================
+___________ test_hex_64kb_pgdn_pgup_paging_and_exact_multiple_clamp ____________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-2621/test_hex_64kb_pgdn_pgup_paging0')
+
+    @pytest.mark.asyncio
+    async def test_hex_64kb_pgdn_pgup_paging_and_exact_multiple_clamp(tmp_path: Path) -> None:
+        """R-CMPU-007/4: 64 KB PgDn/PgUp shifts aligned offset and clamps on exact 64 KB multiple (F-5)."""
+        from folio.compare_widgets import CompareFileDiffView
+    
+        ws = tmp_path / "ws"
+        ws.mkdir()
+        fa = ws / "img_a.bin"
+        fb = ws / "img_b.bin"
+        # Exact multiple of 64 KB: 131072 bytes (2 * 0x10000)
+        buf_a = bytearray(131072)
+        buf_b = bytearray(131072)
+        buf_a[0:8] = b"\x00PAGE0_A"
+        buf_b[0:8] = b"\x00PAGE0_B"
+        buf_a[0x10000:0x10008] = b"\x00PAGE1_A"
+        buf_b[0x10000:0x10008] = b"\x00PAGE1_B"
+        fa.write_bytes(bytes(buf_a))
+        fb.write_bytes(bytes(buf_b))
+    
+        app = _make_app(tmp_path, ws)
+        async with app.run_test(size=(150, 36)) as pilot:
+            screen = await _open_compare_via_picker(app, pilot, fa, fb)
+            fv = screen.query_one("#cmp-file-view", CompareFileDiffView)
+            await _wait_until(
+                pilot,
+                lambda: fv.view_mode == "hex" and fv.hex_result is not None,
+                desc="initial hex page 0 loaded",
+            )
+            assert fv.hex_result.offset == 0
+    
+            await pilot.press("pagedown")
+            await _wait_until(
+                pilot,
+                lambda: fv.hex_result is not None and fv.hex_result.offset == 0x10000,
+                desc="PgDn shifted to 0x10000",
+            )
+            assert len(fv.hex_result.rows) > 0
+            plain = _static_plain(fv)
+            assert "00010000" in plain
+    
+            # Second PgDn at exact 2*64KB boundary must clamp at 0x10000 without empty window
+            await pilot.press("pagedown")
+            await pilot.pause(0.2)
+            assert fv.hex_result.offset == 0x10000, (
+                f"PgDn past exact 64 KB multiple did not clamp (offset={fv.hex_result.offset:#x})"
+            )
+            assert len(fv.hex_result.rows) > 0
+    
+            # PgUp returns to 0x0 and second PgUp clamps at 0x0
+            await pilot.press("pageup")
+            await _wait_until(
+                pilot,
+                lambda: fv.hex_result is not None and fv.hex_result.offset == 0,
+                desc="PgUp returned to 0x0",
+            )
+            await pilot.press("pageup")
+            await pilot.pause(0.15)
+            assert fv.hex_result.offset == 0
+    
+            # F-9: After ']' jumps to non-64KB offset (0x15000) in final window, PgDn must NOT move backwards
+            buf_a2 = bytearray(131072)
+            buf_b2 = bytearray(131072)
+            buf_a2[0:4] = b"\x00A00"
+            buf_b2[0:4] = b"\x00A00"
+            buf_a2[0x15000:0x15004] = b"OLD!"
+            buf_b2[0x15000:0x15004] = b"NEW!"
+            fa.write_bytes(bytes(buf_a2))
+            fb.write_bytes(bytes(buf_b2))
+            await pilot.press("]")
+            await _wait_until(
+                pilot,
+                lambda: fv.hex_result is not None and fv.hex_result.offset == 0x15000,
+                desc="']' jumped to non-64KB offset 0x15000",
+            )
+            await pilot.press("pagedown")
+            await pilot.pause(0.15)
+>           assert fv.hex_result.offset == 0x15000, (
+                f"F-9: PgDn jumped backwards from 0x15000 to {fv.hex_result.offset:#x}"
+            )
+E           AssertionError: F-9: PgDn jumped backwards from 0x15000 to 0x10000
+E           assert 65536 == 86016
+E            +  where 65536 = HexDiffResult(left_path='/tmp/pytest-of-javiergranados/pytest-2621/test_hex_64kb_pgdn_pgup_paging0/ws/img_a.bin', right_path='/tmp/pytest-of-javiergranados/pytest-2621/test_hex_64kb_pgdn_pgup_paging0/ws/img_b.bin', status='ok', offset=65536, window_bytes=65536, left_total_size=131072, right_total_size=131072, bytes_read=131072, changed_bytes=3, rows=(HexDiffRow(offset=65536, left_bytes=b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00', right_bytes=b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00', diff_mask=(False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False), left_ascii='................', right_ascii='................'), HexDiffRow(offset=65552, left_bytes=b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00', right_bytes=b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00', diff_mask=(False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False), left_ascii='................', right_ascii='................'), HexDiffRow(offset=65568, left_bytes=b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0...ft_ascii='................', right_ascii='................'), HexDiffRow(offset=131024, left_bytes=b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00', right_bytes=b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00', diff_mask=(False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False), left_ascii='................', right_ascii='................'), HexDiffRow(offset=131040, left_bytes=b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00', right_bytes=b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00', diff_mask=(False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False), left_ascii='................', right_ascii='................'), HexDiffRow(offset=131056, left_bytes=b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00', right_bytes=b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00', diff_mask=(False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False), left_ascii='................', right_ascii='................')), error=None).offset
+E            +    where HexDiffResult(left_path='/tmp/pytest-of-javiergranados/pytest-2621/test_hex_64kb_pgdn_pgup_paging0/ws/img_a.bin', right_path='/tmp/pytest-of-javiergranados/pytest-2621/test_hex_64kb_pgdn_pgup_paging0/ws/img_b.bin', status='ok', offset=65536, window_bytes=65536, left_total_size=131072, right_total_size=131072, bytes_read=131072, changed_bytes=3, rows=(HexDiffRow(offset=65536, left_bytes=b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00', right_bytes=b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00', diff_mask=(False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False), left_ascii='................', right_ascii='................'), HexDiffRow(offset=65552, left_bytes=b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00', right_bytes=b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00', diff_mask=(False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False), left_ascii='................', right_ascii='................'), HexDiffRow(offset=65568, left_bytes=b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0...ft_ascii='................', right_ascii='................'), HexDiffRow(offset=131024, left_bytes=b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00', right_bytes=b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00', diff_mask=(False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False), left_ascii='................', right_ascii='................'), HexDiffRow(offset=131040, left_bytes=b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00', right_bytes=b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00', diff_mask=(False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False), left_ascii='................', right_ascii='................'), HexDiffRow(offset=131056, left_bytes=b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00', right_bytes=b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00', diff_mask=(False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False), left_ascii='................', right_ascii='................')), error=None) = CompareFileDiffView(id='cmp-file-view').hex_result
+
+tests/test_v22_inc3_ui.py:1919: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_v22_inc3_ui.py::test_hex_64kb_pgdn_pgup_paging_and_exact_multiple_clamp
+======================= 1 failed, 43 deselected in 1.68s =======================
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/javiergranados/miniforge3/envs/deskenv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/javiergranados/Github/folio
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.9, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 28 items / 25 deselected / 3 selected
+
+tests/test_v22_inc3_export_ui.py::test_cmpu_009_safe_subdir_and_execute_row_copy_symlink_proof FAILED [ 33%]
+tests/test_v22_inc3_export_ui.py::test_cmpu_010_split_ltr_confirm_splices_only_selected_hunk_and_cancel_noop FAILED [ 66%]
+tests/test_v22_inc3_export_ui.py::test_cmpu_012_y_exports_and_copies_path_to_clipboard FAILED [100%]
+
+=================================== FAILURES ===================================
+_________ test_cmpu_009_safe_subdir_and_execute_row_copy_symlink_proof _________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-2622/test_cmpu_009_safe_subdir_and_0')
+
+    def test_cmpu_009_safe_subdir_and_execute_row_copy_symlink_proof(
+        tmp_path: Path,
+    ) -> None:
+        """R-CMPU-009/7: Direct unit checks on safe_ensure_dest_subdir & execute_compare_row_copy (T-519, F-1)."""
+        if not hasattr(os, "symlink"):
+            pytest.skip("os.symlink unavailable on this platform")
+    
+        from folio.compare_screen import execute_compare_row_copy, safe_ensure_dest_subdir
+    
+        left = tmp_path / "left"
+        right = tmp_path / "right"
+        outside_dir = tmp_path / "outside_dir"
+        left.mkdir()
+        right.mkdir()
+        outside_dir.mkdir()
+        outside_secret = tmp_path / "outside_secret.txt"
+        outside_secret.write_text("ORIGINAL_SECRET", encoding="utf-8")
+    
+        # 1. safe_ensure_dest_subdir normal creation
+        err = safe_ensure_dest_subdir(str(right), str(right / "nested" / "level2"))
+        assert err is None
+        assert (right / "nested" / "level2").is_dir()
+    
+        # 2. safe_ensure_dest_subdir refuses symlink ancestor, file ancestor, and root escape
+        os.symlink(outside_dir, right / "sym_anc")
+        assert safe_ensure_dest_subdir(str(right), str(right / "sym_anc" / "sub")) is not None
+        assert not (outside_dir / "sub").exists()
+    
+        (right / "file_blocker").write_text("not a dir", encoding="utf-8")
+        assert safe_ensure_dest_subdir(str(right), str(right / "file_blocker" / "sub")) is not None
+    
+        assert safe_ensure_dest_subdir(str(right), str(outside_dir / "escaped")) is not None
+        assert not (outside_dir / "escaped").exists()
+    
+        # 3. T-519: execute_compare_row_copy with policy="overwrite" on symlink dest target MUST refuse
+        src_attack = left / "a.txt"
+        src_attack.write_text("ATTACKER_PAYLOAD", encoding="utf-8")
+        os.symlink(outside_secret, right / "a.txt")
+        outcome = execute_compare_row_copy(
+            str(src_attack),
+            str(right),
+            dest_root=str(right),
+            policy="overwrite",
+            needs_mkdir=False,
+        )
+        assert len(outcome.failed) >= 1
+        assert outside_secret.read_text(encoding="utf-8") == "ORIGINAL_SECRET"
+        assert (right / "a.txt").is_symlink()
+    
+        # 4. Symlink source refused
+        src_sym = left / "sym_src.txt"
+        os.symlink(outside_secret, src_sym)
+        outcome_sym = execute_compare_row_copy(
+            str(src_sym),
+            str(right),
+            dest_root=str(right),
+            policy="overwrite",
+            needs_mkdir=False,
+        )
+        assert len(outcome_sym.failed) >= 1
+        assert not (right / "sym_src.txt").exists()
+    
+        # 5. File over existing directory refused under overwrite (no writing inside dir!)
+        src_file = left / "clash"
+        src_file.write_text("FILE_OVER_DIR", encoding="utf-8")
+        (right / "clash").mkdir()
+        outcome_dir_clash = execute_compare_row_copy(
+            str(src_file),
+            str(right),
+            dest_root=str(right),
+            policy="overwrite",
+            needs_mkdir=False,
+        )
+        assert len(outcome_dir_clash.failed) >= 1
+    
+        # 6. F-12: Directory containing nested symlink MUST be refused before creating target dir or copying earlier files
+        pkg_src = left / "pkg"
+        pkg_src.mkdir()
+        (pkg_src / "a_first.txt").write_text("FIRST_FILE", encoding="utf-8")
+        os.symlink(outside_secret, pkg_src / "z_nested_link.txt")
+        outcome_pkg = execute_compare_row_copy(
+            str(pkg_src),
+            str(right),
+            dest_root=str(right),
+            policy="overwrite",
+            needs_mkdir=False,
+        )
+        assert len(outcome_pkg.failed) >= 1
+>       assert not (right / "pkg").exists(), "F-12: partial directory created before rejecting nested symlink"
+E       AssertionError: F-12: partial directory created before rejecting nested symlink
+E       assert not True
+E        +  where True = exists()
+E        +    where exists = (PosixPath('/tmp/pytest-of-javiergranados/pytest-2622/test_cmpu_009_safe_subdir_and_0/right') / 'pkg').exists
+
+tests/test_v22_inc3_export_ui.py:897: AssertionError
+__ test_cmpu_010_split_ltr_confirm_splices_only_selected_hunk_and_cancel_noop __
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-2622/test_cmpu_010_split_ltr_confir0')
+
+    def test_cmpu_010_split_ltr_confirm_splices_only_selected_hunk_and_cancel_noop(
+        tmp_path: Path,
+    ) -> None:
+        """R-CMPU-010/1: Split mode > opens HunkCopyConfirmModal; Cancel is no-op; Confirm splices only Hunk 1 (T-513)."""
+        from folio.compare_screen import CompareScreen, HunkCopyConfirmModal
+    
+        work = tmp_path / "work"
+        work.mkdir()
+        left_file, right_file = _make_two_hunk_files(work)
+        orig_left = left_file.read_text(encoding="utf-8")
+        orig_right = right_file.read_text(encoding="utf-8")
+    
+        async def _run() -> None:
+            app = _make_app(tmp_path, work)
+            async with app.run_test(size=(150, 44)) as pilot:
+                screen = await _open_compare_via_picker(pilot, app, left_file, right_file)
+                file_view = screen.query_one("#cmp-file-view")
+                await _wait_until(
+                    pilot,
+                    lambda: file_view.diff_result is not None
+                    and file_view.view_mode == "split",
+                    desc="Split text file diff to load",
+                )
+                assert file_view.current_hunk_id() == 1
+                first_diff = file_view.diff_result
+    
+                # Trigger > -> HunkCopyConfirmModal opens WITHOUT writing
+                await pilot.press(">")
+                await _wait_until(
+                    pilot,
+                    lambda: isinstance(app.screen, HunkCopyConfirmModal),
+                    desc="HunkCopyConfirmModal to open on >",
+                )
+                modal = app.screen
+                assert modal.focused is not None and modal.focused.id == "cmp-hunk-confirm"
+                assert right_file.read_text(encoding="utf-8") == orig_right
+    
+                # Cancel writes zero bytes and keeps modified == False
+                await pilot.click("#cmp-hunk-cancel")
+                await _wait_until(
+                    pilot,
+                    lambda: isinstance(app.screen, CompareScreen),
+                    desc="HunkCopyConfirmModal to dismiss on Cancel",
+                )
+                assert right_file.read_text(encoding="utf-8") == orig_right
+                assert left_file.read_text(encoding="utf-8") == orig_left
+                assert screen.modified is False
+    
+                # Trigger > again and Confirm -> splices ONLY Hunk 1 L->R, re-diffs, sets modified=True
+                await pilot.press(">")
+                await _wait_until(
+                    pilot,
+                    lambda: isinstance(app.screen, HunkCopyConfirmModal),
+                    desc="HunkCopyConfirmModal to reopen on >",
+                )
+                await pilot.click("#cmp-hunk-confirm")
+                await _wait_until(
+                    pilot,
+                    lambda: isinstance(app.screen, CompareScreen)
+                    and file_view.diff_result is not first_diff,
+                    desc="re-diff after confirmed L->R hunk copy",
+                )
+                updated_right_lines = right_file.read_text(encoding="utf-8").splitlines()
+                assert updated_right_lines[0] == "alpha-left"
+                assert updated_right_lines[21] == "omega-right"  # Hunk 2 MUST stay untouched!
+                assert left_file.read_text(encoding="utf-8") == orig_left
+                assert screen.modified is True
+                assert len(file_view.diff_result.hunks) == 1
+    
+        asyncio.run(_run())
+    
+        # F-10: Esc during in-flight _hunk_busy MUST NOT dismiss CompareScreen with modified=False
+        import folio.compare_file as compare_file_mod
+        import folio.compare_screen as compare_screen_mod
+    
+        work2 = tmp_path / "work_hunk_busy"
+        work2.mkdir()
+        l2, r2 = _make_two_hunk_files(work2)
+        hunk_started = threading.Event()
+        hunk_release = threading.Event()
+        orig_apply = compare_file_mod.apply_hunk_copy
+    
+        def _gated_apply(*args: Any, **kwargs: Any) -> Any:
+            hunk_started.set()
+            hunk_release.wait(timeout=5.0)
+            return orig_apply(*args, **kwargs)
+    
+        orig_screen_apply = getattr(compare_screen_mod, "apply_hunk_copy", orig_apply)
+        compare_file_mod.apply_hunk_copy = _gated_apply
+        compare_screen_mod.apply_hunk_copy = _gated_apply
+    
+        async def _run_hunk_busy() -> None:
+            app = _make_app(tmp_path, work2)
+            async with app.run_test(size=(150, 44)) as pilot:
+                screen = await _open_compare_via_picker(pilot, app, l2, r2)
+                file_view = screen.query_one("#cmp-file-view")
+                await _wait_until(
+                    pilot,
+                    lambda: file_view.diff_result is not None and len(file_view.diff_result.hunks) == 2,
+                    desc="two-hunk file diff loaded for F-10",
+                )
+                await pilot.press(">")
+                await _wait_until(
+                    pilot,
+                    lambda: isinstance(app.screen, HunkCopyConfirmModal),
+                    desc="HunkCopyConfirmModal open for F-10",
+                )
+                await pilot.click("#cmp-hunk-confirm")
+                await _wait_until(
+                    pilot,
+                    lambda: hunk_started.is_set() and getattr(screen, "_hunk_busy", False),
+                    desc="in-flight hunk worker active for F-10",
+                )
+                await pilot.press("escape")
+                await pilot.pause(0.08)
+                assert isinstance(app.screen, CompareScreen), (
+                    "F-10: Esc dismissed CompareScreen while _hunk_busy was True"
+                )
+                hunk_release.set()
+                await _wait_until(
+                    pilot,
+                    lambda: not getattr(screen, "_hunk_busy", False) and screen.modified is True,
+                    desc="hunk worker finished and marked screen modified",
+                )
+    
+        try:
+>           asyncio.run(_run_hunk_busy())
+
+tests/test_v22_inc3_export_ui.py:1082: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+../../miniforge3/envs/deskenv/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+../../miniforge3/envs/deskenv/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../miniforge3/envs/deskenv/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def _run_hunk_busy() -> None:
+        app = _make_app(tmp_path, work2)
+        async with app.run_test(size=(150, 44)) as pilot:
+            screen = await _open_compare_via_picker(pilot, app, l2, r2)
+            file_view = screen.query_one("#cmp-file-view")
+            await _wait_until(
+                pilot,
+                lambda: file_view.diff_result is not None and len(file_view.diff_result.hunks) == 2,
+                desc="two-hunk file diff loaded for F-10",
+            )
+            await pilot.press(">")
+            await _wait_until(
+                pilot,
+                lambda: isinstance(app.screen, HunkCopyConfirmModal),
+                desc="HunkCopyConfirmModal open for F-10",
+            )
+            await pilot.click("#cmp-hunk-confirm")
+            await _wait_until(
+                pilot,
+                lambda: hunk_started.is_set() and getattr(screen, "_hunk_busy", False),
+                desc="in-flight hunk worker active for F-10",
+            )
+            await pilot.press("escape")
+            await pilot.pause(0.08)
+>           assert isinstance(app.screen, CompareScreen), (
+                "F-10: Esc dismissed CompareScreen while _hunk_busy was True"
+            )
+E           AssertionError: F-10: Esc dismissed CompareScreen while _hunk_busy was True
+E           assert False
+E            +  where False = isinstance(Screen(id='_default'), <class 'folio.compare_screen.CompareScreen'>)
+E            +    where Screen(id='_default') = FolioApp(title='FolioApp', classes={'-dark-mode', '-theme-corgi'}, pseudo_classes={'dark', 'focus'}).screen
+
+tests/test_v22_inc3_export_ui.py:1071: AssertionError
+_____________ test_cmpu_012_y_exports_and_copies_path_to_clipboard _____________
+
+tmp_path = PosixPath('/tmp/pytest-of-javiergranados/pytest-2622/test_cmpu_012_y_exports_and_co0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x734f0764c110>
+
+    def test_cmpu_012_y_exports_and_copies_path_to_clipboard(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """R-CMPU-012/4: Pressing y exports report and calls mocked copy_text_to_clipboard with output path."""
+        from folio.compare_screen import CompareExportModal, CompareScreen
+    
+        copied: list[str] = []
+    
+        def _record_copy(text: str, **_kwargs: Any) -> ActionResult:
+            copied.append(text)
+            return ActionResult(True, "Copied (test)", backend="mock")
+    
+        _patch_clipboard(monkeypatch, _record_copy)
+    
+        work = tmp_path / "work"
+        left = work / "left"
+        right = work / "right"
+        left.mkdir(parents=True)
+        right.mkdir(parents=True)
+        (left / "a.txt").write_text("one\n", encoding="utf-8")
+        (right / "a.txt").write_text("two_longer\n", encoding="utf-8")
+        out_path = tmp_path / "copied_report.md"
+    
+        async def _run() -> None:
+            app = _make_app(tmp_path, work)
+            async with app.run_test(size=(150, 44)) as pilot:
+                screen = await _open_compare_via_picker(pilot, app, left, right)
+                await _wait_folder_ready(pilot, screen, min_rows=1)
+    
+                await pilot.press("E")
+                await _wait_until(
+                    pilot,
+                    lambda: isinstance(app.screen, CompareExportModal),
+                    desc="CompareExportModal open before y export",
+                )
+                modal = app.screen
+                dismissed: list[Any] = []
+                orig_dismiss = modal.dismiss
+    
+                def _spy_dismiss(result: Any = None) -> Any:
+                    dismissed.append(result)
+                    return orig_dismiss(result)
+    
+                monkeypatch.setattr(modal, "dismiss", _spy_dismiss)
+    
+                await pilot.press("2")
+                modal.query_one("#cmp-export-path", Input).value = str(out_path)
+                await pilot.pause(0.03)
+    
+                # F-13: Esc while _exporting is True must NOT dismiss CompareExportModal prematurely
+                import folio.compare_export as compare_export_mod
+                import folio.compare_screen as compare_screen_mod
+    
+                exp_started = threading.Event()
+                exp_release = threading.Event()
+                orig_export = compare_export_mod.export_compare_report
+    
+                def _gated_export(*args: Any, **kwargs: Any) -> Any:
+                    exp_started.set()
+                    exp_release.wait(timeout=5.0)
+                    return orig_export(*args, **kwargs)
+    
+                monkeypatch.setattr(compare_screen_mod, "export_compare_report", _gated_export)
+                try:
+                    await pilot.press("y")
+                    await _wait_until(
+                        pilot,
+                        lambda: exp_started.is_set() and getattr(modal, "_exporting", False),
+                        desc="in-flight export started for F-13",
+                    )
+                    await pilot.press("escape")
+                    await pilot.pause(0.08)
+                    assert isinstance(app.screen, CompareExportModal), (
+                        "F-13: Esc dismissed CompareExportModal while export worker was active"
+                    )
+                finally:
+                    exp_release.set()
+    
+                await _wait_until(
+                    pilot,
+                    lambda: isinstance(app.screen, CompareScreen) and out_path.is_file(),
+                    desc="y export and modal dismissal",
+                )
+                assert len(dismissed) == 1
+                assert dismissed[0] is not None and dismissed[0].ok is True
+                assert len(copied) == 1
+                assert Path(copied[0]).resolve() == out_path.resolve()
+    
+>       asyncio.run(_run())
+
+tests/test_v22_inc3_export_ui.py:2091: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+../../miniforge3/envs/deskenv/lib/python3.12/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+../../miniforge3/envs/deskenv/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../miniforge3/envs/deskenv/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def _run() -> None:
+        app = _make_app(tmp_path, work)
+        async with app.run_test(size=(150, 44)) as pilot:
+            screen = await _open_compare_via_picker(pilot, app, left, right)
+            await _wait_folder_ready(pilot, screen, min_rows=1)
+    
+            await pilot.press("E")
+            await _wait_until(
+                pilot,
+                lambda: isinstance(app.screen, CompareExportModal),
+                desc="CompareExportModal open before y export",
+            )
+            modal = app.screen
+            dismissed: list[Any] = []
+            orig_dismiss = modal.dismiss
+    
+            def _spy_dismiss(result: Any = None) -> Any:
+                dismissed.append(result)
+                return orig_dismiss(result)
+    
+            monkeypatch.setattr(modal, "dismiss", _spy_dismiss)
+    
+            await pilot.press("2")
+            modal.query_one("#cmp-export-path", Input).value = str(out_path)
+            await pilot.pause(0.03)
+    
+            # F-13: Esc while _exporting is True must NOT dismiss CompareExportModal prematurely
+            import folio.compare_export as compare_export_mod
+            import folio.compare_screen as compare_screen_mod
+    
+            exp_started = threading.Event()
+            exp_release = threading.Event()
+            orig_export = compare_export_mod.export_compare_report
+    
+            def _gated_export(*args: Any, **kwargs: Any) -> Any:
+                exp_started.set()
+                exp_release.wait(timeout=5.0)
+                return orig_export(*args, **kwargs)
+    
+            monkeypatch.setattr(compare_screen_mod, "export_compare_report", _gated_export)
+            try:
+                await pilot.press("y")
+                await _wait_until(
+                    pilot,
+                    lambda: exp_started.is_set() and getattr(modal, "_exporting", False),
+                    desc="in-flight export started for F-13",
+                )
+                await pilot.press("escape")
+                await pilot.pause(0.08)
+>               assert isinstance(app.screen, CompareExportModal), (
+                    "F-13: Esc dismissed CompareExportModal while export worker was active"
+                )
+E               AssertionError: F-13: Esc dismissed CompareExportModal while export worker was active
+E               assert False
+E                +  where False = isinstance(CompareScreen(), <class 'folio.compare_screen.CompareExportModal'>)
+E                +    where CompareScreen() = FolioApp(title='FolioApp', classes={'-dark-mode', '-theme-corgi'}, pseudo_classes={'dark', 'focus'}).screen
+
+tests/test_v22_inc3_export_ui.py:2075: AssertionError
+=============================== warnings summary ===============================
+tests/test_v22_inc3_export_ui.py::test_cmpu_010_split_ltr_confirm_splices_only_selected_hunk_and_cancel_noop
+  /home/javiergranados/Github/folio/src/folio/compare_screen.py:2621: RuntimeWarning: coroutine 'App.call_from_thread.<locals>.run_callback' was never awaited
+    pass
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_v22_inc3_export_ui.py::test_cmpu_009_safe_subdir_and_execute_row_copy_symlink_proof
+FAILED tests/test_v22_inc3_export_ui.py::test_cmpu_010_split_ltr_confirm_splices_only_selected_hunk_and_cancel_noop
+FAILED tests/test_v22_inc3_export_ui.py::test_cmpu_012_y_exports_and_copies_path_to_clipboard
+================= 3 failed, 25 deselected, 1 warning in 2.62s ==================
