@@ -5357,8 +5357,6 @@ class FolioApp(App[None]):
                             clamped_w,
                             pal_snapshot,
                         )
-                        if plugin_dossier.error is not None:
-                            plugin_diags.append(plugin_dossier.error)
 
             pv: FilePreview | None = None
             if plugin_dossier is None or plugin_dossier.renderable is None:
@@ -5623,11 +5621,11 @@ class FolioApp(App[None]):
                 self._plugin_dossier_cache.clear()
             self._plugin_dossier_cache[ckey] = plugin_dossier
         for diag in message.plugin_diagnostics:
-            self._log_plugin_diagnostic(diag, context_key=f"explorer:{message.path}", dedupe=True)
+            self._log_plugin_diagnostic(diag, context_key=f"match:{message.path}", dedupe=True)
         if plugin_dossier is not None and plugin_dossier.error is not None:
             self._log_plugin_diagnostic(
                 plugin_dossier.error,
-                context_key=f"explorer:{message.path}",
+                context_key=f"dossier:{message.path}",
                 dedupe=True,
             )
         name, path, is_dir, size, modified, filetype, _is_link, grp, _existing, is_finder = (

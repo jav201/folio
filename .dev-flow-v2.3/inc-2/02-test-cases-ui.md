@@ -22,10 +22,10 @@
 | R-PLGU-004/4 | T-706, T-721 local symlink and Explorer Finder `FindHit` symlink (`is_link=False`) caught via `lstat` skip plugins with 0 calls | test_r_plgu_004_symlink_and_explorer_finder_lstat_skip | full |
 | R-PLGU-004/5 | T-706, T-721 local POSIX FIFO (`os.mkfifo`) returns `nonregular` and skips plugins with 0 calls without blocking | test_r_plgu_004_nonregular_fifo_file_skipped | full |
 | R-PLGU-004/6 | T-721 remote UNC network path returns `remote` with 0 `lstat` calls and denied/offline Workbench entries skip plugins | test_r_plgu_004_remote_unc_zero_stat_and_denied_offline_skip | full |
-| R-PLGU-004/7 | T-704, T-725 repeated refreshes deduplicate identical plugin diagnostics and `action_rescan` clears dedup state | test_r_plgu_004_deduplicated_diagnostic_logging_and_rescan_reset | full |
+| R-PLGU-004/7 | T-704, T-725 repeated Workbench refreshes and Explorer Big-Screen raising `matches()` deduplicate diagnostics to 1 log each and `action_rescan` clears dedup state | test_r_plgu_004_deduplicated_diagnostic_logging_and_rescan_reset | full |
 | R-PLGU-005/1 | T-712 pressing `I` on Workbench matching `.s19` pushes plugin `Screen` with read-only `MappingProxyType` palette | test_r_plgu_005_shortcut_launch_workbench_readonly_palette | full |
 | R-PLGU-005/2 | T-705, T-712 pressing `I` in Explorer `#explorer-right` and Dual Pane B `#pane-b` launches plugin `Screen` for active file | test_r_plgu_005_shortcut_launch_explorer_and_pane_b | full |
-| R-PLGU-005/3 | T-716, T-717 clicking rendered `[I] Inspect` chip on wrapped 106x24 CJK header launches plugin `Screen` while off-chip clicks no-op | test_r_plgu_005_wrapped_and_cjk_dossier_chip_click_launch | full |
+| R-PLGU-005/3 | T-716, T-717 short-to-tall scrollbar transition at 106x24 CJK header aligns `_inspect_chip_span`, ignores divider clicks, and launches on unscrolled and scrolled chip clicks | test_r_plgu_005_wrapped_and_cjk_dossier_chip_click_launch | full |
 | R-PLGU-005/4 | T-712 dismissing plugin screen with `None`, `False`, or `{"modified": False}` does not trigger rescan | test_r_plgu_005_unmodified_dismiss_skips_rescan | full |
 | R-PLGU-005/5 | T-712 dismissing plugin screen with `True` or `{"modified": True}` logs change notice and calls `action_rescan(force=True)` | test_r_plgu_005_modified_dismiss_triggers_forced_rescan | full |
 | R-PLGU-005/6 | T-712 dismissing plugin screen with hostile `Mapping` raising in `.get()` isolates cleanly without crashing or rescanning | test_r_plgu_005_hostile_dismiss_payload_isolated | full |
@@ -41,11 +41,11 @@
 | R-PLGU-007/6 | T-712, T-721 launching inspect on remote UNC path logs remote warning with 0 `lstat` and 0 opener calls | test_r_plgu_007_remote_unc_launch_warning_zero_lstat | full |
 | R-PLGU-007/7 | T-704, T-712 non-Screen return, `None` cancel, unknown `plugin_id`, and raising `open_screen()` isolate cleanly and log sanitized diagnostics | test_r_plgu_007_non_screen_none_unknown_and_opener_exception_isolated | full |
 | R-PLGU-007/8 | T-704, T-712 synchronous exception raised by `push_screen()` is caught and logged as sanitized error diagnostic | test_r_plgu_007_synchronous_push_screen_exception_isolated | full |
-| R-PLGU-008/1 | T-713 Command Palette lists one `Inspect with <label> (I)` per matching plugin plus general inspect entry with targeted plugin launch | test_r_plgu_008_palette_multi_plugin_and_general_entries | full |
+| R-PLGU-008/1 | T-713 Command Palette lists one `Inspect with <label> (I)` per matching plugin plus general inspect entry and live `Ctrl+P` selection launches targeted plugin | test_r_plgu_008_palette_multi_plugin_and_general_entries | full |
 | R-PLGU-008/2 | T-713 general inspect palette entry reflects zero-plugin and disabled registry status cues in help text | test_r_plgu_008_palette_zero_plugin_and_disabled_status_help | full |
 | R-PLGU-008/3 | T-727, T-728 hostile markup label `[bold][@click=app.quit]S19[/]` and filename `bad[/invalid].s19` render safely in live `CommandPalette` discover and search with 0 `MarkupError` and 0 `@click` spans | test_r_plgu_008_palette_hostile_markup_and_click_escaping_live | full |
 | R-PLGU-008/4 | T-713, T-721 symlink and FIFO targets omit matching plugin palette entries with 0 matcher calls | test_r_plgu_008_palette_omits_symlink_and_nonregular_targets | full |
-| R-PLGU-008/5 | T-712, T-713 explicit palette command callback launches plugin screen even when `#filter-input` had focus (`allow_input_focus=True`) | test_r_plgu_008_palette_explicit_launch_from_focused_input | full |
+| R-PLGU-008/5 | T-712, T-713 live `Ctrl+P` Command Palette selection while `#filter-input` has focus launches plugin screen cleanly (`allow_input_focus=True`) | test_r_plgu_008_palette_explicit_launch_from_focused_input | full |
 | R-PLGU-009/1 | T-718 zero-plugin enabled `QuickDock` renders no `PLG` line and stays within height budget | test_r_plgu_009_zero_plugin_quick_dock_silence | full |
 | R-PLGU-009/2 | T-718 loaded-plugin `QuickDock` renders sanitized `PLG N · ...` within height budget including ultra-compact `h=7` with drives keeping `_drive_spans` aligned | test_r_plgu_009_loaded_plugin_quick_dock_height_budget_and_h7 | full |
 | R-PLGU-009/3 | T-718 disabled-plugin `QuickDock` renders `PLG OFF` within height budget | test_r_plgu_009_disabled_plugin_quick_dock_line | full |

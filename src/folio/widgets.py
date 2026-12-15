@@ -1919,6 +1919,15 @@ class SecondaryFolderPane(Static):
         return out
 
 
+class _DossierBody(Static):
+    """Dossier body widget that reconciles plugin chip span when scrollbar or resize alters width."""
+
+    def on_resize(self, _event: events.Resize) -> None:
+        sync_fn = getattr(self.parent, "_sync_inspect_chip_span", None)
+        if callable(sync_fn):
+            self.call_after_refresh(sync_fn)
+
+
 class DossierInspector(VerticalScroll):
     """Right Live Dossier Inspector: 2x3 action chips, folder profile, streaming file preview."""
 
@@ -1937,12 +1946,56 @@ class DossierInspector(VerticalScroll):
         new_w = self.size.width
         prev_w = self._last_resize_width
         self._last_resize_width = new_w
+        if self._inspect_chip_span is not None:
+            self.call_after_refresh(self._sync_inspect_chip_span)
         if prev_w <= 0 or new_w <= 0 or new_w == prev_w:
             return
         app: FolioApp = self.app  # type: ignore[assignment]
         refresh_fn = getattr(app, "refresh_surfaces", None)
         if callable(refresh_fn) and app.is_running:
             app.call_after_refresh(refresh_fn)
+
+    def _sync_inspect_chip_span(self) -> None:
+        """Reconcile `_inspect_chip_span` against post-layout rendered strips (scrollbar/wrap safe)."""
+        if self._inspect_chip_span is None:
+            return
+        try:
+            if not self.display:
+                self._inspect_chip_span = None
+                return
+            body = self.query_one("#inspector-body", Static)
+            bw = body.content_size.width
+            bh = max(body.content_size.height, body.virtual_size.height)
+        except Exception:
+            return
+        if bw <= 0 or bh <= 0:
+            self._inspect_chip_span = None
+            return
+        for y in range(bh):
+            try:
+                strip = body.render_line(y)
+            except Exception:
+                break
+            x = 0
+            x0: int | None = None
+            x1: int = 0
+            for seg in strip:
+                seg_w = cell_len(seg.text)
+                st = seg.style
+                is_chip = bool(
+                    st is not None
+                    and getattr(st, "meta", None)
+                    and st.meta.get("folio_plugin_inspect") is True
+                )
+                if is_chip and seg_w > 0:
+                    if x0 is None:
+                        x0 = x
+                    x1 = x + seg_w
+                x += seg_w
+            if x0 is not None and x1 > x0:
+                self._inspect_chip_span = (y, x0, x1)
+                return
+        self._inspect_chip_span = None
 
     def action_explorer_open(self) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
@@ -1963,7 +2016,7 @@ class DossierInspector(VerticalScroll):
             app.query_one(target).focus()
 
     def compose(self) -> ComposeResult:
-        yield Static(id="inspector-body")
+        yield _DossierBody(id="inspector-body")
 
     def update_view(
         self,
@@ -1981,6 +2034,8 @@ class DossierInspector(VerticalScroll):
                 plugin_match=plugin_match,
             )
         )
+        if self._inspect_chip_span is not None:
+            self.call_after_refresh(self._sync_inspect_chip_span)
 
     def update_explorer_view(
         self,
@@ -2018,19 +2073,23 @@ class DossierInspector(VerticalScroll):
                 plugin_match=plugin_match,
             )
         )
+        if self._inspect_chip_span is not None:
+            self.call_after_refresh(self._sync_inspect_chip_span)
 
     def on_click(self, event: events.Click) -> None:
         if self._inspect_chip_span is None:
             return
         line_y, x0, x1 = self._inspect_chip_span
         style = getattr(event, "style", None)
-        meta_hit = bool(
-            style is not None
-            and getattr(style, "meta", None)
-            and style.meta.get("folio_plugin_inspect") is True
-        )
-        coord_hit = False
-        if not meta_hit:
+        if style is not None:
+            # Live Textual mouse clicks carry the rendered cell Style; trust the
+            # unforgeable chip metadata directly so off-chip cells never false-trigger.
+            hit = bool(
+                getattr(style, "meta", None)
+                and style.meta.get("folio_plugin_inspect") is True
+            )
+        else:
+            hit = False
             try:
                 body = self.query_one("#inspector-body", Static)
             except Exception:
@@ -2038,8 +2097,8 @@ class DossierInspector(VerticalScroll):
             if body is not None and hasattr(event, "get_content_offset"):
                 off = event.get_content_offset(body)
                 if off is not None and off.y == line_y and x0 <= off.x < x1:
-                    coord_hit = True
-        if meta_hit or coord_hit:
+                    hit = True
+        if hit:
             fn = getattr(self.app, "action_plugin_inspect", None)
             if callable(fn):
                 fn()

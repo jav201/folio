@@ -29,3 +29,33 @@ R-PLGU-009: KILLED
 R-PLGU-010: KILLED
     1 failed, 50 passed in 19.07s
 
+R-PLGU-001: KILLED
+    1 failed in 0.54s
+
+R-PLGU-002: KILLED
+    1 failed, 4 passed in 0.91s
+
+R-PLGU-003: KILLED
+    1 failed, 8 passed in 1.64s
+
+R-PLGU-004: KILLED
+    1 failed, 17 passed in 6.16s
+
+R-PLGU-005: KILLED
+    1 failed, 21 passed in 7.36s
+
+R-PLGU-006: KILLED
+    1 failed, 28 passed in 12.10s
+
+R-PLGU-007: KILLED
+    1 failed, 38 passed in 16.90s
+
+R-PLGU-008: KILLED
+    1 failed, 39 passed in 16.96s
+
+R-PLGU-009: KILLED
+    1 failed, 45 passed in 18.58s
+
+R-PLGU-010: KILLED
+    1 failed, 50 passed in 20.71s
+

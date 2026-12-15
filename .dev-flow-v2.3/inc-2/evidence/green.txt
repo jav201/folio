@@ -64,4 +64,4 @@ tests/test_v23_inc2_plugins_ui.py::test_r_plgu_010_keymap_sections_plugin_inspec
 tests/test_v23_inc2_plugins_ui.py::test_r_plgu_010_live_action_plugin_inspect_resolution PASSED [ 98%]
 tests/test_v23_inc2_plugins_ui.py::test_r_plgu_010_help_modal_renders_inspect_at_120x34_and_80x24 PASSED [100%]
 
-============================= 53 passed in 19.55s ==============================
+============================= 53 passed in 21.92s ==============================

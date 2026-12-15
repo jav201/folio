@@ -1540,6 +1540,41 @@ async def test_r_plgu_004_deduplicated_diagnostic_logging_and_rescan_reset(
         ]
         assert len(fault_logs_after) == 2
 
+    # Explorer Big-Screen selection with a raising matches() hook must log strictly once (F-9).
+    exp_root = tmp_path / "exp_dedupe"
+    exp_root.mkdir()
+    (exp_root / "bad_match.s19").write_text(_sample_s19_bytes(), encoding="utf-8")
+
+    def _boom_match(path: Path) -> bool:
+        raise RuntimeError("explorer matcher exploded")
+
+    bad_match_plug = _TestPlugin(
+        plugin_id="s19",
+        label="S19 Inspector",
+        match_fn=_boom_match,
+    )
+    app_exp = _make_app(
+        tmp_path,
+        exp_root,
+        explore=True,
+        layout_mode="big",
+        plugin_registry=_registry(_loaded(bad_match_plug)),
+    )
+    async with app_exp.run_test(size=(148, 36)) as pilot:
+        await _focus_explorer_file(pilot, app_exp, "bad_match.s19")
+        await _wait_until(
+            pilot,
+            lambda: "HEAD PREVIEW" in _dossier_plain(app_exp),
+            desc="Explorer built-in preview fallback after raising matcher",
+        )
+        await pilot.pause(0.1)
+        exp_match_logs = [
+            msg
+            for _ts, sev, msg in app_exp.event_log.entries
+            if sev == "error" and "explorer matcher exploded" in msg
+        ]
+        assert len(exp_match_logs) == 1, f"Expected single deduplicated Explorer matcher error, got {exp_match_logs!r}"
+
 
 # ===========================================================================
 # R-PLGU-005 — Full-screen plugin inspector launch and post-dismiss rescan
@@ -1640,15 +1675,26 @@ async def test_r_plgu_005_wrapped_and_cjk_dossier_chip_click_launch(
     """R-PLGU-005/3 (T-716, T-717): Clicking rendered `[I] Inspect` chip on wrapped 106x24 CJK header launches Screen."""
     nested = tmp_path / "very_long_nested_directory_name_to_force_header_wrap" / "subfolder_extra_width"
     nested.mkdir(parents=True)
+    short_txt = nested / "a_short.txt"
+    short_txt.write_text("hi\n", encoding="utf-8")
     cjk_file = nested / "ファームウェア_long_wrapped_テスト_0123456789.s19"
     cjk_file.write_text(_sample_s19_bytes(), encoding="utf-8")
 
-    plug = _TestPlugin(plugin_id="s19", label="固件解析器 S19")
+    tall_preview = Text("\n".join(f"S19 Row {i:02d}: 0x{0x08000000 + i * 16:08X}" for i in range(30)))
+    plug = _TestPlugin(
+        plugin_id="s19",
+        label="固件解析器 S19",
+        dossier_fn=lambda p, w, pal: tall_preview,
+    )
     app = _make_app(tmp_path, nested, plugin_registry=_registry(_loaded(plug)))
 
     async with app.run_test(size=(106, 24)) as pilot:
         await _wait_for_scan(pilot, app)
+        # Transition from short built-in preview (vscroll=False) to tall plugin preview (vscroll=True) (F-8).
+        await _select_tree_file(pilot, app, short_txt.name)
+        await pilot.pause(0.05)
         await _select_tree_file(pilot, app, cjk_file.name)
+        await pilot.pause(0.1)
 
         insp = app.query_one("#inspector", DossierInspector)
         body = _dossier_body(app)
@@ -1656,8 +1702,11 @@ async def test_r_plgu_005_wrapped_and_cjk_dossier_chip_click_launch(
         assert has_meta is True
         assert insp._inspect_chip_span == (vis_y, x0, x1)
 
-        # Off-chip click on row 0 is a no-op.
+        # Off-chip click on row 0 AND directly on the divider line (vis_y - 1) must be no-ops (F-8).
         await pilot.click(offset=(body.content_region.x + 1, body.content_region.y))
+        await pilot.pause(0.05)
+        assert len(app.screen_stack) == 1
+        await pilot.click(offset=(body.content_region.x + x0 + 1, body.content_region.y + vis_y - 1))
         await pilot.pause(0.05)
         assert len(app.screen_stack) == 1
 
@@ -1667,6 +1716,19 @@ async def test_r_plgu_005_wrapped_and_cjk_dossier_chip_click_launch(
         await pilot.click(offset=(click_x, click_y))
         await pilot.pause(0.05)
 
+        assert len(app.screen_stack) == 2
+        assert isinstance(app.screen, _InspectScreen)
+        assert app.screen.target_path == cjk_file
+        app.screen.dismiss(None)
+        await pilot.pause(0.05)
+        assert len(app.screen_stack) == 1
+
+        # Scrolled Dossier click also launches cleanly (T-717).
+        insp.scroll_to(y=2, animate=False)
+        await pilot.pause(0.05)
+        assert insp.scroll_y == 2
+        await pilot.click(offset=(insp.content_region.x + x0 + 1, insp.content_region.y + vis_y - 2))
+        await pilot.pause(0.05)
         assert len(app.screen_stack) == 2
         assert isinstance(app.screen, _InspectScreen)
         assert app.screen.target_path == cjk_file
@@ -2301,11 +2363,26 @@ async def test_r_plgu_008_palette_multi_plugin_and_general_entries(
         assert "firmware.s19" in by_title["Inspect with S19 Inspector (I)"][0]
         assert "hexview" in by_title["Inspect with Hex Viewer (I)"][0]
 
-        # Executing the second plugin's palette callback launches specifically `hexview`.
-        cb2 = by_title["Inspect with Hex Viewer (I)"][1]
-        assert callable(cb2)
-        cb2()
-        await pilot.pause(0.05)
+        # Executing the second plugin end-to-end through the live CommandPalette launches `hexview`.
+        await pilot.press("ctrl+p")
+        await _wait_until(
+            pilot,
+            lambda: isinstance(app.screen, CommandPalette),
+            desc="CommandPalette open for multi-plugin selection",
+        )
+        pal_inp = app.screen.query_one(Input)
+        pal_inp.value = "Inspect with Hex Viewer"
+        await _wait_until(
+            pilot,
+            lambda: app.screen.query_one(CommandList).option_count >= 1,
+            desc="CommandPalette filtered to Hex Viewer",
+        )
+        await pilot.press("enter")
+        await _wait_until(
+            pilot,
+            lambda: isinstance(app.screen, _InspectScreen),
+            desc="Hex Viewer screen launched from live CommandPalette",
+        )
 
         assert len(app.screen_stack) == 2
         assert isinstance(app.screen, _InspectScreen)
@@ -2490,15 +2567,29 @@ async def test_r_plgu_008_palette_explicit_launch_from_focused_input(
         assert len(app.screen_stack) == 1
 
         # ...but clearing the typed filter character while keeping focus on #filter-input
-        # and invoking the palette callback MUST launch (allow_input_focus=True).
+        # and selecting the entry end-to-end through live CommandPalette MUST launch (allow_input_focus=True).
         inp.value = ""
         await pilot.pause(0.05)
         assert app.focused is inp
-        items = FolioCommands(app.screen)._items()
-        cb = next(c for t, _, c in items if t == "Inspect with S19 Inspector (I)")
-        assert callable(cb)
-        cb()
-        await pilot.pause(0.05)
+        await pilot.press("ctrl+p")
+        await _wait_until(
+            pilot,
+            lambda: isinstance(app.screen, CommandPalette),
+            desc="CommandPalette open from focused Input",
+        )
+        pal_inp = app.screen.query_one(Input)
+        pal_inp.value = "Inspect with S19 Inspector"
+        await _wait_until(
+            pilot,
+            lambda: app.screen.query_one(CommandList).option_count >= 1,
+            desc="CommandPalette filtered to S19 Inspector",
+        )
+        await pilot.press("enter")
+        await _wait_until(
+            pilot,
+            lambda: isinstance(app.screen, _InspectScreen),
+            desc="Plugin screen launched via live CommandPalette from focused Input",
+        )
 
         assert len(app.screen_stack) == 2
         assert isinstance(app.screen, _InspectScreen)
