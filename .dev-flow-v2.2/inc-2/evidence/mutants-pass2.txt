@@ -1,0 +1,49 @@
+mutant-run: 16 mutant(s)
+R-CMPD-001: KILLED
+    1 failed in 0.29s
+
+R-CMPD-002: KILLED
+    1 failed, 5 passed in 0.32s
+
+R-CMPD-003: KILLED
+    1 failed, 9 passed in 0.31s
+
+R-CMPD-004: KILLED
+    1 failed, 15 passed in 0.35s
+
+R-CMPD-005: KILLED
+    1 failed, 22 passed in 0.31s
+
+R-CMPD-006: KILLED
+    1 failed, 28 passed in 0.35s
+
+R-CMPD-007: KILLED
+    1 failed, 33 passed in 0.35s
+
+R-CMPD-008: SURVIVED
+    89 passed in 0.45s
+
+R-CMPD-009: KILLED
+    1 failed, 48 passed in 0.39s
+
+R-CMPE-001: KILLED
+    1 failed, 54 passed in 0.41s
+
+R-CMPE-002: KILLED
+    1 failed, 58 passed in 0.42s
+
+R-CMPE-003: KILLED
+    1 failed, 63 passed in 0.42s
+
+R-CMPE-004: KILLED
+    1 failed, 67 passed in 0.42s
+
+R-CMPE-005: KILLED
+    1 failed, 77 passed in 0.43s
+
+R-CMPE-006: KILLED
+    1 failed, 52 passed in 0.41s
+
+R-CMPE-007: KILLED
+    1 failed, 83 passed in 0.46s
+
