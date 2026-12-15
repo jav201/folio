@@ -2,7 +2,7 @@
   "title": "folio v2.2 Fast Exportable Compare Tool — Round 7 Prototype Decision Board",
   "subtitle": "3 structurally distinct WinMerge / Beyond Compare replacements compared across 3 scenes × 2 pinned terminal sizes (150×44 desktop & 120×34 laptop), captured live in GNOME VTE truecolor. Pick one full option OR recombine individual surfaces.",
   "question": "Which option — or per-surface recombination (Folder Layout, File/Hex View, Export UX, Key Binding, Formats) — should we lock for folio v2.2 Compare Tool?",
-  "run_command": "PYTHONPATH=src /home/javiergranados/miniforge3/envs/deskenv/bin/python prototypes/compare-r7/folio_compare_proto.py",
+  "run_command": "PYTHONPATH=src python prototypes/compare-r7/folio_compare_proto.py",
   "variants": [
     {
       "id": "A",

@@ -74,20 +74,20 @@ class SearchHitRow:
 
 # --- Realistic Windows Corporate Network + Engineering Fixtures ---
 
-NET_ROOT = r"Z:\ZF_Powertrain_Share"
-ACTIVE_PROJECT = r"Z:\ZF_Powertrain_Share\EV_MOTOR_2026"
+NET_ROOT = r"Z:\Eng_Powertrain_Share"
+ACTIVE_PROJECT = r"Z:\Eng_Powertrain_Share\EV_MOTOR_2026"
 CLIPBOARD_PATH = r"D:\Releases\Q4_DELIVERABLE_V42\pkg"
 
 RECOMMENDED_PLACES: tuple[PlaceRow, ...] = (
-    PlaceRow("OneDrive - ZF", r"C:\Users\jav201\OneDrive - ZF\Calibration", "1D", "3m ago"),
-    PlaceRow("EV_MOTOR_2026", r"Z:\ZF_Powertrain_Share\EV_MOTOR_2026", "VS", "11m ago", is_net=True),
-    PlaceRow("Downloads", r"C:\Users\jav201\Downloads", "QA", "24m ago"),
-    PlaceRow("s19_app", r"C:\Users\jav201\Github\s19_app", "GIT", "1h ago"),
+    PlaceRow("OneDrive - Work", r"C:\Users\eng\OneDrive - Work\Calibration", "1D", "3m ago"),
+    PlaceRow("EV_MOTOR_2026", r"Z:\Eng_Powertrain_Share\EV_MOTOR_2026", "VS", "11m ago", is_net=True),
+    PlaceRow("Downloads", r"C:\Users\eng\Downloads", "QA", "24m ago"),
+    PlaceRow("s19_app", r"C:\Users\eng\Github\s19_app", "GIT", "1h ago"),
     PlaceRow("Q4_Bench_Drops", r"D:\Projects\Q4_Bench_Drops", "CD", "2h ago"),
 )
 
 DRIVE_ANCHORS: tuple[tuple[str, str, bool, bool], ...] = (
-    ("~", r"C:\Users\jav201", False, True),
+    ("~", r"C:\Users\eng", False, True),
     ("C:", r"C:\\", False, True),
     ("D:", r"D:\\", False, True),
     ("Z:", r"Z:\\", True, True),
@@ -142,7 +142,7 @@ MATCH_PREVIEW_LINES: tuple[tuple[int, str, bool], ...] = (
 )
 
 BASH_SESSION_LINES: tuple[tuple[str, str], ...] = (
-    ("prompt", "jav201@ZF-PC /z/ZF_Powertrain_Share/EV_MOTOR_2026 (main)"),
+    ("prompt", "eng@WORKSTATION /z/Eng_Powertrain_Share/EV_MOTOR_2026 (main)"),
     ("cmd", "$ grep -rn \"TORQUE_LIM_\" --include=\"*.a2l\" --include=\"*.h\" . | head -n 4"),
     ("hit", "./calibration/torque_map_v42.a2l:14:  /begin CHARACTERISTIC TORQUE_LIM_420"),
     ("hit", "./calibration/torque_map_v42.a2l:88:  PARAM_FLOOR = TORQUE_LIM_01"),
@@ -204,7 +204,7 @@ class TopBar(Static):
         }
         out.append(f" {opt_names[app.option]} ", style=f"bold {pal['ready']} on {pal['panel']}")
 
-        right = " [NET] Z:\\ZF_Powertrain_Share "
+        right = " [NET] Z:\\Eng_Powertrain_Share "
         used = len(out.plain)
         if w - used > len(right) + 1:
             out.append(" " * (w - used - len(right)))
@@ -226,7 +226,7 @@ class ActionStrip(Static):
         if app.scene == "search_regex":
             if app.option == "B":
                 out.append(" Ctrl+F ", style=f"bold {pal['ground']} on {pal['accent']}")
-                out.append(" Search Sheet open over Z:\\ZF_Powertrain_Share\\EV_MOTOR_2026  ", style=str(pal["dim"]))
+                out.append(" Search Sheet open over Z:\\Eng_Powertrain_Share\\EV_MOTOR_2026  ", style=str(pal["dim"]))
                 out.append("Esc closes sheet", style=str(pal["source"]))
                 return out
 
@@ -378,7 +378,7 @@ class LeftRailPane(Static):
             if not online:
                 out.append(f"  ⊘ {lbl} [NET] offline\n", style=LOCKED_INK)
             elif lbl == "Z:":
-                out.append(f"▸ {lbl} [NET] ZF_Share\n", style=f"bold {pal['accent']} on {pal['selected']}")
+                out.append(f"▸ {lbl} [NET] Eng_Share\n", style=f"bold {pal['accent']} on {pal['selected']}")
             else:
                 tag = " [NET]" if is_net else ""
                 out.append(f"  {lbl} {clip(raw, max(6, w - 12)).rstrip()}{tag}\n", style=str(pal["ink"]))
@@ -414,7 +414,7 @@ class FolderListPane(Static):
         # Line 1: Compact heading (never wraps)
         hdr_pre = "FOLDERS: "
         cnt_tag = f" ({len(ok_rows)} ok · {len(locked_rows)} locked)"
-        f_name = clip("ZF_Powertrain_Share", max(8, w - len(hdr_pre) - len(cnt_tag))).rstrip()
+        f_name = clip("Eng_Powertrain_Share", max(8, w - len(hdr_pre) - len(cnt_tag))).rstrip()
         out.append(hdr_pre, style=f"bold {pal['dim']}")
         out.append(f_name, style=f"bold {pal['source']}")
         out.append(cnt_tag + "\n", style=str(pal["dim"]))
@@ -655,7 +655,7 @@ class OptionBLockedNoticePane(Static):
         out.append(clip("LOCKED INSPECTOR (OPTION B)", w).rstrip() + "\n", style=f"bold {LOCKED_TAG}")
         out.append("─" * w + "\n", style=str(pal["track"]))
         out.append("⊘ IT_Admin_Only\n", style=f"bold {LOCKED_TAG}")
-        out.append(clip(r"Z:\ZF_Powertrain_Share\IT_Admin_Only", w).rstrip() + "\n\n", style=LOCKED_INK)
+        out.append(clip(r"Z:\Eng_Powertrain_Share\IT_Admin_Only", w).rstrip() + "\n\n", style=LOCKED_INK)
         out.append(" ACCESS DENIED ", style=f"bold {pal['ground']} on {pal['alert']}")
         out.append(" WinError 5\n\n", style=str(pal["dim"]))
         out.append(clip(" ->/↵   blocked (no crash)", w).rstrip() + "\n", style=str(pal["dim"]))
@@ -676,7 +676,7 @@ class OptionBSearchSheet(Static):
         pal = app.pal
         w = max(70, self.content_size.width or 110)
         out = Text(no_wrap=True, overflow="crop")
-        out.append(" SEARCH 2.0 SHEET · Z:\\ZF_Powertrain_Share\\EV_MOTOR_2026 ", style=f"bold {pal['accent']}")
+        out.append(" SEARCH 2.0 SHEET · Z:\\Eng_Powertrain_Share\\EV_MOTOR_2026 ", style=f"bold {pal['accent']}")
         out.append("  12 hits · 4 files · 18 ms (rg)\n", style=str(pal["source"]))
         out.append(" PATTERN: ", style=f"bold {pal['dim']}")
         out.append(" TORQUE_LIM_\\d+ ", style=f"bold {pal['ink']} on {pal['elevated']}")
@@ -721,7 +721,7 @@ class BashDrawerPane(Static):
         else:
             hdr = "BASH TERMINAL (Git Bash) "
             out.append(hdr, style=f"bold {pal['accent']}")
-            out.append("· /z/ZF_Powertrain_Share/EV_MOTOR_2026 ", style=str(pal["source"]))
+            out.append("· /z/Eng_Powertrain_Share/EV_MOTOR_2026 ", style=str(pal["source"]))
             if w >= 84:
                 out.append("│ sync:ON │ Alt+! fullscreen · ^C stop · Alt+Y copy", style=str(pal["dim"]))
             out.append("\n")
@@ -1064,11 +1064,11 @@ class RevampProtoApp(App[None]):
         status = Text(no_wrap=True, overflow="crop")
         status.append(" LOG · ", style=f"bold {self.pal['accent']}")
         if sc == "places_net":
-            status.append("Probed Z:\\ZF_Powertrain_Share (SMB 14 ms) · 3 ACL-restricted + 1 offline folder grayed out", style=str(self.pal["ink"]))
+            status.append("Probed Z:\\Eng_Powertrain_Share (SMB 14 ms) · 3 ACL-restricted + 1 offline folder grayed out", style=str(self.pal["ink"]))
         elif sc == "search_regex":
             status.append("Content Regex 'TORQUE_LIM_\\d+' (ext:a2l,c,h) · 12 hits in 4 files (18 ms via rg) · 3 locked dirs skipped", style=str(self.pal["ink"]))
         else:
-            status.append("Git Bash attached · cwd synced to /z/ZF_Powertrain_Share/EV_MOTOR_2026 · Alt+! for full interactive shell", style=str(self.pal["ink"]))
+            status.append("Git Bash attached · cwd synced to /z/Eng_Powertrain_Share/EV_MOTOR_2026 · Alt+! for full interactive shell", style=str(self.pal["ink"]))
         status_line.update(status)
 
         for wid in ("#top-bar", "#action-strip", "#dock-c", "#left-rail", "#b-launchpad", "#b-locked-notice", "#opt-b-sheet-hdr", "#folder-col", "#files-col", "#dossier-col", "#bash-right", "#bash-bottom", "#legend"):
