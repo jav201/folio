@@ -2201,8 +2201,15 @@ class DossierInspector(VerticalScroll):
         if preview is None:
             out.append("Preview pending…\n", style=str(pal["dim"]))
             return
-        if preview.kind in {"error", "encrypted", "link", "empty"}:
-            tone = str(pal["alert"] if preview.kind in {"error", "encrypted"} else pal["warn"] if preview.kind == "link" else pal["dim"])
+        if preview.kind in {"error", "encrypted", "link", "empty", "cloud"}:
+            if preview.kind in {"error", "encrypted"}:
+                tone = str(pal["alert"])
+            elif preview.kind == "link":
+                tone = str(pal["warn"])
+            elif preview.kind == "cloud":
+                tone = str(pal["source"])
+            else:
+                tone = str(pal["dim"])
             out.append(f"{preview.note}\n", style=f"bold {tone}")
             return
         if preview.kind == "binary":

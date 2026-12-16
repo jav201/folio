@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 import argparse
+import ntpath
 import os
+import posixpath
 import re
 import stat
 import subprocess
 import threading
 import time
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from types import MappingProxyType
@@ -76,12 +78,17 @@ from folio.explorer_widgets import ExplorerFilesFinderPane, MillerCurrentPane, M
 from folio.fs_safe import (
     AccessState,
     PathHealthCache,
+    is_denied_error,
+    is_link_reparse_stat,
     is_network_path,
+    is_safe_traversable_dir_stat,
+    is_unhydrated_cloud_stat,
     is_valid_path_input,
     probe_dir_access,
     safe_is_dir,
     safe_resolve,
     safe_stat,
+    strip_local_extended_prefix,
     to_native_path,
 )
 from folio.fs_watch import (
@@ -421,13 +428,65 @@ def _safe_norm_key(path: str) -> str:
         return ""
 
 
+MAX_EXPANDED_ROOTS: int = 64
+MAX_EXPANDED_PER_ROOT: int = 512
+
+
+def _looks_windows_path_key(path: str) -> bool:
+    if path.startswith("\\\\"):
+        return True
+    return len(path) >= 2 and path[1] == ":" and path[0].isascii() and path[0].isalpha()
+
+
+def _is_descendant_path_key(candidate_key: str, root_key: str) -> bool:
+    """Return True iff `candidate_key` equals or is a boundary-safe descendant of `root_key`."""
+    if not isinstance(candidate_key, str) or not isinstance(root_key, str):
+        return False
+    if not is_valid_path_input(candidate_key) or not is_valid_path_input(root_key):
+        return False
+    use_nt = (
+        os.name == "nt"
+        or _looks_windows_path_key(candidate_key)
+        or _looks_windows_path_key(root_key)
+    )
+    try:
+        if use_nt:
+            r = ntpath.normpath(ntpath.normcase(root_key)).casefold()
+            c = ntpath.normpath(ntpath.normcase(candidate_key)).casefold()
+            r_drv, r_tail = ntpath.splitdrive(r)
+            if r_drv.startswith("\\\\") and not r_tail:
+                r = r_drv + "\\"
+            c_drv, c_tail = ntpath.splitdrive(c)
+            if c_drv.startswith("\\\\") and not c_tail:
+                c = c_drv + "\\"
+            return ntpath.commonpath((r, c)) == r
+        r = os.path.normcase(posixpath.normpath(root_key))
+        c = os.path.normcase(posixpath.normpath(candidate_key))
+        return posixpath.commonpath((r, c)) == r
+    except (ValueError, OSError):
+        return False
+
+
+def _cap_expanded_keys(root_key: str, keys: Iterable[str]) -> set[str]:
+    """Keep `root_key` plus up to MAX_EXPANDED_PER_ROOT - 1 sorted valid descendant keys."""
+    descendants = sorted(
+        {
+            k
+            for k in keys
+            if k != root_key and _is_descendant_path_key(k, root_key)
+        }
+    )
+    limit = max(0, MAX_EXPANDED_PER_ROOT - 1)
+    return {root_key} | set(descendants[:limit])
+
+
 def _probe_local_regular_file(
     path: str,
     *,
     is_dir: bool = False,
     is_link: bool = False,
-) -> Literal["ok", "empty", "dir", "link", "remote", "nonregular"]:
-    """Validate path before any plugin hook without ever stating remote network paths."""
+) -> Literal["ok", "empty", "dir", "link", "remote", "nonregular", "cloud"]:
+    """Validate path before any plugin hook without stating remote paths or hydrating cloud files."""
     if not path or not is_valid_path_input(path):
         return "empty"
     if is_network_path(path):
@@ -436,21 +495,20 @@ def _probe_local_regular_file(
         return "link"
     if is_dir:
         return "dir"
-    native = to_native_path(path)
-    if not native:
-        return "empty"
-    try:
-        if os.path.islink(native):
-            return "link"
-        st = os.lstat(native)
-    except OSError:
+    st = safe_stat(path, follow_symlinks=False)
+    if st is None:
         return "nonregular"
-    if stat.S_ISLNK(st.st_mode):
+    if is_link_reparse_stat(st):
         return "link"
-    if stat.S_ISDIR(st.st_mode):
-        return "dir"
-    if not stat.S_ISREG(st.st_mode):
+    mode = getattr(st, "st_mode", None)
+    if not (isinstance(mode, int) and not isinstance(mode, bool) and 0 <= mode <= 0xFFFFFFFF):
         return "nonregular"
+    if stat.S_ISDIR(mode):
+        return "dir"
+    if not stat.S_ISREG(mode):
+        return "nonregular"
+    if is_unhydrated_cloud_stat(st):
+        return "cloud"
     return "ok"
 
 
@@ -613,9 +671,6 @@ def _step_accessible_places_index(
     return cur_idx if (0 <= cur_idx < n and items[cur_idx][4] == "ok") else first_ok
 
 
-_COMPARE_REPARSE_ATTR: int = 0x0400
-
-
 def _coerce_path_str(path: object) -> str:
     if isinstance(path, str):
         return path
@@ -627,21 +682,15 @@ def _coerce_path_str(path: object) -> str:
 
 
 def _classify_compare_target(path: object) -> str | None:
-    """Classify a live path as ``'folder'`` or ``'file'`` without following symlinks."""
+    """Classify a live path as ``'folder'`` or ``'file'`` without following symlinks or link reparse points."""
     raw = _coerce_path_str(path)
     if not raw or not is_valid_path_input(raw):
         return None
     st = safe_stat(raw, follow_symlinks=False)
-    if st is None:
+    if st is None or is_link_reparse_stat(st):
         return None
-    attrs = getattr(st, "st_file_attributes", 0)
-    try:
-        if int(attrs or 0) & _COMPARE_REPARSE_ATTR:
-            return None
-    except (TypeError, ValueError):
-        pass
-    mode = st.st_mode
-    if stat.S_ISLNK(mode):
+    mode = getattr(st, "st_mode", None)
+    if not (isinstance(mode, int) and not isinstance(mode, bool) and 0 <= mode <= 0xFFFFFFFF):
         return None
     if stat.S_ISDIR(mode):
         return "folder"
@@ -1166,6 +1215,7 @@ class FolioApp(App[None]):
         self.nodes_by_key: dict[str, Entry] = {}
         self.parents_by_key: dict[str, str | None] = {}
         self.expanded: set[str] = set()
+        self._expanded_by_root: dict[str, set[str]] = {}
         self.sort_mode = saved_sort if saved_sort in SORT_MODES else "name_asc"
         self.filter_query = ""
         self.search_input_mode = "name"  # "name" | "content"
@@ -1668,13 +1718,23 @@ class FolioApp(App[None]):
         if not is_watchable_local_dir(path, health_cache=self.health_cache):
             return None
         target_st = safe_stat(path, follow_symlinks=False)
-        if target_st is None or not stat.S_ISDIR(target_st.st_mode):
-            return None
-        if bool(getattr(target_st, "st_file_attributes", 0) & 0x0400):
+        if not is_safe_traversable_dir_stat(target_st):
             return None
         native = to_native_path(path)
         if not native:
             return None
+
+        def _open_scandir(target: str):
+            try:
+                return os.scandir(target)
+            except OSError as exc:
+                if is_denied_error(exc):
+                    raise
+                plain = strip_local_extended_prefix(target)
+                if not plain:
+                    raise
+                return os.scandir(plain)
+
         entries: list[EntryMetadata] = []
         child_dirs = 0
         direct_files = 0
@@ -1682,47 +1742,77 @@ class FolioApp(App[None]):
         entry_issues = 0
         buckets: Counter[str] = Counter()
         try:
-            with os.scandir(native) as iterator:
+            with _open_scandir(native) as iterator:
                 for item in iterator:
                     if len(entries) >= DEFAULT_WATCH_MAX_ENTRIES:
                         return None
                     entry_path = os.path.join(path, item.name)
                     error: str | None = None
                     meta = None
+                    is_link = False
+                    is_dir = False
                     try:
-                        is_junction_fn = getattr(item, "is_junction", None)
-                        is_link = item.is_symlink() or (callable(is_junction_fn) and bool(is_junction_fn()))
-                        is_dir = item.is_dir(follow_symlinks=False) and not is_link
-                        meta = item.stat(follow_symlinks=False)
-                        reparse = bool(getattr(meta, "st_file_attributes", 0) & 0x0400)
-                        is_link = is_link or reparse
-                        is_dir = is_dir and not reparse
-                    except PermissionError as exc:
-                        error = f"Access denied: {exc}"
-                        is_dir = False
-                        is_link = False
+                        is_link = bool(item.is_symlink())
+                        if not is_link:
+                            is_junction_fn = getattr(item, "is_junction", None)
+                            if callable(is_junction_fn) and is_junction_fn():
+                                is_link = True
+                        is_dir = (not is_link) and bool(item.is_dir(follow_symlinks=False))
                     except OSError as exc:
-                        error = f"Metadata unavailable: {exc}"
+                        if is_denied_error(exc):
+                            error = f"Access denied: {exc}"
+                        else:
+                            error = f"Metadata unavailable: {exc}"
                         is_dir = False
-                        is_link = False
+
+                    if error is None:
+                        try:
+                            meta = item.stat(follow_symlinks=False)
+                        except OSError as exc:
+                            if is_denied_error(exc):
+                                error = f"Access denied: {exc}"
+                                is_dir = False
+                            else:
+                                meta = safe_stat(entry_path, follow_symlinks=False)
+                                if meta is None:
+                                    error = f"Metadata unavailable: {exc}"
+                                    is_dir = False
+
+                    if meta is not None:
+                        reparse_link = is_link_reparse_stat(meta)
+                        is_link = is_link or reparse_link
+                        if is_dir:
+                            if getattr(meta, "st_mode", None) is not None:
+                                is_dir = (not is_link) and is_safe_traversable_dir_stat(meta)
+                            else:
+                                is_dir = not is_link
+                    elif error is None:
+                        error = "Metadata unavailable"
+                        is_dir = False
+
+                    if error:
+                        entry_issues += 1
+
+                    st_size = getattr(meta, "st_size", None) if meta is not None else None
+                    st_mtime = getattr(meta, "st_mtime", None) if meta is not None else None
+                    st_ctime = getattr(meta, "st_ctime", None) if meta is not None else None
+
                     if is_dir:
                         child_dirs += 1
                     else:
                         direct_files += 1
-                        if meta is not None:
-                            direct_bytes += meta.st_size
+                        if st_size is not None:
+                            direct_bytes += st_size
                         _, bucket = classify_suffix(item.name, is_dir=False, is_link=is_link)
                         buckets[bucket] += 1
-                        if error:
-                            entry_issues += 1
                     entries.append(
                         EntryMetadata(
                             path=entry_path,
                             name=item.name,
                             is_dir=is_dir,
-                            size=(meta.st_size if meta is not None and not is_dir else (0 if is_dir else None)),
-                            modified=meta.st_mtime if meta is not None else None,
-                            created=meta.st_ctime if meta is not None else None,
+                            size=(0 if is_dir else st_size),
+                            modified=st_mtime,
+                            created=st_ctime,
                             error=error,
                             is_link=is_link,
                         )
@@ -2784,6 +2874,71 @@ class FolioApp(App[None]):
             self._log_plugin_diagnostic(res.error, context_key=f"dossier:{path}", dedupe=True)
         return res, loaded
 
+    def _save_expanded_state(self) -> None:
+        """Snapshot valid descendant expanded keys for the active root into LRU-bounded cache."""
+        if self.root is None:
+            return
+        root_key = self.root.uid
+        if not is_valid_path_input(root_key):
+            return
+        snapshot = _cap_expanded_keys(root_key, self.expanded)
+        self._expanded_by_root.pop(root_key, None)
+        self._expanded_by_root[root_key] = snapshot
+        while len(self._expanded_by_root) > MAX_EXPANDED_ROOTS:
+            oldest_key = next(iter(self._expanded_by_root))
+            self._expanded_by_root.pop(oldest_key, None)
+
+    def _restore_expanded_state(
+        self,
+        target_root_key: str,
+        prev_root_key: str | None,
+        prev_expanded: set[str],
+    ) -> set[str]:
+        """Restore expanded keys for `target_root_key` with LRU refresh and subtree continuity."""
+        if not is_valid_path_input(target_root_key):
+            return set()
+        cached_raw = self._expanded_by_root.pop(target_root_key, None)
+        if cached_raw is not None:
+            self._expanded_by_root[target_root_key] = cached_raw
+            cached: set[str] = set(cached_raw)
+        else:
+            cached = set()
+
+        departing_child = bool(
+            prev_root_key
+            and prev_root_key != target_root_key
+            and _is_descendant_path_key(prev_root_key, target_root_key)
+            and not _is_descendant_path_key(target_root_key, prev_root_key)
+        )
+        if departing_child and prev_root_key is not None:
+            cached = {k for k in cached if not _is_descendant_path_key(k, prev_root_key)}
+
+        merged: set[str] = set(cached)
+        for k in prev_expanded:
+            if _is_descendant_path_key(k, target_root_key):
+                merged.add(k)
+
+        return _cap_expanded_keys(target_root_key, merged)
+
+    def _prune_expanded_for_current_root(self) -> None:
+        """Prune vanished/non-folder keys from `self.expanded` after a healthy scan and sync cache."""
+        if self.root is None:
+            return
+        if self.root.state in {"denied", "offline"} or bool(self.root.issue):
+            return
+        root_key = self.root.uid
+        if not is_valid_path_input(root_key):
+            return
+        kept: set[str] = {root_key}
+        for key in self.expanded:
+            if key == root_key:
+                continue
+            node = self.nodes_by_key.get(key)
+            if node is not None and node.kind == "folder" and _is_descendant_path_key(key, root_key):
+                kept.add(key)
+        self.expanded = _cap_expanded_keys(root_key, kept)
+        self._save_expanded_state()
+
     def load_folder(self, path: str | None) -> None:
         if not path:
             return
@@ -2809,6 +2964,10 @@ class FolioApp(App[None]):
         if self.active_scanner is not None:
             self.active_scanner.cancel()
         self.scan_generation += 1
+        prev_root_key = self.root.uid if self.root is not None else None
+        prev_expanded = set(self.expanded)
+        self._save_expanded_state()
+
         key = norm_key(resolved)
         st = safe_stat(resolved, follow_symlinks=True)
         mtime = st.st_mtime if st is not None else None
@@ -2829,7 +2988,7 @@ class FolioApp(App[None]):
         )
         self.nodes_by_key = {key: self.root}
         self.parents_by_key = {key: None}
-        self.expanded = {key}
+        self.expanded = self._restore_expanded_state(key, prev_root_key, prev_expanded)
         self._record_nav_visit("workbench", resolved)
         self._clear_content_search(reset_sort=True)
         self.filter_query = ""
@@ -2890,20 +3049,87 @@ class FolioApp(App[None]):
             return
         if isinstance(ev, ScanFinished):
             if not ev.cancelled:
+                root_unhealthy = self.root.state in {"denied", "offline"} or bool(self.root.issue)
                 finalize_scan_tree(self.nodes_by_key, self.scan_generation)
+                if not root_unhealthy:
+                    self._prune_expanded_for_current_root()
             self.scan_running = False
             self.active_scanner = None
             self.scan_dirs = ev.scanned_directories
             self.scan_found = ev.discovered_directories
             self.scan_issues = ev.issues
-            tree.rebuild(preserve=True)
+
+            pending_want_key = ""
             if self._pending_workbench_select_path:
-                want_key = norm_key(self._pending_workbench_select_path)
-                for idx, (entry, _depth, _sib_max) in enumerate(tree.rows):
-                    if norm_key(entry.path) == want_key:
-                        tree.cursor = idx
-                        break
+                pending_raw = self._pending_workbench_select_path
                 self._pending_workbench_select_path = ""
+                want_key = _safe_norm_key(pending_raw)
+                root_key = self.root.uid
+                if want_key and _is_descendant_path_key(want_key, root_key):
+                    pending_want_key = want_key
+                    pending_ancestors: list[str] = []
+                    seen: set[str] = set()
+                    anc = self.parents_by_key.get(want_key)
+                    if anc is None and want_key in self.nodes_by_key and want_key != root_key:
+                        cur = os.path.dirname(want_key)
+                        while cur and cur not in seen and _is_descendant_path_key(cur, root_key):
+                            seen.add(cur)
+                            anc_node = self.nodes_by_key.get(cur)
+                            if anc_node is not None and anc_node.kind == "folder":
+                                pending_ancestors.append(cur)
+                            if cur == root_key:
+                                break
+                            nxt = os.path.dirname(cur)
+                            if nxt == cur:
+                                break
+                            cur = nxt
+                    else:
+                        while anc is not None and anc not in seen:
+                            seen.add(anc)
+                            anc_node = self.nodes_by_key.get(anc)
+                            if (
+                                anc_node is not None
+                                and anc_node.kind == "folder"
+                                and _is_descendant_path_key(anc, root_key)
+                            ):
+                                pending_ancestors.append(anc)
+                            if anc == root_key:
+                                break
+                            anc = self.parents_by_key.get(anc)
+                    if pending_ancestors:
+                        added = False
+                        for anc_key in pending_ancestors:
+                            if anc_key not in self.expanded:
+                                self.expanded.add(anc_key)
+                                added = True
+                        if added:
+                            if len(self.expanded) > MAX_EXPANDED_PER_ROOT:
+                                priority = {root_key} | set(pending_ancestors)
+                                extras = sorted(
+                                    k
+                                    for k in self.expanded
+                                    if k not in priority and _is_descendant_path_key(k, root_key)
+                                )
+                                keep_n = max(0, MAX_EXPANDED_PER_ROOT - len(priority))
+                                if len(priority) > MAX_EXPANDED_PER_ROOT:
+                                    keep_anc = sorted(k for k in priority if k != root_key)[: MAX_EXPANDED_PER_ROOT - 1]
+                                    self.expanded = {root_key} | set(keep_anc)
+                                else:
+                                    self.expanded = priority | set(extras[:keep_n])
+                            if (
+                                not ev.cancelled
+                                and self.root.state not in {"denied", "offline"}
+                                and not self.root.issue
+                            ):
+                                self._save_expanded_state()
+
+            tree.rebuild(preserve=True)
+            if pending_want_key:
+                for idx, (entry, _depth, _sib_max) in enumerate(tree.rows):
+                    if _safe_norm_key(entry.path) == pending_want_key:
+                        tree.cursor = idx
+                        tree.refresh()
+                        break
             self.refresh_surfaces()
             if not ev.cancelled:
                 self.log_event(
@@ -5007,6 +5233,7 @@ class FolioApp(App[None]):
             return
         inp = self.query_one("#filter-input", Input)
         if self.view_mode == "workbench":
+            self._save_expanded_state()
             try:
                 self.query_one("#tree", FolioTree).clear_visual_mode()
             except Exception:
@@ -5168,9 +5395,10 @@ class FolioApp(App[None]):
             )
         else:
             preview = read_file_preview(path, is_link=is_link)
-        if len(self._preview_cache) > 64:
-            self._preview_cache.clear()
-        self._preview_cache[cache_key] = preview
+        if preview.kind != "cloud":
+            if len(self._preview_cache) > 64:
+                self._preview_cache.clear()
+            self._preview_cache[cache_key] = preview
         return preview
 
     def _preview_for(self, entry: Entry | None) -> FilePreview | None:
@@ -5374,9 +5602,10 @@ class FolioApp(App[None]):
                     )
                 else:
                     pv = read_file_preview(path, is_link=is_link)
-                if len(self._preview_cache) > 64:
-                    self._preview_cache.clear()
-                self._preview_cache[(path, modified, size, tall, hex_w)] = pv
+                if pv.kind != "cloud":
+                    if len(self._preview_cache) > 64:
+                        self._preview_cache.clear()
+                    self._preview_cache[(path, modified, size, tall, hex_w)] = pv
 
             self.post_message(
                 ExplorerPreviewMessage(
@@ -6874,8 +7103,17 @@ class FolioApp(App[None]):
         if status == "remote":
             self.log_event("Plugin inspect skipped on remote network path", severity="warning")
             return
+        if status == "cloud":
+            self.log_event(
+                "Cloud-only file (OneDrive/SharePoint) · open it first (e) to download before plugin inspect",
+                severity="information",
+            )
+            return
         if status == "nonregular":
             self.log_event("Plugin inspect skipped on non-regular or inaccessible file", severity="warning")
+            return
+        if status != "ok":
+            self.log_event("Plugin inspect skipped on unavailable file", severity="warning")
             return
 
         if plugin_id is not None:
