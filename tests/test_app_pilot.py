@@ -165,8 +165,15 @@ async def test_pilot_copy_move_rename_and_new_folder_real_disk(tmp_path: Path):
         tree.cursor = next(i for i, (e, _, _) in enumerate(tree.rows) if e.name == "torque_map.a2l")
         app.refresh_surfaces()
 
-        # 1. COPY via `c` -> OperationReviewModal -> Alt+C commits KEEP BOTH
+        # 1. COPY via `c` stages clipboard -> jump to proj_b [2] -> Paste `v` triggers collision OperationReviewModal -> Alt+C commits KEEP BOTH
         await pilot.press("c")
+        await pilot.pause()
+        assert app._file_clipboard is not None and app._file_clipboard[0] == "COPY"
+        await pilot.press("2")
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        await pilot.press("v")
         await pilot.pause()
         await pilot.press("alt+c")
         await pilot.pause()
@@ -174,6 +181,12 @@ async def test_pilot_copy_move_rename_and_new_folder_real_disk(tmp_path: Path):
         await pilot.pause()
         assert (proj_b / "torque_map.a2l").read_text(encoding="utf-8") == "EXISTING\n"
         assert (proj_b / "torque_map - copy.a2l").exists()
+        await pilot.press("escape")  # clear COPY clipboard
+        await pilot.press("1")  # return to proj_a (calibration stays expanded!)
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        tree = app.query_one("#tree", FolioTree)
 
         # 2. RENAME baseline.csv -> renamed.csv via `R`
         tree.cursor = next(i for i, (e, _, _) in enumerate(tree.rows) if e.name == "baseline.csv")
@@ -188,20 +201,30 @@ async def test_pilot_copy_move_rename_and_new_folder_real_disk(tmp_path: Path):
         assert (proj_a / "calibration" / "renamed.csv").exists()
         assert not (proj_a / "calibration" / "baseline.csv").exists()
 
-        # 3. MOVE renamed.csv -> proj_b via `m` -> Alt+C
+        # 3. CUT renamed.csv via `m` -> jump to proj_b [2] -> instant Paste `v` (0 collisions, 0 modals!)
         tree.cursor = next(i for i, (e, _, _) in enumerate(tree.rows) if e.name == "renamed.csv")
         await pilot.press("space")
         await pilot.pause()
         assert app.marked.count == 1
         await pilot.press("m")
         await pilot.pause()
-        await pilot.press("alt+c")
+        assert app._file_clipboard is not None and app._file_clipboard[0] == "CUT"
+        await pilot.press("2")
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        await pilot.press("v")
         await pilot.pause()
         await app.workers.wait_for_complete()
         await pilot.pause()
         assert (proj_b / "renamed.csv").exists()
         assert not (proj_a / "calibration" / "renamed.csv").exists()
         assert app.marked.count == 0
+        assert app._file_clipboard is None
+        await pilot.press("1")
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
 
         # 4. NEW FOLDER via `N`
         await pilot.press("N")
@@ -294,15 +317,18 @@ async def test_pilot_option1_group_switcher_hub_and_recent_dests(tmp_path: Path)
         await pilot.press("escape")
         await pilot.pause()
 
-        # Copy a file from proj_b to proj_a -> records proj_a as a remembered recent destination!
+        # Copy a file from proj_b to proj_a via clipboard -> records proj_a as a remembered recent destination!
         tree = app.query_one("#tree", FolioTree)
         tree.cursor = next(i for i, (e, _, _) in enumerate(tree.rows) if e.name == "release_notes.md")
         app.refresh_surfaces()
         await pilot.press("c")
         await pilot.pause()
-        app.screen.query_one("#op-dest").value = str(proj_a)
+        assert app._file_clipboard is not None and app._file_clipboard[0] == "COPY"
+        app.load_folder(str(proj_a))
         await pilot.pause()
-        await pilot.press("alt+c")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        await pilot.press("v")
         await pilot.pause()
         await app.workers.wait_for_complete()
         await pilot.pause()

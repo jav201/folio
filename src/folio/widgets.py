@@ -751,6 +751,7 @@ class KeyLegendBar(Static):
             and bool(places_rail_fn() if callable(places_rail_fn) else False)
         )
 
+        marked_n = app.marked.count
         if fid != "filter-input" and fid != "dock" and not places_rail_focused:
             visual_active = False
             try:
@@ -763,19 +764,20 @@ class KeyLegendBar(Static):
             except Exception:
                 visual_active = False
 
-            marked_n = app.marked.count
             if visual_active:
-                out.append(" VISUAL ", style=f"bold {pal['ground']} on {pal['warn']}")
+                badge_txt = " VISUAL "
+                out.append(badge_txt, style=f"bold {pal['ground']} on {pal['warn']}")
                 out.append(" ", style=f"{pal['dim']} on {pal['elevated']}")
                 vpairs = [
                     ("↑↓", "Sweep"),
-                    ("v", "Keep"),
+                    ("V", "Keep"),
                     ("Esc", "Exit"),
                     ("c", f"Copy->{dual_other}" if dual_open else "Copy"),
-                    ("m", f"Move->{dual_other}" if dual_open else "Move"),
+                    ("m", f"Cut->{dual_other}" if dual_open else "Cut"),
                     ("z", "Zip"),
                     ("X", "Clear"),
                 ]
+                vpairs = _pack_chips(vpairs, max(1, content_w - cell_len(badge_txt) - 1))
                 key_style = f"bold {pal['ground']} on {pal['accent']}"
                 lbl_style = f"{pal['ink']} on {pal['elevated']}"
                 sep_style = f"{pal['dim']} on {pal['elevated']}"
@@ -786,70 +788,101 @@ class KeyLegendBar(Static):
                     out.append(f" {lbl}", style=lbl_style)
                 return out
 
+        file_clip = getattr(app, "_file_clipboard", None)
+        if fid != "filter-input" and file_clip is not None:
+            clip_mode, clip_items = file_clip
+            clip_n = len(clip_items)
+            badge_txt = f" CLIP: {clip_n} {clip_mode} "
+            badge_bg = pal["warn"] if clip_mode == "CUT" else pal["ready"]
+            out.append(badge_txt, style=f"bold {pal['ground']} on {badge_bg}")
+            out.append(" ", style=f"{pal['dim']} on {pal['elevated']}")
+            cpairs: list[tuple[str, str]] = [
+                ("v/^V", "Paste"),
+                ("Esc", "Clear"),
+            ]
+            if dual_open:
+                cpairs.append(("\\", f"Pane {dual_other}"))
             if marked_n > 0:
-                if dual_open:
-                    badge_txt = f" {marked_n} MARKED -> PANE {dual_other} " if w >= 112 else f" {marked_n} MARKED->{dual_other} "
-                else:
-                    badge_txt = f" {marked_n} MARKED "
-                out.append(badge_txt, style=f"bold {pal['ground']} on {pal['ready']}")
-                out.append(" ", style=f"{pal['dim']} on {pal['elevated']}")
-                if dual_open and w >= 112:
-                    mpairs = [
-                        ("c", f"Copy->{dual_other}"),
-                        ("m", f"Move->{dual_other}"),
-                        ("z", "Zip"),
-                        ("D", "Trash"),
-                        ("y", "Paths"),
-                        ("s", "Tool"),
-                        ("\\", f"Pane {dual_other}"),
-                        ("X", "Clear"),
-                    ]
-                    if w >= 145:
-                        mpairs.extend([("v", "Range"), ("S", "Split")])
-                elif dual_open:
-                    mpairs = [
-                        ("c", "Copy"),
-                        ("m", "Move"),
-                        ("z", "Zip"),
-                        ("D", "Trash"),
-                        ("\\", dual_other),
-                        ("X", "Clear"),
-                    ]
-                elif w >= 112:
-                    mpairs = [
-                        ("c", "Copy"),
-                        ("m", "Move"),
-                        ("z", "Zip"),
-                        ("D", "Trash"),
-                        ("y", "Paths"),
-                        ("s", "Tool"),
-                        ("Spc", "+/-"),
-                        ("^A", "All"),
-                        ("X", "Clear"),
-                    ]
-                    if w >= 145:
-                        mpairs.extend([("v", "Range"), ("?", "Keys")])
-                else:
-                    mpairs = [
-                        ("c", "Copy"),
-                        ("m", "Move"),
-                        ("z", "Zip"),
-                        ("D", "Trash"),
-                        ("y", "Paths"),
-                        ("X", "Clear"),
-                    ]
-                if marked_n == 2:
-                    mpairs.insert(3, ("C", "Cmp"))
-                mpairs = _pack_chips(mpairs, max(1, content_w - cell_len(badge_txt) - 1))
-                key_style = f"bold {pal['ground']} on {pal['accent']}"
-                lbl_style = f"{pal['ink']} on {pal['elevated']}"
-                sep_style = f"{pal['dim']} on {pal['elevated']}"
-                for idx, (key, lbl) in enumerate(mpairs):
-                    if idx:
-                        out.append(" ", style=sep_style)
-                    out.append(f" {key} ", style=key_style)
-                    out.append(f" {lbl}", style=lbl_style)
-                return out
+                cpairs.append(("X", "ClearQ"))
+            if w >= 112:
+                cpairs.extend([("c", "Copy"), ("m", "Cut")])
+            if w >= 128:
+                cpairs.append(("?", "Keys"))
+            cpairs = _pack_chips(cpairs, max(1, content_w - cell_len(badge_txt) - 1))
+            key_style = f"bold {pal['ground']} on {pal['accent']}"
+            lbl_style = f"{pal['ink']} on {pal['elevated']}"
+            sep_style = f"{pal['dim']} on {pal['elevated']}"
+            for idx, (key, lbl) in enumerate(cpairs):
+                if idx:
+                    out.append(" ", style=sep_style)
+                out.append(f" {key} ", style=key_style)
+                out.append(f" {lbl}", style=lbl_style)
+            return out
+
+        if fid != "filter-input" and fid != "dock" and not places_rail_focused and marked_n > 0:
+            if dual_open:
+                badge_txt = f" {marked_n} MARKED -> PANE {dual_other} " if w >= 112 else f" {marked_n} MARKED->{dual_other} "
+            else:
+                badge_txt = f" {marked_n} MARKED "
+            out.append(badge_txt, style=f"bold {pal['ground']} on {pal['ready']}")
+            out.append(" ", style=f"{pal['dim']} on {pal['elevated']}")
+            if dual_open and w >= 112:
+                mpairs = [
+                    ("c", f"Copy->{dual_other}"),
+                    ("m", f"Cut->{dual_other}"),
+                    ("z", "Zip"),
+                    ("D", "Trash"),
+                    ("y", "Paths"),
+                    ("s", "Tool"),
+                    ("\\", f"Pane {dual_other}"),
+                    ("X", "Clear"),
+                ]
+                if w >= 145:
+                    mpairs.extend([("V", "Range"), ("S", "Split")])
+            elif dual_open:
+                mpairs = [
+                    ("c", "Copy"),
+                    ("m", "Cut"),
+                    ("z", "Zip"),
+                    ("D", "Trash"),
+                    ("\\", dual_other),
+                    ("X", "Clear"),
+                ]
+            elif w >= 112:
+                mpairs = [
+                    ("c", "Copy"),
+                    ("m", "Cut"),
+                    ("z", "Zip"),
+                    ("D", "Trash"),
+                    ("y", "Paths"),
+                    ("s", "Tool"),
+                    ("Spc", "+/-"),
+                    ("^A", "All"),
+                    ("X", "Clear"),
+                ]
+                if w >= 145:
+                    mpairs.extend([("V", "Range"), ("?", "Keys")])
+            else:
+                mpairs = [
+                    ("c", "Copy"),
+                    ("m", "Cut"),
+                    ("z", "Zip"),
+                    ("D", "Trash"),
+                    ("y", "Paths"),
+                    ("X", "Clear"),
+                ]
+            if marked_n == 2:
+                mpairs.insert(3, ("C", "Cmp"))
+            mpairs = _pack_chips(mpairs, max(1, content_w - cell_len(badge_txt) - 1))
+            key_style = f"bold {pal['ground']} on {pal['accent']}"
+            lbl_style = f"{pal['ink']} on {pal['elevated']}"
+            sep_style = f"{pal['dim']} on {pal['elevated']}"
+            for idx, (key, lbl) in enumerate(mpairs):
+                if idx:
+                    out.append(" ", style=sep_style)
+                out.append(f" {key} ", style=key_style)
+                out.append(f" {lbl}", style=lbl_style)
+            return out
 
         if fid != "filter-input" and fid != "dock" and fid == "pane-b":
             if w >= 112:
@@ -857,7 +890,7 @@ class KeyLegendBar(Static):
                     ("\\", f"Pane {dual_other}"),
                     ("S", "Unsplit"),
                     ("c", f"Copy->{dual_other}"),
-                    ("m", f"Move->{dual_other}"),
+                    ("m", f"Cut->{dual_other}"),
                     ("Del", "Trash"),
                     ("n/N", "New"),
                     ("r", "Refr"),
@@ -876,7 +909,7 @@ class KeyLegendBar(Static):
                     ("\\", f"Pane {dual_other}"),
                     ("S", "Split"),
                     ("c", f"Cp->{dual_other}"),
-                    ("m", f"Mv->{dual_other}"),
+                    ("m", f"Cut->{dual_other}"),
                     ("Del", "Trash"),
                     ("Spc", "Mark"),
                     ("?", "Keys"),
@@ -887,7 +920,7 @@ class KeyLegendBar(Static):
                     ("\\", dual_other),
                     ("S", "Split"),
                     ("c", "Copy"),
-                    ("m", "Move"),
+                    ("m", "Cut"),
                     ("Del", "Del"),
                     ("?", "Keys"),
                     ("q", "Quit"),
@@ -1059,7 +1092,7 @@ class KeyLegendBar(Static):
                     ("\\", f"Pane {dual_other}"),
                     ("S", "Unsplit"),
                     ("c", f"Copy->{dual_other}"),
-                    ("m", f"Move->{dual_other}"),
+                    ("m", f"Cut->{dual_other}"),
                     ("Del", "Trash"),
                     ("n/N", "New"),
                     ("r", "Refr"),
@@ -1078,7 +1111,7 @@ class KeyLegendBar(Static):
                     ("\\", f"Pane {dual_other}"),
                     ("S", "Split"),
                     ("c", f"Cp->{dual_other}"),
-                    ("m", f"Mv->{dual_other}"),
+                    ("m", f"Cut->{dual_other}"),
                     ("Del", "Trash"),
                     ("Spc", "Mark"),
                     ("?", "Keys"),
@@ -1089,7 +1122,7 @@ class KeyLegendBar(Static):
                     ("\\", dual_other),
                     ("S", "Split"),
                     ("c", "Copy"),
-                    ("m", "Move"),
+                    ("m", "Cut"),
                     ("Del", "Del"),
                     ("?", "Keys"),
                     ("q", "Quit"),
@@ -1182,7 +1215,7 @@ class FolioTree(Static):
         Binding("right", "expand_node", "Expand", show=False),
         Binding("u", "parent_folder", "Parent dir", show=False),
         Binding("space", "toggle_mark", "Mark", show=False),
-        Binding("v", "toggle_visual", "Visual range", show=False),
+        Binding("V", "toggle_visual", "Visual range", show=False),
         Binding("ctrl+a", "select_all_visible", "Select all", show=False),
         Binding("enter", "inspect", "Open", show=False),
     ]
@@ -1312,7 +1345,7 @@ class FolioTree(Static):
         self._visual_preexisting = {_safe_norm_key(it.path) for it in app.marked.items()} - {""}
         self._visual_span_paths = set()
         self._apply_visual_span()
-        app.log_event("Visual range mode · ↑↓ sweep · v keep · Esc exit")
+        app.log_event("Visual range mode · ↑↓ sweep · V keep · Esc exit")
         app.refresh_surfaces()
 
     def action_select_all_visible(self) -> None:
@@ -1660,7 +1693,7 @@ class SecondaryFolderPane(Static):
         Binding("h", "parent_dir", "Parent dir", show=False),
         Binding("u", "parent_dir", "Parent dir", show=False),
         Binding("space", "toggle_mark", "Mark", show=False),
-        Binding("v", "toggle_visual", "Visual range", show=False),
+        Binding("V", "toggle_visual", "Visual range", show=False),
         Binding("ctrl+a", "select_all", "Select all", show=False),
     ]
 
@@ -2251,6 +2284,42 @@ class DossierInspector(VerticalScroll):
                 out.append(clip(ln, w).rstrip() + "\n", style=str(pal["dim"]))
         out.append(f"\n{preview.note}\n", style=str(pal["dim"]))
 
+    def _append_clipboard_strip(
+        self,
+        out: Text,
+        w: int,
+        pal: dict[str, str],
+        app: FolioApp,
+    ) -> None:
+        file_clip = getattr(app, "_file_clipboard", None)
+        if file_clip is None:
+            return
+        clip_mode, clip_items = file_clip
+        clip_n = len(clip_items)
+        strip_w = min(w, self.content_size.width) if self.content_size.width > 0 else w
+        strip_w = max(16, strip_w)
+        badge_bg = pal["warn"] if clip_mode == "CUT" else pal["ready"]
+        paste_lbl = f" Paste ({clip_n} {clip_mode})"
+        clear_key = "[Esc]"
+        clear_lbl = " Clear"
+        full_w = cell_len("[v]") + cell_len(paste_lbl) + 2 + cell_len(clear_key) + cell_len(clear_lbl)
+        if full_w <= strip_w:
+            out.append("[v]", style=f"bold {pal['ground']} on {badge_bg}")
+            out.append(paste_lbl, style=f"bold {pal['ink']}")
+            out.append("  ")
+            out.append(clear_key, style=f"bold {pal['ground']} on {pal['accent']}")
+            out.append(clear_lbl, style=str(pal["dim"]))
+            out.append("\n")
+            return
+        short_w = cell_len("[v]") + cell_len(paste_lbl)
+        if short_w <= strip_w:
+            out.append("[v]", style=f"bold {pal['ground']} on {badge_bg}")
+            out.append(paste_lbl, style=f"bold {pal['ink']}")
+            out.append("\n")
+            return
+        out.append(_cell_clip(f"[v]{paste_lbl}", strip_w), style=f"bold {pal['ground']} on {badge_bg}")
+        out.append("\n")
+
     def _build_explorer_text(
         self,
         *,
@@ -2297,14 +2366,14 @@ class DossierInspector(VerticalScroll):
         out.append("\n")
         if pane_badge:
             if w >= 68:
-                chips = [("e", "Open"), ("y", "Path"), ("c", "Copy"), ("m", "Move"), ("z", "Zip"), ("D", "Del"), ("!", "Sh")]
+                chips = [("e", "Open"), ("y", "Path"), ("c", "Copy"), ("m", "Cut"), ("z", "Zip"), ("D", "Del"), ("!", "Sh")]
                 for k, lbl in chips:
                     out.append(f"[{k}]", style=f"bold {pal['ground']} on {pal['accent']}")
                     out.append(f" {lbl} ", style=str(pal["ink"]))
                 out.append("\n")
             else:
                 for chip_row in (
-                    [("e", "Open  "), ("c", "Copy  "), ("m", "Move  ")],
+                    [("e", "Open  "), ("c", "Copy  "), ("m", "Cut   ")],
                     [("z", "Zip   "), ("D", "Del   "), ("y", "Path  ")],
                 ):
                     for k, lbl in chip_row:
@@ -2327,6 +2396,7 @@ class DossierInspector(VerticalScroll):
                     out.append(f" {lbl} ", style=str(pal["ink"]))
                 out.append("\n")
 
+        self._append_clipboard_strip(out, w, pal, app)
         out.append("─" * min(w, 80 if big else 64) + "\n", style=str(pal["track"]))
 
         if is_dir:
@@ -2401,14 +2471,14 @@ class DossierInspector(VerticalScroll):
         # Balanced Quick-Action Chip Deck (1-row only when w >= 68 so chips never wrap)
         out.append("\n")
         row1 = [("e", "Open    "), ("x", "Explorer"), ("y", "CopyPath")]
-        row2 = [("c", "Copy    "), ("m", "Move    "), ("D", "Delete  ")]
+        row2 = [("c", "Copy    "), ("m", "Cut     "), ("D", "Delete  ")]
         if w >= 74:
-            for k, lbl in (("e", "Open"), ("x", "FM"), ("y", "Path"), ("c", "Copy"), ("m", "Move"), ("z", "Zip"), ("D", "Del"), ("!", "Sh")):
+            for k, lbl in (("e", "Open"), ("x", "FM"), ("y", "Path"), ("c", "Copy"), ("m", "Cut"), ("z", "Zip"), ("D", "Del"), ("!", "Sh")):
                 out.append(f"[{k}]", style=f"bold {pal['ground']} on {pal['accent']}")
                 out.append(f" {lbl} ", style=str(pal["ink"]))
             out.append("\n")
         elif w >= 68:
-            for k, lbl in (("e", "Open"), ("y", "Path"), ("c", "Copy"), ("m", "Move"), ("z", "Zip"), ("D", "Del"), ("!", "Sh")):
+            for k, lbl in (("e", "Open"), ("y", "Path"), ("c", "Copy"), ("m", "Cut"), ("z", "Zip"), ("D", "Del"), ("!", "Sh")):
                 out.append(f"[{k}]", style=f"bold {pal['ground']} on {pal['accent']}")
                 out.append(f" {lbl} ", style=str(pal["ink"]))
             out.append("\n")
@@ -2419,6 +2489,7 @@ class DossierInspector(VerticalScroll):
                     out.append(f" {lbl} ", style=str(pal["ink"]))
                 out.append("\n")
 
+        self._append_clipboard_strip(out, w, pal, app)
         out.append("─" * min(w, 80 if big else 64) + "\n", style=str(pal["track"]))
 
         if entry.issue or entry.state in {"denied", "offline"}:

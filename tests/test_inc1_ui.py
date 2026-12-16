@@ -1278,7 +1278,7 @@ async def test_r_exp_010_range_step_and_visual_span_exclude_inaccessible(
             # Visual span from ok_a to ok_d also excludes denied and offline
             app.marked.clear()
             app.explorer_folder_cursor = 0
-            await pilot.press("v")
+            await pilot.press("V")
             await pilot.pause()
             await pilot.press("down")
             await _wait_workers(app, pilot)

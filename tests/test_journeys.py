@@ -174,12 +174,14 @@ async def test_explorer_file_ops_not_blocked_by_previous_workbench_root_and_tool
         cur = app.selected_entry()
         assert cur is not None and Path(cur.path) == exp
 
-        # Copy (c), Rename (R), and Trash (D) must all open their modals on 'experiments' in Explorer
+        # Copy (c) stages 'experiments' into clipboard (not blocked by previous Workbench root); Rename (R) and Trash (D) open modals
         await pilot.press("c")
         await pilot.pause()
-        assert isinstance(app.screen, OperationReviewModal)
+        assert app._file_clipboard is not None and app._file_clipboard[0] == "COPY"
+        assert Path(app._file_clipboard[1][0]).resolve() == exp.resolve()
         await pilot.press("escape")
         await pilot.pause()
+        assert app._file_clipboard is None
 
         await pilot.press("R")
         await pilot.pause()

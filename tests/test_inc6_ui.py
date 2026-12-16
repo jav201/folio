@@ -779,7 +779,7 @@ async def test_key_legend_bar_bash_drawer_precedence_and_width_fit(tmp_path: Pat
             # Move onto a markable file row, then activate real visual mode + marked item before opening BashDrawer
             await pilot.press("down")
             await pilot.pause()
-            await pilot.press("v")
+            await pilot.press("V")
             await pilot.pause()
             assert app.marked.count >= 1
             pre_plain = legend_bar.render().plain
