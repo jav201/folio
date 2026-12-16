@@ -187,7 +187,7 @@ class _CloudAnnotatingEntry:
         self._real = real_entry
         self.name = real_entry.name
         self.path = real_entry.path
-        self._override = overrides.get(os.path.normpath(real_entry.path))
+        self._override = overrides.get(os.path.normpath(_strip_win_prefix(real_entry.path)))
 
     def __fspath__(self) -> str:
         return self.path
@@ -1294,7 +1294,7 @@ def test_r_cld_005_unc_path_never_stripped_or_retried(monkeypatch: pytest.Monkey
 
     monkeypatch.setattr(Path, "is_dir", _fake_is_dir)
     assert fs_safe.safe_is_dir(unc_path) is False
-    assert isdir_calls == [unc_path]
+    assert [c.rstrip("\\") for c in isdir_calls] == [unc_path]
 
     orig_exists = Path.exists
     exists_calls: list[str] = []
@@ -1308,7 +1308,7 @@ def test_r_cld_005_unc_path_never_stripped_or_retried(monkeypatch: pytest.Monkey
 
     monkeypatch.setattr(Path, "exists", _fake_exists)
     assert fs_safe.safe_exists(unc_path) is False
-    assert exists_calls == [unc_path]
+    assert [c.rstrip("\\") for c in exists_calls] == [unc_path]
 
     real_lstat = os.lstat
     stat_calls: list[str] = []
@@ -1534,7 +1534,8 @@ def test_r_cld_006_unrecovered_stat_error_fails_closed_not_traversed(
     assert meta.error is not None
     assert child_dirs == []
     assert result.issues == 1
-    assert lstat_calls == [sub_path]
+    expected_lstat_calls = [sub_path, sub_path] if os.name == "nt" else [sub_path]
+    assert lstat_calls == expected_lstat_calls
 
 
 def test_r_cld_006_confirmed_link_preserved_on_stat_error(

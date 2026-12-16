@@ -227,7 +227,7 @@ def _kill_pid_quietly(pid: int | None) -> None:
     if pid is None:
         return
     try:
-        os.kill(pid, signal.SIGKILL)
+        os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))
     except OSError:
         pass
 
@@ -1526,13 +1526,24 @@ async def test_r_clp_004_pane_b_and_explorer_clipboard_transfers(tmp_path: Path)
     app_exp = _make_app(tmp_path, f["ws"], explore=True)
     async with app_exp.run_test(size=(120, 34), notifications=False) as pilot:
         await pilot.pause()
+        await pilot.pause()
         folders = app_exp.explorer_center_listing.folders
         dest1_idx = next(i for i, fld in enumerate(folders) if fld.name == "dest1")
         app_exp.explorer_folder_cursor = dest1_idx
         app_exp._explorer_sync_right_listing()
+        deadline = time.monotonic() + 4.0
+        while not app_exp.explorer_right_listing.files and time.monotonic() < deadline:
+            await asyncio.sleep(0.02)
+            await pilot.pause()
+        assert app_exp.explorer_right_listing.files, "Explorer right pane listing did not load dest1 files"
         app_exp.explorer_right_cursor = 0
-        app_exp.query_one("#explorer-right", ExplorerFilesFinderPane).focus()
+        right_pane = app_exp.query_one("#explorer-right", ExplorerFilesFinderPane)
+        right_pane.focus()
         await pilot.pause()
+        if not right_pane.has_focus:
+            right_pane.focus()
+            await pilot.pause()
+        assert right_pane.has_focus
 
         await pilot.press("m")
         await pilot.pause()

@@ -142,6 +142,19 @@ class _WinOSError(OSError):
         self.winerror = winerror
 
 
+def _strip_win_ext(p: Any) -> str:
+    s = os.fspath(p)
+    if s.startswith("\\\\?\\") and not s.upper().startswith("\\\\?\\UNC\\"):
+        return s[4:]
+    return s
+
+
+def _same_path(a: Any, b: Any) -> bool:
+    return os.path.normcase(os.path.normpath(_strip_win_ext(a))) == os.path.normcase(
+        os.path.normpath(_strip_win_ext(b))
+    )
+
+
 def _make_stat(
     *,
     mode: Any = stat.S_IFREG | 0o644,
@@ -421,7 +434,7 @@ def test_r_exp_001_unhydrated_cloud_zero_open(
     real_open = builtins.open
 
     def _forbid_target_open(file: Any, *args: Any, **kwargs: Any) -> Any:
-        if isinstance(file, (str, os.PathLike)) and os.fspath(file) == target_str:
+        if isinstance(file, (str, os.PathLike)) and _same_path(file, target_str):
             open_calls.append(os.fspath(file))
             raise AssertionError("Unhydrated cloud placeholder must never be opened")
         return real_open(file, *args, **kwargs)
@@ -442,7 +455,7 @@ def test_r_exp_001_unhydrated_cloud_zero_open(
         monkeypatch.setattr(
             os,
             "lstat",
-            lambda p, *a, _st=st, **kw: _st if os.fspath(p) == target_str else real_lstat(p, *a, **kw),
+            lambda p, *a, _st=st, **kw: _st if _same_path(p, target_str) else real_lstat(p, *a, **kw),
         )
         pv = read_file_preview(target)
         assert pv.kind == "cloud"
@@ -481,7 +494,7 @@ def test_r_exp_001_zero_byte_unhydrated_cloud_not_empty(
     real_lstat = os.lstat
 
     def _spy_open(file: Any, *args: Any, **kwargs: Any) -> Any:
-        if isinstance(file, (str, os.PathLike)) and os.fspath(file) == cloud_str:
+        if isinstance(file, (str, os.PathLike)) and _same_path(file, cloud_str):
             open_calls.append(os.fspath(file))
         return real_open(file, *args, **kwargs)
 
@@ -490,7 +503,7 @@ def test_r_exp_001_zero_byte_unhydrated_cloud_not_empty(
     monkeypatch.setattr(
         os,
         "lstat",
-        lambda p, *a, **kw: st_zero_cloud if os.fspath(p) == cloud_str else real_lstat(p, *a, **kw),
+        lambda p, *a, **kw: st_zero_cloud if _same_path(p, cloud_str) else real_lstat(p, *a, **kw),
     )
 
     pv_cloud = read_file_preview(cloud_zero)
@@ -530,7 +543,7 @@ def test_r_exp_001_hydrated_cloud_file_previewed(
         monkeypatch.setattr(
             os,
             "lstat",
-            lambda p, *a, _st=st, **kw: _st if os.fspath(p) == doc_str else real_lstat(p, *a, **kw),
+            lambda p, *a, _st=st, **kw: _st if _same_path(p, doc_str) else real_lstat(p, *a, **kw),
         )
         pv = read_file_preview(doc)
         assert pv.kind == "text"
@@ -559,12 +572,12 @@ def test_r_exp_001_zip_reuses_opened_handle_no_second_open(
     real_zipfile = zipfile.ZipFile
 
     def _spy_open(file: Any, *args: Any, **kwargs: Any) -> Any:
-        if isinstance(file, (str, os.PathLike)) and os.fspath(file) == zp_str:
+        if isinstance(file, (str, os.PathLike)) and _same_path(file, zp_str):
             open_paths.append(os.fspath(file))
         return real_open(file, *args, **kwargs)
 
     def _spy_io_open(file: Any, *args: Any, **kwargs: Any) -> Any:
-        if isinstance(file, (str, os.PathLike)) and os.fspath(file) == zp_str:
+        if isinstance(file, (str, os.PathLike)) and _same_path(file, zp_str):
             open_paths.append(os.fspath(file))
         return real_io_open(file, *args, **kwargs)
 
@@ -616,7 +629,7 @@ def test_r_exp_001_junction_and_untagged_reparse_blocked(
     real_lstat = os.lstat
 
     def _forbid_open(file: Any, *args: Any, **kwargs: Any) -> Any:
-        if isinstance(file, (str, os.PathLike)) and os.fspath(file) == target_str:
+        if isinstance(file, (str, os.PathLike)) and _same_path(file, target_str):
             open_calls.append(os.fspath(file))
             raise AssertionError("Link/reparse entry must never be opened")
         return real_open(file, *args, **kwargs)
@@ -636,7 +649,7 @@ def test_r_exp_001_junction_and_untagged_reparse_blocked(
         monkeypatch.setattr(
             os,
             "lstat",
-            lambda p, *a, _st=st, **kw: _st if os.fspath(p) == target_str else real_lstat(p, *a, **kw),
+            lambda p, *a, _st=st, **kw: _st if _same_path(p, target_str) else real_lstat(p, *a, **kw),
         )
         pv = read_file_preview(target)
         assert pv.kind == "link", f"Expected kind='link' for stat {st}, got {pv}"
@@ -850,7 +863,7 @@ async def test_r_exp_001_cloud_preview_not_cached_workbench_and_explorer(
         monkeypatch.setattr(
             os,
             "lstat",
-            lambda p, *a, **kw: unhydrated_st if os.fspath(p) == sample_str else real_lstat(p, *a, **kw),
+            lambda p, *a, **kw: unhydrated_st if _same_path(p, sample_str) else real_lstat(p, *a, **kw),
         )
 
         await pilot.press("f")
@@ -1031,7 +1044,7 @@ def test_r_exp_003_plan_extract_cloud_dest_allowed(
     monkeypatch.setattr(
         os,
         "lstat",
-        lambda p, *a, **kw: cloud_st if os.fspath(p) == dest_str else real_lstat(p, *a, **kw),
+        lambda p, *a, **kw: cloud_st if _same_path(p, dest_str) else real_lstat(p, *a, **kw),
     )
     monkeypatch.setattr(
         fileops_mod,
@@ -1063,7 +1076,7 @@ def test_r_exp_003_plan_extract_junction_and_untagged_dest_rejected(
         monkeypatch.setattr(
             os,
             "lstat",
-            lambda p, *a, _st=bad_st, **kw: _st if os.fspath(p) == dest_str else real_lstat(p, *a, **kw),
+            lambda p, *a, _st=bad_st, **kw: _st if _same_path(p, dest_str) else real_lstat(p, *a, **kw),
         )
         plan = plan_extract(str(arch), str(dest))
         assert plan.destination_error, f"Expected destination_error for {bad_st}, got {plan}"
@@ -1393,7 +1406,7 @@ def test_r_exp_004_single_dir_cloud_root_and_child(
     monkeypatch.setattr(
         os,
         "scandir",
-        lambda p: _TrackedScandir(entries) if os.fspath(p) == root_str else real_scandir(p),
+        lambda p: _TrackedScandir(entries) if _same_path(p, root_str) else real_scandir(p),
     )
 
     meta = app._scan_single_dir_metadata(root_str)
@@ -1547,11 +1560,12 @@ def test_r_exp_004_single_dir_unrecovered_stat_fail_closed(
             return None
         return real_safe_stat(p, follow_symlinks=follow_symlinks)
 
+    real_scandir = os.scandir
     monkeypatch.setattr(app_mod, "safe_stat", _fake_safe_stat)
     monkeypatch.setattr(
         os,
         "scandir",
-        lambda p: _TrackedScandir(entries) if os.fspath(p) == root_str else os.scandir(p),
+        lambda p: _TrackedScandir(entries) if _same_path(p, root_str) else real_scandir(p),
     )
 
     meta = app._scan_single_dir_metadata(root_str)
@@ -1603,6 +1617,7 @@ def test_r_exp_004_single_dir_untagged_and_junction_reparse_link(
         _FakeDirEntry("py312_junc", os.path.join(root_str, "py312_junc"), is_dir=True, is_junction=True, stat_result=_make_stat(mode=stat.S_IFDIR | 0o755)),
         _FakeDirEntry("bad_mode", os.path.join(root_str, "bad_mode"), is_dir=True, stat_result=_make_stat(mode=-1)),
     ]
+    real_scandir = os.scandir
     monkeypatch.setattr(
         app_mod,
         "safe_stat",
@@ -1611,7 +1626,7 @@ def test_r_exp_004_single_dir_untagged_and_junction_reparse_link(
     monkeypatch.setattr(
         os,
         "scandir",
-        lambda p: _TrackedScandir(entries) if os.fspath(p) == root_str else os.scandir(p),
+        lambda p: _TrackedScandir(entries) if _same_path(p, root_str) else real_scandir(p),
     )
 
     meta = app._scan_single_dir_metadata(root_str)
@@ -1747,7 +1762,7 @@ async def test_r_exp_004_plugin_probe_unhydrated_cloud_zero_plugin_calls(
         monkeypatch.setattr(
             os,
             "lstat",
-            lambda p, *a, _st=st, **kw: _st if os.fspath(p) == fw_str else real_lstat(p, *a, **kw),
+            lambda p, *a, _st=st, **kw: _st if _same_path(p, fw_str) else real_lstat(p, *a, **kw),
         )
         assert _probe_local_regular_file(fw_str) == "cloud"
 
@@ -1756,7 +1771,7 @@ async def test_r_exp_004_plugin_probe_unhydrated_cloud_zero_plugin_calls(
     monkeypatch.setattr(
         os,
         "lstat",
-        lambda p, *a, **kw: unhydrated_st if os.fspath(p) == fw_str else real_lstat(p, *a, **kw),
+        lambda p, *a, **kw: unhydrated_st if _same_path(p, fw_str) else real_lstat(p, *a, **kw),
     )
 
     plugin = _TrackingPlugin(plugin_id="s19", extensions=(".s19",))
@@ -1816,7 +1831,7 @@ async def test_r_exp_004_plugin_inspect_cloud_calm_notice(
     monkeypatch.setattr(
         os,
         "lstat",
-        lambda p, *a, **kw: unhydrated_st if os.fspath(p) == fw_str else real_lstat(p, *a, **kw),
+        lambda p, *a, **kw: unhydrated_st if _same_path(p, fw_str) else real_lstat(p, *a, **kw),
     )
 
     plugin = _TrackingPlugin(plugin_id="s19", extensions=(".s19",))
@@ -1869,7 +1884,7 @@ def test_r_exp_004_plugin_probe_junction_untagged_and_malformed(
         monkeypatch.setattr(
             os,
             "lstat",
-            lambda p, *a, _st=st, **kw: _st if os.fspath(p) == target else real_lstat(p, *a, **kw),
+            lambda p, *a, _st=st, **kw: _st if _same_path(p, target) else real_lstat(p, *a, **kw),
         )
         assert _probe_local_regular_file(target) == "link", f"Expected 'link' for {st}"
 
@@ -1877,7 +1892,7 @@ def test_r_exp_004_plugin_probe_junction_untagged_and_malformed(
     monkeypatch.setattr(
         os,
         "lstat",
-        lambda p, *a, **kw: _cloud_dir_stat(_CLOUD_TAG) if os.fspath(p) == target else real_lstat(p, *a, **kw),
+        lambda p, *a, **kw: _cloud_dir_stat(_CLOUD_TAG) if _same_path(p, target) else real_lstat(p, *a, **kw),
     )
     assert _probe_local_regular_file(target) == "dir"
 
@@ -1889,7 +1904,7 @@ def test_r_exp_004_plugin_probe_junction_untagged_and_malformed(
         monkeypatch.setattr(
             os,
             "lstat",
-            lambda p, *a, _st=st, **kw: _st if os.fspath(p) == target else real_lstat(p, *a, **kw),
+            lambda p, *a, _st=st, **kw: _st if _same_path(p, target) else real_lstat(p, *a, **kw),
         )
         assert _probe_local_regular_file(target) == "nonregular", f"Expected 'nonregular' for {st}"
 
@@ -1899,7 +1914,7 @@ def test_r_exp_004_plugin_probe_junction_untagged_and_malformed(
         monkeypatch.setattr(
             os,
             "lstat",
-            lambda p, *a, _st=st, **kw: _st if os.fspath(p) == target else real_lstat(p, *a, **kw),
+            lambda p, *a, _st=st, **kw: _st if _same_path(p, target) else real_lstat(p, *a, **kw),
         )
         res = _probe_local_regular_file(target)
         assert res in {"link", "nonregular"}, f"Malformed mode {bad_mode!r} returned {res!r}"
