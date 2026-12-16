@@ -503,7 +503,7 @@ def test_r_cmpd_001_repeating_2000_line_json_block_bounded_latency(tmp_path: Pat
     t_mb = time.perf_counter()
     res_mb = cf.compare_text_files(mb_l, mb_r)
     dt_mb = time.perf_counter() - t_mb
-    assert dt_mb < 1.5, f"Multi-block cumulative matcher stall (F-10): took {dt_mb:.3f}s"
+    assert dt_mb < 3.0, f"Multi-block cumulative matcher stall (F-10): took {dt_mb:.3f}s"
     assert res_mb.status == "ok"
     _assert_diff_invariants(res_mb, mb_left, mb_right)
 

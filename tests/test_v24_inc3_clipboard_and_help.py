@@ -232,6 +232,30 @@ def _kill_pid_quietly(pid: int | None) -> None:
         pass
 
 
+async def _focus_explorer_right(
+    app: FolioApp,
+    pilot: Any,
+    *,
+    expect_files: bool = True,
+    timeout: float = 4.0,
+) -> ExplorerFilesFinderPane:
+    """Wait for Explorer right listing and settle focus onto #explorer-right deterministically."""
+    deadline = time.monotonic() + timeout
+    if expect_files:
+        while not app.explorer_right_listing.files and time.monotonic() < deadline:
+            await asyncio.sleep(0.02)
+            await pilot.pause()
+        assert app.explorer_right_listing.files, "Explorer right pane listing did not load files"
+    right_pane = app.query_one("#explorer-right", ExplorerFilesFinderPane)
+    for _ in range(4):
+        right_pane.focus()
+        await pilot.pause()
+        if right_pane.has_focus:
+            break
+    assert right_pane.has_focus, f"Expected #explorer-right focus, got {app.focused!r}"
+    return right_pane
+
+
 async def _select_tree_name(app: FolioApp, pilot: Any, name: str) -> Entry:
     tree = app.query_one("#tree", FolioTree)
     for idx, (entry, _depth, _sib) in enumerate(tree.rows):
@@ -511,8 +535,7 @@ async def test_r_clp_001_locked_explorer_subfolder_never_stages_parent(tmp_path:
         # F-10(1): #explorer-right focused on empty/locked listing must return () and never stage explorer_dir or center sub
         app.explorer_right_listing = DirListing(path=str(f["ws"] / "locked_denied"), folders=(), files=(), error="Access denied")
         app.explorer_right_cursor = 0
-        app.query_one("#explorer-right", ExplorerFilesFinderPane).focus()
-        await pilot.pause()
+        await _focus_explorer_right(app, pilot, expect_files=False)
         assert collect_fn() == (), "#explorer-right empty/denied listing must NOT fall through to explorer_dir"
 
         # F-10(2): Explorer Finder or Content drawer active with 0 hits must return () (never hidden center sub or parent)
@@ -1136,9 +1159,7 @@ async def test_r_clp_003_explorer_right_files_dir(tmp_path: Path) -> None:
         await pilot.pause()
         assert norm_key(app.explorer_right_listing.path) == norm_key(str(f["dest1"]))
 
-        right_pane = app.query_one("#explorer-right", ExplorerFilesFinderPane)
-        right_pane.focus()
-        await pilot.pause()
+        await _focus_explorer_right(app, pilot)
         assert norm_key(dest_fn()) == norm_key(str(f["dest1"]))
 
         # Focus #inspector while last Explorer pane was right -> still targets right listing dir
@@ -1531,19 +1552,8 @@ async def test_r_clp_004_pane_b_and_explorer_clipboard_transfers(tmp_path: Path)
         dest1_idx = next(i for i, fld in enumerate(folders) if fld.name == "dest1")
         app_exp.explorer_folder_cursor = dest1_idx
         app_exp._explorer_sync_right_listing()
-        deadline = time.monotonic() + 4.0
-        while not app_exp.explorer_right_listing.files and time.monotonic() < deadline:
-            await asyncio.sleep(0.02)
-            await pilot.pause()
-        assert app_exp.explorer_right_listing.files, "Explorer right pane listing did not load dest1 files"
         app_exp.explorer_right_cursor = 0
-        right_pane = app_exp.query_one("#explorer-right", ExplorerFilesFinderPane)
-        right_pane.focus()
-        await pilot.pause()
-        if not right_pane.has_focus:
-            right_pane.focus()
-            await pilot.pause()
-        assert right_pane.has_focus
+        await _focus_explorer_right(app_exp, pilot)
 
         await pilot.press("m")
         await pilot.pause()
@@ -2069,8 +2079,7 @@ async def test_r_clp_006_esc_clears_clipboard_in_workbench_explorer_and_pane_b(t
         dest1_idx = next(i for i, fld in enumerate(folders) if fld.name == "dest1")
         app.explorer_folder_cursor = dest1_idx
         app._explorer_sync_right_listing()
-        app.query_one("#explorer-right", ExplorerFilesFinderPane).focus()
-        await pilot.pause()
+        await _focus_explorer_right(app, pilot)
         await pilot.press("m")
         await pilot.pause()
         assert _require_clipboard_attr(app) is not None
@@ -2326,12 +2335,12 @@ async def test_r_clp_007_explorer_right_shift_v_visual(tmp_path: Path) -> None:
     app = _make_app(tmp_path, f["ws"], explore=True)
     async with app.run_test(size=(120, 34), notifications=False) as pilot:
         await pilot.pause()
+        await pilot.pause()
         folders = app.explorer_center_listing.folders
         dest1_idx = next(i for i, fld in enumerate(folders) if fld.name == "dest1")
         app.explorer_folder_cursor = dest1_idx
         app._explorer_sync_right_listing()
-        app.query_one("#explorer-right", ExplorerFilesFinderPane).focus()
-        await pilot.pause()
+        await _focus_explorer_right(app, pilot)
 
         await pilot.press("V")
         await pilot.pause()
