@@ -7471,11 +7471,17 @@ class FolioApp(App[None]):
                 deduped.append(raw)
             return tuple(deduped)
 
-        if (
-            not self._is_pane_b_active()
-            and self.view_mode == "explorer"
-            and not self.explorer_drawer_active
-        ):
+        if not self._is_pane_b_active() and self.view_mode == "explorer":
+            if self.explorer_content_active:
+                chit = self._explorer_highlighted_content_hit()
+                if chit is not None and is_valid_path_input(chit.path):
+                    return (chit.path,)
+                return ()
+            if self.explorer_finder_active:
+                hit = self._explorer_highlighted_hit()
+                if hit is not None and is_valid_path_input(hit.path):
+                    return (hit.path,)
+                return ()
             try:
                 right_focused = self.query_one("#explorer-right", ExplorerFilesFinderPane).has_focus
                 insp_focused = self.query_one("#inspector", DossierInspector).has_focus
@@ -7483,13 +7489,25 @@ class FolioApp(App[None]):
                 right_focused = False
                 insp_focused = False
             right_selected = right_focused or (insp_focused and self._explorer_last_focus_pane == "right")
-            if not right_selected:
-                sub = self._explorer_highlighted_folder()
-                if sub is not None and sub.access != "ok":
-                    return ()
+            if right_selected:
+                fl = self._explorer_highlighted_file()
+                if fl is not None and is_valid_path_input(fl.path):  # type: ignore[attr-defined]
+                    return (fl.path,)  # type: ignore[attr-defined]
+                return ()
+            sub = self._explorer_highlighted_folder()
+            if sub is not None and sub.access != "ok":
+                return ()
+            if sub is not None and is_valid_path_input(sub.path):
+                return (sub.path,)
+            return ()
 
         cur = self.selected_entry()
-        if cur is not None and not self._is_active_workbench_root(cur) and is_valid_path_input(cur.path):
+        if (
+            cur is not None
+            and not self._is_active_workbench_root(cur)
+            and cur.state not in {"denied", "offline"}
+            and is_valid_path_input(cur.path)
+        ):
             return (cur.path,)
         return ()
 
@@ -7673,14 +7691,17 @@ class FolioApp(App[None]):
                     failed=((dest or (sources[0] if sources else ""), str(exc)),),
                     cancelled=cancel_ev.is_set(),
                 )
-            self.post_message(
-                PasteFinishedMessage(
-                    transfer_verb,
-                    plan.destination_dir or dest,
-                    outcome,
-                    clip_gen,
+            try:
+                self.post_message(
+                    PasteFinishedMessage(
+                        transfer_verb,
+                        plan.destination_dir or dest,
+                        outcome,
+                        clip_gen,
+                    )
                 )
-            )
+            except RuntimeError:
+                pass
 
         try:
             self.run_worker(

@@ -508,6 +508,64 @@ async def test_r_clp_001_locked_explorer_subfolder_never_stages_parent(tmp_path:
             assert len(app.event_log.entries) > prev_events
             assert app.event_log.entries[-1][1] == "warning"
 
+        # F-10(1): #explorer-right focused on empty/locked listing must return () and never stage explorer_dir or center sub
+        app.explorer_right_listing = DirListing(path=str(f["ws"] / "locked_denied"), folders=(), files=(), error="Access denied")
+        app.explorer_right_cursor = 0
+        app.query_one("#explorer-right", ExplorerFilesFinderPane).focus()
+        await pilot.pause()
+        assert collect_fn() == (), "#explorer-right empty/denied listing must NOT fall through to explorer_dir"
+
+        # F-10(2): Explorer Finder or Content drawer active with 0 hits must return () (never hidden center sub or parent)
+        app.explorer_center_listing = DirListing(
+            path=str(f["ws"]),
+            folders=(FolderItem(name="dest1", path=str(f["dest1"]), access="ok"),),
+            files=(),
+        )
+        app.explorer_folder_cursor = 0
+        app.explorer_finder_active = True
+        app.explorer_find_hits = ()
+        app.explorer_right_cursor = 0
+        await pilot.pause()
+        assert collect_fn() == (), "Empty Finder drawer must NOT fall through to hidden center subfolder or explorer_dir"
+
+        app.explorer_finder_active = False
+        app.explorer_content_active = True
+        app.explorer_content_hits = ()
+        await pilot.pause()
+        assert collect_fn() == (), "Empty Content drawer must NOT fall through to hidden center subfolder or explorer_dir"
+        app.explorer_content_active = False
+
+    # F-10(3): Workbench denied/offline folder entry must NOT be staged
+    wb_app = _make_app(tmp_path, f["ws"])
+    async with wb_app.run_test(size=(120, 34), notifications=False) as pilot:
+        await _wait_scan(wb_app, pilot)
+        await _select_tree_name(wb_app, pilot, "dest1")
+        cur = wb_app.selected_entry()
+        assert cur is not None
+        for bad_state in ("denied", "offline"):
+            cur.state = bad_state
+            assert wb_app._collect_transfer_sources() == (), (
+                f"Workbench {bad_state} entry must NOT be staged into clipboard"
+            )
+            cur.state = "fresh"
+
+    # F-11(1): Hostile ANSI CSI/OSC filename is CWE-150 sanitized in event log on stage
+    hostile_name = "bad\x1b[31mred\x1b]0;pwn\x07.txt"
+    try:
+        hostile_file = f["ws"] / hostile_name
+        hostile_file.write_text("ansi test\n", encoding="utf-8")
+    except OSError:
+        hostile_file = None
+    if hostile_file is not None and hostile_file.exists():
+        san_app = _make_app(tmp_path, f["ws"])
+        async with san_app.run_test(size=(120, 34), notifications=False) as pilot:
+            await _wait_scan(san_app, pilot)
+            await _select_tree_name(san_app, pilot, hostile_name)
+            await pilot.press("c")
+            await pilot.pause()
+            last_msg = san_app.event_log.entries[-1][2]
+            assert "\x1b" not in last_msg and "\x07" not in last_msg, f"Raw escape leaked to log: {last_msg!r}"
+
 
 @pytest.mark.asyncio
 async def test_r_clp_001_empty_or_root_selection_warns_without_clobbering(tmp_path: Path) -> None:
@@ -596,9 +654,22 @@ async def test_r_clp_002_filter_input_ctrl_c_x_v_preserved(tmp_path: Path) -> No
         assert _norm_clip(_require_clipboard_attr(app)) == staged_before
         assert getattr(app, "_clipboard_generation") == gen_before
 
-        # Pressing ctrl+c, ctrl+x, ctrl+v inside #filter-input leaves file clipboard untouched
-        await pilot.press("ctrl+c", "ctrl+x", "ctrl+v")
+        # Pressing ctrl+c, ctrl+x, ctrl+v with text selected performs real Input text editing while file clipboard stays untouched
+        filt.select_all()
+        await pilot.pause()
+        await pilot.press("ctrl+c")
+        await pilot.pause()
+        assert app.clipboard == "cmv"
+        assert _norm_clip(_require_clipboard_attr(app)) == staged_before
+
+        await pilot.press("ctrl+x")
+        await pilot.pause()
+        assert filt.value == ""
+        assert _norm_clip(_require_clipboard_attr(app)) == staged_before
+
+        await pilot.press("ctrl+v")
         await _wait_paste_done(app, pilot)
+        assert filt.value == "cmv"
         assert _norm_clip(_require_clipboard_attr(app)) == staged_before
         assert getattr(app, "_clipboard_generation") == gen_before
         assert len(app.screen_stack) == 1
@@ -2611,3 +2682,18 @@ def test_r_hlp_002_dangling_alias_detected_and_not_covering_binding() -> None:
         ("dangling_live_op" in entry or "missing_primary_target" in entry)
         for entry in phantom
     ), f"Dangling alias must be reported in phantom_actions, got {phantom!r}"
+
+    # F-14: an alias targeting a PHANTOM primary row (missing live handler) must ALSO be flagged in phantom and not cover a live binding
+    phantom_sections = list(KEYMAP_SECTIONS) + [
+        ("SYNTHETIC", "accent", (("Alt+9", "Ghost primary", "ghost_primary_missing"),))
+    ]
+    phantom_target_aliases = dict(alias_map)
+    phantom_target_aliases["dangling_live_op"] = "ghost_primary_missing"
+    undoc2, phan2 = audit_fn(
+        extra_bindings,
+        sections=phantom_sections,
+        action_owners=owners,
+        alias_map=phantom_target_aliases,
+    )
+    assert "dangling_live_op" in undoc2, "Alias to phantom primary must NOT cover a live binding"
+    assert "dangling_live_op" in phan2 and "ghost_primary_missing" in phan2

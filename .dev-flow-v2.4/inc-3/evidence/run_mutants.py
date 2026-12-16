@@ -30,8 +30,8 @@ ANCHORS = [
     (
         "R-CLP-001/2",
         "app.py",
-        "                if sub is not None and sub.access != \"ok\":\n                    return ()",
-        "                if False and sub is not None and sub.access != \"ok\":\n                    return ()",
+        "            if sub is not None and sub.access != \"ok\":\n                return ()",
+        "            if False and sub is not None and sub.access != \"ok\":\n                return ()",
     ),
     (
         "R-CLP-002/1",

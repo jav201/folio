@@ -56,3 +56,9 @@ R-CLP-003/1: KILLED
 R-CLP-004/2: KILLED
     1 failed, 27 passed in 15.80s
 
+R-CLP-001/2: KILLED
+    1 failed, 5 passed in 2.71s
+
+R-HLP-002/2: KILLED
+    1 failed, 61 passed in 39.85s
+

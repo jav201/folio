@@ -13,3 +13,9 @@ All nine E3 design-and-security findings (4 BLOCKER, 4 MAJOR, 1 MINOR) were acce
 | F-7 | E3 | MAJOR | fixed | `src/folio/widgets.py` DossierInspector._build_text |
 | F-8 | E3 | MAJOR | fixed | `src/folio/op_modals.py` audit_keymap_coverage |
 | F-9 | E3 | MINOR | fixed | `src/folio/app.py` FolioCommands._items |
+| F-10 | E5 | MAJOR | fixed | `src/folio/app.py` FolioApp._collect_transfer_sources |
+| F-11 | E5 | MINOR | fixed | `tests/test_v24_inc3_clipboard_and_help.py` CWE-150 & Input edit assertions |
+| F-12 | E5 | MINOR | fixed | `.dev-flow-v2.4/inc-3/02-test-cases-core.md` full-vs-partial honesty audit |
+| F-13 | E5 | MINOR | fixed | `src/folio/app.py` FolioApp.action_paste_op._worker |
+| F-14 | E5 | MINOR | fixed | `src/folio/op_modals.py` audit_keymap_coverage |
+| F-15 | E5 | MINOR | fixed | `src/folio/widgets.py` CockpitConsole.refresh_cockpit |

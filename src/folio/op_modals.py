@@ -242,9 +242,10 @@ def audit_keymap_coverage(
             act = str(action_name).split("(", 1)[0].strip()
             if not act:
                 continue
-            primary_actions.add(act)
             if not _has_handler(act):
                 phantom.add(act)
+            else:
+                primary_actions.add(act)
 
     valid_aliases: set[str] = set()
     for alias_raw, target_raw in alias_map.items():

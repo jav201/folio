@@ -2661,7 +2661,7 @@ class CockpitConsole(Horizontal):
 
         if not items:
             q_out.append(clip("  Queue empty · press Space on any file or folder to stage", qw).rstrip() + "\n", style=str(pal["dim"]))
-            q_out.append(clip("  Stage across folders, then run c Copy · m Move · z Zip · s Tool", qw).rstrip(), style=str(pal["dim"]))
+            q_out.append(clip("  Stage across folders, then run c Copy · m Cut · v Paste · z Zip · s Tool", qw).rstrip(), style=str(pal["dim"]))
         else:
             max_rows = 5
             show_items = items[: max_rows - 1] if count > max_rows else items[:max_rows]
