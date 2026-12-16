@@ -1,6 +1,6 @@
 """Independent blind core test suite for folio v2.4 increment 2 (Group `core`).
 
-Covers R-EXP-001 through R-EXP-009 against `.dev-flow-v2.4/inc-2/`
+Covers R-CLD-010 through R-FOLD-005 against `.dev-flow/v2.4/inc-2/`
 (`01-requirements.md`, `interfaces.md`, `graph.md`, `03-rulings.md`) without
 reading the `inc-2` implementation.
 
@@ -417,7 +417,7 @@ def _styles_for_substring(text: Text, needle: str) -> list[str]:
 
 
 # ===========================================================================
-# R-EXP-001: Cloud-safe file preview and non-hydrating placeholder guard
+# R-CLD-010: Cloud-safe file preview and non-hydrating placeholder guard
 # ===========================================================================
 
 
@@ -425,7 +425,7 @@ def test_r_exp_001_unhydrated_cloud_zero_open(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-001: unhydrated cloud files return kind='cloud' with 0 open() calls; invalid paths & is_link fail cleanly."""
+    """R-CLD-010: unhydrated cloud files return kind='cloud' with 0 open() calls; invalid paths & is_link fail cleanly."""
     target = tmp_path / "cloud_report.txt"
     target.write_text("SHOULD NEVER BE OPENED\n", encoding="utf-8")
     target_str = str(target)
@@ -481,7 +481,7 @@ def test_r_exp_001_zero_byte_unhydrated_cloud_not_empty(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-001: 0-byte unhydrated cloud file returns kind='cloud' (not 'empty') with 0 opens; real empty local file stays 'empty'."""
+    """R-CLD-010: 0-byte unhydrated cloud file returns kind='cloud' (not 'empty') with 0 opens; real empty local file stays 'empty'."""
     cloud_zero = tmp_path / "placeholder_zero.docx"
     cloud_zero.write_bytes(b"")
     cloud_str = str(cloud_zero)
@@ -522,7 +522,7 @@ def test_r_exp_001_hydrated_cloud_file_previewed(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-001: hydrated cloud regular files (0x9000601A and 0x80000021) preview as text without unguarded os.path.islink."""
+    """R-CLD-010: hydrated cloud regular files (0x9000601A and 0x80000021) preview as text without unguarded os.path.islink."""
     doc = tmp_path / "hydrated_notes.txt"
     doc.write_text("Line 1: hydrated SharePoint content\nLine 2: ready\n", encoding="utf-8")
     doc_str = str(doc)
@@ -555,7 +555,7 @@ def test_r_exp_001_zip_reuses_opened_handle_no_second_open(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-001: ZIP preview reuses the already-opened binary file handle with 0 second path opens."""
+    """R-CLD-010: ZIP preview reuses the already-opened binary file handle with 0 second path opens."""
     zp = _make_zip(
         tmp_path / "bundle.zip",
         {
@@ -619,7 +619,7 @@ def test_r_exp_001_junction_and_untagged_reparse_blocked(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-001: junctions, symlinks, AppExecLink, and untagged 0x0400 reparse points return kind='link' with 0 opens."""
+    """R-CLD-010: junctions, symlinks, AppExecLink, and untagged 0x0400 reparse points return kind='link' with 0 opens."""
     target = tmp_path / "reparse_entry.txt"
     target.write_text("MUST NOT READ\n", encoding="utf-8")
     target_str = str(target)
@@ -659,7 +659,7 @@ def test_r_exp_001_junction_and_untagged_reparse_blocked(
 def test_r_exp_001_extended_lstat_fallback(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-001: extended-length local drive lstat retries once via unprefixed path; UNC/reserved paths never retry."""
+    """R-CLD-010: extended-length local drive lstat retries once via unprefixed path; UNC/reserved paths never retry."""
     ext_path = r"\\?\C:\Users\op\SP\doc.txt"
     plain_path = r"C:\Users\op\SP\doc.txt"
     payload = b"recovered via unprefixed lstat\n"
@@ -718,7 +718,7 @@ def test_r_exp_001_extended_lstat_fallback(
 def test_r_exp_001_extended_open_fallback(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-001: extended-length local drive open retries once on non-denied OSError and never retries denied errors."""
+    """R-CLD-010: extended-length local drive open retries once on non-denied OSError and never retries denied errors."""
     ext_path = r"\\?\C:\Users\op\SP\doc.txt"
     plain_path = r"C:\Users\op\SP\doc.txt"
     payload = b"recovered via unprefixed open\n"
@@ -772,7 +772,7 @@ def test_r_exp_001_extended_open_fallback(
 def test_r_exp_001_denied_winerror_no_retry(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-001: denied winerrors {5, 65, 1314, 1326} on lstat do not retry and classify as 'Access denied'."""
+    """R-CLD-010: denied winerrors {5, 65, 1314, 1326} on lstat do not retry and classify as 'Access denied'."""
     ext_path = r"\\?\C:\Users\op\SP\secret.txt"
     plain_path = r"C:\Users\op\SP\secret.txt"
 
@@ -810,7 +810,7 @@ async def test_r_exp_001_cloud_preview_not_cached_workbench_and_explorer(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-001: cloud previews are never stored in _preview_cache in Workbench or Explorer; hydrated text previews cache."""
+    """R-CLD-010: cloud previews are never stored in _preview_cache in Workbench or Explorer; hydrated text previews cache."""
     note_const = getattr(preview_mod, "CLOUD_ONLY_PREVIEW_NOTE", _EXPECTED_CLOUD_NOTE)
 
     proj = tmp_path / "SP_MIRROR"
@@ -885,12 +885,12 @@ async def test_r_exp_001_cloud_preview_not_cached_workbench_and_explorer(
 
 
 # ===========================================================================
-# R-EXP-002: Non-alert cloud placeholder rendering in Dossier
+# R-CLD-011: Non-alert cloud placeholder rendering in Dossier
 # ===========================================================================
 
 
 def test_r_exp_002_cloud_note_rendered() -> None:
-    """R-EXP-002: DossierInspector._append_preview_body renders cloud note cleanly without HEAD PREVIEW or error banners."""
+    """R-CLD-011: DossierInspector._append_preview_body renders cloud note cleanly without HEAD PREVIEW or error banners."""
     note_const = getattr(preview_mod, "CLOUD_ONLY_PREVIEW_NOTE", _EXPECTED_CLOUD_NOTE)
 
     inspector = DossierInspector()
@@ -907,7 +907,7 @@ def test_r_exp_002_cloud_note_rendered() -> None:
 
 
 def test_r_exp_002_cloud_uses_non_alert_source_style() -> None:
-    """R-EXP-002: cloud preview note is styled with pal['source'] and never pal['alert'] or pal['warn'] across all palettes."""
+    """R-CLD-011: cloud preview note is styled with pal['source'] and never pal['alert'] or pal['warn'] across all palettes."""
     note_const = getattr(preview_mod, "CLOUD_ONLY_PREVIEW_NOTE", _EXPECTED_CLOUD_NOTE)
 
     inspector = DossierInspector()
@@ -931,7 +931,7 @@ def test_r_exp_002_cloud_uses_non_alert_source_style() -> None:
 
 
 def test_r_exp_002_error_and_encrypted_still_use_alert_style() -> None:
-    """R-EXP-002: error and encrypted previews keep pal['alert'], link keeps pal['warn'], empty keeps pal['dim']."""
+    """R-CLD-011: error and encrypted previews keep pal['alert'], link keeps pal['warn'], empty keeps pal['dim']."""
     inspector = DossierInspector()
     pal = PALETTES["corgi"].tokens
 
@@ -952,7 +952,7 @@ def test_r_exp_002_error_and_encrypted_still_use_alert_style() -> None:
 
 
 # ===========================================================================
-# R-EXP-003: Cloud-safe archive and transfer link containment
+# R-CLD-012: Cloud-safe archive and transfer link containment
 # ===========================================================================
 
 
@@ -960,7 +960,7 @@ def test_r_exp_003_zip_member_cloud_dir_allowed(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-003: _is_safe_zip_member allows existing subdirs with Microsoft cloud reparse tags."""
+    """R-CLD-012: _is_safe_zip_member allows existing subdirs with Microsoft cloud reparse tags."""
     dest = tmp_path / "extract_root"
     sub = dest / "synced_sub"
     sub.mkdir(parents=True)
@@ -985,7 +985,7 @@ def test_r_exp_003_zip_member_junction_untagged_symlink_dotdot_rejected(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-003: _is_safe_zip_member rejects junctions, untagged 0x0400, AppExecLink, malformed stat, symlinks, and traversal."""
+    """R-CLD-012: _is_safe_zip_member rejects junctions, untagged 0x0400, AppExecLink, malformed stat, symlinks, and traversal."""
     dest = tmp_path / "extract_root"
     sub = dest / "sub"
     sub.mkdir(parents=True)
@@ -1030,7 +1030,7 @@ def test_r_exp_003_plan_extract_cloud_dest_allowed(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-003: plan_extract permits cloud-tagged destination directory and cloud-tagged member subdirectory."""
+    """R-CLD-012: plan_extract permits cloud-tagged destination directory and cloud-tagged member subdirectory."""
     dest = tmp_path / "sp_dest"
     (dest / "sub").mkdir(parents=True)
     arch = _make_zip(tmp_path / "pkg.zip", {"sub/hello.txt": b"cloud extract ok\n"})
@@ -1064,7 +1064,7 @@ def test_r_exp_003_plan_extract_junction_and_untagged_dest_rejected(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-003: plan_extract rejects NTFS junction and untagged 0x0400 destination directories."""
+    """R-CLD-012: plan_extract rejects NTFS junction and untagged 0x0400 destination directories."""
     dest = tmp_path / "junc_dest"
     dest.mkdir()
     arch = _make_zip(tmp_path / "pkg.zip", {"hello.txt": b"abc"})
@@ -1087,7 +1087,7 @@ def test_r_exp_003_plan_extract_extended_fallback_and_denied_no_retry(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-003: plan_extract retries local extended prefix once for dest lstat and archive open; preserves ENOENT and never retries denied."""
+    """R-CLD-012: plan_extract retries local extended prefix once for dest lstat and archive open; preserves ENOENT and never retries denied."""
     dest = tmp_path / "dest"
     dest.mkdir()
     arch = _make_zip(tmp_path / "pack.zip", {"doc.txt": b"fallback extract ok"})
@@ -1186,7 +1186,7 @@ def test_r_exp_003_plan_transfer_cloud_source_and_dest_allowed(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-003: plan_transfer (COPY/MOVE) and plan_zip allow Microsoft cloud-tagged sources and destinations."""
+    """R-CLD-012: plan_transfer (COPY/MOVE) and plan_zip allow Microsoft cloud-tagged sources and destinations."""
     src_dir = tmp_path / "cloud_src"
     src_dir.mkdir()
     (src_dir / "item.txt").write_text("payload\n", encoding="utf-8")
@@ -1223,7 +1223,7 @@ def test_r_exp_003_plan_transfer_junction_and_untagged_source_and_dest_blocked(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-003: plan_transfer blocks NTFS junction and untagged 0x0400 destinations and non-symlink link-reparse sources."""
+    """R-CLD-012: plan_transfer blocks NTFS junction and untagged 0x0400 destinations and non-symlink link-reparse sources."""
     src_dir = tmp_path / "src_folder"
     src_dir.mkdir()
     (src_dir / "f.txt").write_text("data", encoding="utf-8")
@@ -1262,7 +1262,7 @@ def test_r_exp_003_plan_zip_junction_and_untagged_source_and_dest_blocked(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-003: plan_zip blocks NTFS junction and untagged 0x0400 destinations and sources."""
+    """R-CLD-012: plan_zip blocks NTFS junction and untagged 0x0400 destinations and sources."""
     src_dir = tmp_path / "src_folder"
     src_dir.mkdir()
     (src_dir / "f.txt").write_text("data", encoding="utf-8")
@@ -1298,7 +1298,7 @@ def test_r_exp_003_execute_extract_extended_archive_fallback_and_cloud_dest(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-003: execute_extract retries extended-length local archive open once, extracts into cloud dirs, and does not retry denied."""
+    """R-CLD-012: execute_extract retries extended-length local archive open once, extracts into cloud dirs, and does not retry denied."""
     dest = tmp_path / "cloud_out"
     sub = dest / "synced"
     sub.mkdir(parents=True)
@@ -1360,7 +1360,7 @@ def test_r_exp_003_execute_extract_extended_archive_fallback_and_cloud_dest(
 
 
 # ===========================================================================
-# R-EXP-004: Cloud-safe single-directory refresh, compare-target, and plugin probing
+# R-CLD-013: Cloud-safe single-directory refresh, compare-target, and plugin probing
 # ===========================================================================
 
 
@@ -1368,7 +1368,7 @@ def test_r_exp_004_single_dir_cloud_root_and_child(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-004: _scan_single_dir_metadata traverses cloud-tagged root and emits cloud/OneDrive child dirs as is_dir=True, is_link=False."""
+    """R-CLD-013: _scan_single_dir_metadata traverses cloud-tagged root and emits cloud/OneDrive child dirs as is_dir=True, is_link=False."""
     root_dir = tmp_path / "SP_Root"
     root_dir.mkdir()
     root_str = str(root_dir)
@@ -1427,7 +1427,7 @@ def test_r_exp_004_single_dir_extended_open_fallback_and_denied_no_retry(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-004: _scan_single_dir_metadata retries scandir once via unprefixed path, recovers entry stat via safe_stat, never retries denied."""
+    """R-CLD-013: _scan_single_dir_metadata retries scandir once via unprefixed path, recovers entry stat via safe_stat, never retries denied."""
     plain_dir = r"C:\SP\Proj"
     ext_dir = r"\\?\C:\SP\Proj"
     app = _make_app(tmp_path, empty=True)
@@ -1518,7 +1518,7 @@ def test_r_exp_004_single_dir_unrecovered_stat_fail_closed(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-004: _scan_single_dir_metadata fails closed on unrecovered stat, preserves is_link on symlink error, tolerates missing st_size."""
+    """R-CLD-013: _scan_single_dir_metadata fails closed on unrecovered stat, preserves is_link on symlink error, tolerates missing st_size."""
     root_dir = tmp_path / "root"
     root_dir.mkdir()
     root_str = str(root_dir)
@@ -1590,7 +1590,7 @@ def test_r_exp_004_single_dir_untagged_and_junction_reparse_link(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-004: _scan_single_dir_metadata refuses junction/untagged/malformed roots and marks junction/untagged children as links."""
+    """R-CLD-013: _scan_single_dir_metadata refuses junction/untagged/malformed roots and marks junction/untagged children as links."""
     root_dir = tmp_path / "root"
     root_dir.mkdir()
     root_str = str(root_dir)
@@ -1641,7 +1641,7 @@ def test_r_exp_004_compare_target_cloud_folder_and_file(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-004: _classify_compare_target returns 'folder' for cloud dirs and 'file' for cloud files."""
+    """R-CLD-013: _classify_compare_target returns 'folder' for cloud dirs and 'file' for cloud files."""
     target = str(tmp_path / "cloud_entry")
     real_safe_stat = app_mod.safe_stat
 
@@ -1665,7 +1665,7 @@ def test_r_exp_004_compare_target_junction_and_untagged_none(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-004: _classify_compare_target returns None for junctions (with or without 0x0400), symlinks, untagged 0x0400, AppExecLink, and malformed stats."""
+    """R-CLD-013: _classify_compare_target returns None for junctions (with or without 0x0400), symlinks, untagged 0x0400, AppExecLink, and malformed stats."""
     target = str(tmp_path / "bad_target")
     real_safe_stat = app_mod.safe_stat
 
@@ -1692,7 +1692,7 @@ def test_r_exp_004_compare_target_junction_and_untagged_none(
 def test_r_exp_004_plugin_probe_hydrated_cloud_ok(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-004: _probe_local_regular_file returns 'ok' for hydrated cloud files (with extended-length fallback) and 'remote' for UNC with 0 stats."""
+    """R-CLD-013: _probe_local_regular_file returns 'ok' for hydrated cloud files (with extended-length fallback) and 'remote' for UNC with 0 stats."""
     plain_file = r"C:\SP\fw.s19"
     ext_file = r"\\?\C:\SP\fw.s19"
     unc_file = r"\\fileserver\share\fw.s19"
@@ -1743,7 +1743,7 @@ async def test_r_exp_004_plugin_probe_unhydrated_cloud_zero_plugin_calls(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-004: unhydrated cloud files probe as 'cloud' and produce 0 plugin calls across Workbench, Explorer, and Command Palette."""
+    """R-CLD-013: unhydrated cloud files probe as 'cloud' and produce 0 plugin calls across Workbench, Explorer, and Command Palette."""
     proj = tmp_path / "SP_FW"
     proj.mkdir()
     fw = proj / "ecu_cloud.s19"
@@ -1819,7 +1819,7 @@ async def test_r_exp_004_plugin_inspect_cloud_calm_notice(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-004: action_plugin_inspect logs a calm informational notice on 'cloud' and fails closed on unknown probe statuses."""
+    """R-CLD-013: action_plugin_inspect logs a calm informational notice on 'cloud' and fails closed on unknown probe statuses."""
     proj = tmp_path / "SP_FW"
     proj.mkdir()
     fw = proj / "flash_cloud.s19"
@@ -1870,7 +1870,7 @@ def test_r_exp_004_plugin_probe_junction_untagged_and_malformed(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R-EXP-004: _probe_local_regular_file returns 'link' for junctions/untagged/symlinks/AppExecLink, 'dir' for dirs, 'nonregular' for missing mode or FIFO."""
+    """R-CLD-013: _probe_local_regular_file returns 'link' for junctions/untagged/symlinks/AppExecLink, 'dir' for dirs, 'nonregular' for missing mode or FIFO."""
     target = str(tmp_path / "probe_target.s19")
     real_lstat = os.lstat
 
@@ -1921,13 +1921,13 @@ def test_r_exp_004_plugin_probe_junction_untagged_and_malformed(
 
 
 # ===========================================================================
-# R-EXP-005: Bounded per-root expanded folder preservation across root switches
+# R-FOLD-001: Bounded per-root expanded folder preservation across root switches
 # ===========================================================================
 
 
 @pytest.mark.asyncio
 async def test_r_exp_005_switch_a_to_b_and_back_restores(tmp_path: Path) -> None:
-    """R-EXP-005: switching root A -> B -> A -> B restores each root's expanded folders and tree rows."""
+    """R-FOLD-001: switching root A -> B -> A -> B restores each root's expanded folders and tree rows."""
     proj_a = tmp_path / "PROJ_A"
     sub1 = proj_a / "sub1"
     deep = sub1 / "deep"
@@ -1977,7 +1977,7 @@ async def test_r_exp_005_switch_a_to_b_and_back_restores(tmp_path: Path) -> None
 
 
 def test_r_exp_005_root_always_expanded_in_512_cap(tmp_path: Path) -> None:
-    """R-EXP-005: MAX_EXPANDED_ROOTS=64, MAX_EXPANDED_PER_ROOT=512; cap always reserves 1 slot for root_key."""
+    """R-FOLD-001: MAX_EXPANDED_ROOTS=64, MAX_EXPANDED_PER_ROOT=512; cap always reserves 1 slot for root_key."""
     max_roots = getattr(app_mod, "MAX_EXPANDED_ROOTS", None)
     max_per_root = getattr(app_mod, "MAX_EXPANDED_PER_ROOT", None)
     assert max_roots == 64
@@ -2013,7 +2013,7 @@ def test_r_exp_005_root_always_expanded_in_512_cap(tmp_path: Path) -> None:
 
 
 def test_r_exp_005_lru_64_root_eviction_with_restore_touch(tmp_path: Path) -> None:
-    """R-EXP-005: _expanded_by_root evicts LRU oldest past 64 roots and _restore_expanded_state refreshes recency."""
+    """R-FOLD-001: _expanded_by_root evicts LRU oldest past 64 roots and _restore_expanded_state refreshes recency."""
     max_roots = getattr(app_mod, "MAX_EXPANDED_ROOTS", None)
     assert max_roots == 64
 
@@ -2053,7 +2053,7 @@ def test_r_exp_005_lru_64_root_eviction_with_restore_touch(tmp_path: Path) -> No
 
 
 def test_r_exp_005_non_descendant_keys_filtered_on_save(tmp_path: Path) -> None:
-    """R-EXP-005: _save_expanded_state filters out foreign roots, sibling prefixes, empty, whitespace, and NUL keys."""
+    """R-FOLD-001: _save_expanded_state filters out foreign roots, sibling prefixes, empty, whitespace, and NUL keys."""
     app = _make_app(tmp_path, empty=True)
     save_fn = getattr(app, "_save_expanded_state", None)
     cache = getattr(app, "_expanded_by_root", None)
@@ -2083,7 +2083,7 @@ def test_r_exp_005_non_descendant_keys_filtered_on_save(tmp_path: Path) -> None:
 
 @pytest.mark.asyncio
 async def test_r_exp_005_reload_same_root_preserves(tmp_path: Path) -> None:
-    """R-EXP-005: calling load_folder on the currently open root preserves expanded folders."""
+    """R-FOLD-001: calling load_folder on the currently open root preserves expanded folders."""
     proj_a = tmp_path / "SAME_ROOT"
     sub1 = proj_a / "sub1"
     sub1.mkdir(parents=True)
@@ -2104,7 +2104,7 @@ async def test_r_exp_005_reload_same_root_preserves(tmp_path: Path) -> None:
 
 @pytest.mark.asyncio
 async def test_r_exp_005_empty_initial_root_safe(tmp_path: Path) -> None:
-    """R-EXP-005: starting with empty=True makes _save_expanded_state a safe no-op and first load_folder expands root."""
+    """R-FOLD-001: starting with empty=True makes _save_expanded_state a safe no-op and first load_folder expands root."""
     proj_a = tmp_path / "FIRST_OPEN"
     (proj_a / "sub").mkdir(parents=True)
     (proj_a / "sub" / "a.txt").write_text("hi\n", encoding="utf-8")
@@ -2126,13 +2126,13 @@ async def test_r_exp_005_empty_initial_root_safe(tmp_path: Path) -> None:
 
 
 # ===========================================================================
-# R-EXP-006: Ancestor and descendant expanded subtree continuity
+# R-FOLD-002: Ancestor and descendant expanded subtree continuity
 # ===========================================================================
 
 
 @pytest.mark.asyncio
 async def test_r_exp_006_step_down_keeps_expanded_descendants(tmp_path: Path) -> None:
-    """R-EXP-006: stepping down A -> A/sub1 carries forward expanded descendants and excludes out-of-subtree keys."""
+    """R-FOLD-002: stepping down A -> A/sub1 carries forward expanded descendants and excludes out-of-subtree keys."""
     root_a = tmp_path / "A"
     sub1 = root_a / "sub1"
     deep1 = sub1 / "deep1"
@@ -2161,7 +2161,7 @@ async def test_r_exp_006_step_down_keeps_expanded_descendants(tmp_path: Path) ->
 
 @pytest.mark.asyncio
 async def test_r_exp_006_step_down_preserves_child_own_cache(tmp_path: Path) -> None:
-    """R-EXP-006: stepping down A -> A/sub1 preserves A/sub1's own cached expansions AND merges A's carried descendants (F-3)."""
+    """R-FOLD-002: stepping down A -> A/sub1 preserves A/sub1's own cached expansions AND merges A's carried descendants (F-3)."""
     root_a = tmp_path / "A"
     sub1 = root_a / "sub1"
     deep1 = sub1 / "deep1"
@@ -2205,7 +2205,7 @@ async def test_r_exp_006_step_down_preserves_child_own_cache(tmp_path: Path) -> 
 
 @pytest.mark.asyncio
 async def test_r_exp_006_step_up_keeps_child_and_grandchild_expanded(tmp_path: Path) -> None:
-    """R-EXP-006: stepping up A/sub1 -> A keeps A, A/sub1, and A/sub1/deep1 expanded."""
+    """R-FOLD-002: stepping up A/sub1 -> A keeps A, A/sub1, and A/sub1/deep1 expanded."""
     root_a = tmp_path / "A"
     sub1 = root_a / "sub1"
     deep1 = sub1 / "deep1"
@@ -2228,7 +2228,7 @@ async def test_r_exp_006_step_up_keeps_child_and_grandchild_expanded(tmp_path: P
 
 @pytest.mark.asyncio
 async def test_r_exp_006_collapse_in_child_overrides_parent_cache(tmp_path: Path) -> None:
-    """R-EXP-006: collapsing a folder in child root A/sub1 overrides stale parent cache on stepping back up to A."""
+    """R-FOLD-002: collapsing a folder in child root A/sub1 overrides stale parent cache on stepping back up to A."""
     root_a = tmp_path / "A"
     sub1 = root_a / "sub1"
     deep1 = sub1 / "deep1"
@@ -2265,7 +2265,7 @@ async def test_r_exp_006_collapse_in_child_overrides_parent_cache(tmp_path: Path
 
 @pytest.mark.asyncio
 async def test_r_exp_006_sibling_subtrees_in_parent_still_restored(tmp_path: Path) -> None:
-    """R-EXP-006: stepping up from A/sub1 after collapsing deep1 still restores unrelated sibling subtrees (A/sub2/sib_deep)."""
+    """R-FOLD-002: stepping up from A/sub1 after collapsing deep1 still restores unrelated sibling subtrees (A/sub2/sib_deep)."""
     root_a = tmp_path / "A"
     sub1 = root_a / "sub1"
     deep1 = sub1 / "deep1"
@@ -2300,13 +2300,13 @@ async def test_r_exp_006_sibling_subtrees_in_parent_still_restored(tmp_path: Pat
 
 
 # ===========================================================================
-# R-EXP-007: Expanded state across Explorer toggles, rescans, and pending selection
+# R-FOLD-003: Expanded state across Explorer toggles, rescans, and pending selection
 # ===========================================================================
 
 
 @pytest.mark.asyncio
 async def test_r_exp_007_workbench_explorer_workbench_roundtrip(tmp_path: Path) -> None:
-    """R-EXP-007: Workbench -> Explorer (f) -> Workbench (f) saves and preserves expanded folders."""
+    """R-FOLD-003: Workbench -> Explorer (f) -> Workbench (f) saves and preserves expanded folders."""
     proj_a = tmp_path / "EXP_ROUNDTRIP"
     sub1 = proj_a / "sub1"
     sub1.mkdir(parents=True)
@@ -2339,7 +2339,7 @@ async def test_r_exp_007_workbench_explorer_workbench_roundtrip(tmp_path: Path) 
 
 @pytest.mark.asyncio
 async def test_r_exp_007_explorer_open_in_workbench_restores_saved(tmp_path: Path) -> None:
-    """R-EXP-007: opening a previously visited folder from Explorer into Workbench restores its saved expanded folders."""
+    """R-FOLD-003: opening a previously visited folder from Explorer into Workbench restores its saved expanded folders."""
     proj_a = tmp_path / "ALPHA"
     sub1 = proj_a / "sub1"
     sub1.mkdir(parents=True)
@@ -2376,7 +2376,7 @@ async def test_r_exp_007_explorer_open_in_workbench_restores_saved(tmp_path: Pat
 
 @pytest.mark.asyncio
 async def test_r_exp_007_rescan_keeps_expanded_mid_scan_and_after(tmp_path: Path) -> None:
-    """R-EXP-007: action_rescan keeps expanded folders mid-scan, after scan completion, and synced in _expanded_by_root."""
+    """R-FOLD-003: action_rescan keeps expanded folders mid-scan, after scan completion, and synced in _expanded_by_root."""
     proj_a = tmp_path / "RESCAN_PROJ"
     sub1 = proj_a / "sub1"
     sub1.mkdir(parents=True)
@@ -2405,7 +2405,7 @@ async def test_r_exp_007_rescan_keeps_expanded_mid_scan_and_after(tmp_path: Path
 
 @pytest.mark.asyncio
 async def test_r_exp_007_pending_select_expands_in_root_ancestors_before_rebuild(tmp_path: Path) -> None:
-    """R-EXP-007: ScanFinished expands in-root ancestors of _pending_workbench_select_path before tree rebuild, selects row, and guards cycles."""
+    """R-FOLD-003: ScanFinished expands in-root ancestors of _pending_workbench_select_path before tree rebuild, selects row, and guards cycles."""
     proj_a = tmp_path / "PENDING_SEL"
     sub1 = proj_a / "sub1"
     deep1 = sub1 / "deep1"
@@ -2463,7 +2463,7 @@ async def test_r_exp_007_pending_select_expands_in_root_ancestors_before_rebuild
 
 @pytest.mark.asyncio
 async def test_r_exp_007_pending_select_out_of_root_and_nul_ignored(tmp_path: Path) -> None:
-    """R-EXP-007: out-of-root, NUL-containing, and whitespace-only _pending_workbench_select_path values are safely ignored and cleared."""
+    """R-FOLD-003: out-of-root, NUL-containing, and whitespace-only _pending_workbench_select_path values are safely ignored and cleared."""
     proj_a = tmp_path / "IN_ROOT"
     sub_a = proj_a / "sub_a"
     sub_a.mkdir(parents=True)
@@ -2509,13 +2509,13 @@ async def test_r_exp_007_pending_select_out_of_root_and_nul_ignored(tmp_path: Pa
 
 
 # ===========================================================================
-# R-EXP-008: Post-scan pruning of vanished expanded folders
+# R-FOLD-004: Post-scan pruning of vanished expanded folders
 # ===========================================================================
 
 
 @pytest.mark.asyncio
 async def test_r_exp_008_vanished_folder_pruned_on_clean_finish(tmp_path: Path) -> None:
-    """R-EXP-008: deleting a folder on disk and completing a clean rescan prunes it from app.expanded and _expanded_by_root."""
+    """R-FOLD-004: deleting a folder on disk and completing a clean rescan prunes it from app.expanded and _expanded_by_root."""
     proj = tmp_path / "PRUNE_ROOT"
     keep_dir = proj / "keep_dir"
     doomed_dir = proj / "doomed_dir"
@@ -2552,7 +2552,7 @@ async def test_r_exp_008_vanished_folder_pruned_on_clean_finish(tmp_path: Path) 
 
 @pytest.mark.asyncio
 async def test_r_exp_008_existing_folders_and_root_kept_non_folder_pruned(tmp_path: Path) -> None:
-    """R-EXP-008: _prune_expanded_for_current_root retains root.uid and folder nodes, prunes file/vanished keys, and syncs cache."""
+    """R-FOLD-004: _prune_expanded_for_current_root retains root.uid and folder nodes, prunes file/vanished keys, and syncs cache."""
     proj = tmp_path / "KEEP_FOLDERS"
     keep_dir = proj / "keep_dir"
     keep_dir.mkdir(parents=True)
@@ -2581,7 +2581,7 @@ async def test_r_exp_008_existing_folders_and_root_kept_non_folder_pruned(tmp_pa
 
 @pytest.mark.asyncio
 async def test_r_exp_008_mid_scan_partial_update_never_prunes(tmp_path: Path) -> None:
-    """R-EXP-008: mid-scan DirectoryMetadata updates never prune expanded keys not yet present in nodes_by_key."""
+    """R-FOLD-004: mid-scan DirectoryMetadata updates never prune expanded keys not yet present in nodes_by_key."""
     proj = tmp_path / "MID_SCAN"
     sub1 = proj / "sub1"
     deep = sub1 / "deep"
@@ -2635,7 +2635,7 @@ async def test_r_exp_008_mid_scan_partial_update_never_prunes(tmp_path: Path) ->
 
 @pytest.mark.asyncio
 async def test_r_exp_008_cancelled_scan_never_prunes(tmp_path: Path) -> None:
-    """R-EXP-008: ScanFinished(cancelled=True) never prunes active expanded keys or saved _expanded_by_root cache."""
+    """R-FOLD-004: ScanFinished(cancelled=True) never prunes active expanded keys or saved _expanded_by_root cache."""
     proj = tmp_path / "CANCEL_SCAN"
     sub1 = proj / "sub1"
     sub1.mkdir(parents=True)
@@ -2676,7 +2676,7 @@ async def test_r_exp_008_cancelled_scan_never_prunes(tmp_path: Path) -> None:
 
 @pytest.mark.asyncio
 async def test_r_exp_008_denied_or_offline_root_never_prunes_cache(tmp_path: Path) -> None:
-    """R-EXP-008: denied, offline, issue-bearing, or None roots never prune active expanded keys or saved cache."""
+    """R-FOLD-004: denied, offline, issue-bearing, or None roots never prune active expanded keys or saved cache."""
     proj = tmp_path / "OFFLINE_ROOT"
     sub1 = proj / "sub1"
     sub1.mkdir(parents=True)
@@ -2735,12 +2735,12 @@ async def test_r_exp_008_denied_or_offline_root_never_prunes_cache(tmp_path: Pat
 
 
 # ===========================================================================
-# R-EXP-009: Boundary-safe expanded-key containment
+# R-FOLD-005: Boundary-safe expanded-key containment
 # ===========================================================================
 
 
 def test_r_exp_009_sibling_prefix_not_matched(tmp_path: Path) -> None:
-    """R-EXP-009: _is_descendant_path_key rejects sibling prefix lookalikes and _restore_expanded_state refuses them."""
+    """R-FOLD-005: _is_descendant_path_key rejects sibling prefix lookalikes and _restore_expanded_state refuses them."""
     fn = getattr(app_mod, "_is_descendant_path_key", None)
     assert callable(fn)
 
@@ -2758,7 +2758,7 @@ def test_r_exp_009_sibling_prefix_not_matched(tmp_path: Path) -> None:
 
 
 def test_r_exp_009_empty_whitespace_and_nul_ignored() -> None:
-    """R-EXP-009: _is_descendant_path_key rejects empty, whitespace-only, NUL-containing, and non-string inputs cleanly."""
+    """R-FOLD-005: _is_descendant_path_key rejects empty, whitespace-only, NUL-containing, and non-string inputs cleanly."""
     fn = getattr(app_mod, "_is_descendant_path_key", None)
     assert callable(fn)
 
@@ -2781,7 +2781,7 @@ def test_r_exp_009_empty_whitespace_and_nul_ignored() -> None:
 
 
 def test_r_exp_009_trailing_separator_matched() -> None:
-    """R-EXP-009: _is_descendant_path_key matches normalized descendants despite trailing separators."""
+    """R-FOLD-005: _is_descendant_path_key matches normalized descendants despite trailing separators."""
     fn = getattr(app_mod, "_is_descendant_path_key", None)
     assert callable(fn)
 
@@ -2795,7 +2795,7 @@ def test_r_exp_009_trailing_separator_matched() -> None:
 
 
 def test_r_exp_009_cross_drive_value_error_isolated(tmp_path: Path) -> None:
-    """R-EXP-009: cross-drive commonpath ValueError is isolated to False without raising, including in _restore_expanded_state."""
+    """R-FOLD-005: cross-drive commonpath ValueError is isolated to False without raising, including in _restore_expanded_state."""
     fn = getattr(app_mod, "_is_descendant_path_key", None)
     assert callable(fn)
 
@@ -2812,7 +2812,7 @@ def test_r_exp_009_cross_drive_value_error_isolated(tmp_path: Path) -> None:
 
 
 def test_r_exp_009_case_normalized_descendant_matched() -> None:
-    """R-EXP-009: mixed-case and slash-variant Windows paths match descendants while still rejecting sibling prefixes."""
+    """R-FOLD-005: mixed-case and slash-variant Windows paths match descendants while still rejecting sibling prefixes."""
     fn = getattr(app_mod, "_is_descendant_path_key", None)
     assert callable(fn)
 
@@ -2823,7 +2823,7 @@ def test_r_exp_009_case_normalized_descendant_matched() -> None:
 
 
 def test_r_exp_009_unc_share_root_matched() -> None:
-    """R-EXP-009: bare Windows UNC share roots normalize cleanly (F-7) while rejecting sibling shares and ancestors."""
+    """R-FOLD-005: bare Windows UNC share roots normalize cleanly (F-7) while rejecting sibling shares and ancestors."""
     fn = getattr(app_mod, "_is_descendant_path_key", None)
     assert callable(fn)
 
