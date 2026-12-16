@@ -3,9 +3,12 @@ from __future__ import annotations
 
 import stat
 import threading
+from collections.abc import Mapping
 from pathlib import Path
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Sequence
 
+from rich.cells import cell_len
 from rich.text import Text
 from textual.app import ComposeResult
 from textual.binding import Binding
@@ -97,7 +100,10 @@ KEYMAP_SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str, str], ...]], ...] =
             ("Tab", "Cycle Dock / Tree / Dossier", "focus_next"),
             ("/", "Instant filename filter", "focus_filter"),
             ("Ctrl+F", "Content search (text/bin/doc)", "content_search"),
-            ("Esc", "Clear filter / return to tree", "escape_back"),
+            ("Alt+R", "Toggle regex search mode", "toggle_search_regex"),
+            ("Alt+E", "Filter search by ext: token", "focus_ext_filter"),
+            ("F3 / ⇧F3", "Next / prev content match", "next_content_match"),
+            ("Esc", "Clear filter/clip · back", "escape_back"),
             ("o", "Cycle sort order", "cycle_sort"),
         ),
     ),
@@ -113,6 +119,7 @@ KEYMAP_SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str, str], ...]], ...] =
             ("Alt+D", "Toggle Finder fast/deep cap", "explorer_toggle_deep"),
             ("Alt+H", "Toggle hidden / ignored dirs", "explorer_toggle_hidden"),
             ("g", "Reveal Finder hit in Miller", "explorer_reveal_hit"),
+            ("O", "Sort opposite Explorer pane", "cycle_other_explorer_sort"),
         ),
     ),
     (
@@ -126,6 +133,9 @@ KEYMAP_SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str, str], ...]], ...] =
             ("s", "Send to Tool / tools.json", "send_to_tool"),
             (":", "Ad-hoc cmd (Bash / Pwsh)", "adhoc_pwsh"),
             ("` / ^T", "Toggle Bash terminal drawer", "toggle_bash_drawer"),
+            ("Alt+B", "Toggle Bash / PowerShell", "toggle_command_shell"),
+            ("Alt+Y", "Copy Bash drawer output", "bash_copy_output"),
+            ("Alt+!", "Fullscreen interactive Bash", "open_fullscreen_bash"),
             ("I", "Inspect file with loaded plugin", "plugin_inspect"),
         ),
     ),
@@ -134,9 +144,12 @@ KEYMAP_SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str, str], ...]], ...] =
         "ready",
         (
             ("Space", "Mark+next · Shift+↑↓ range", "toggle_mark"),
-            ("v / ^A", "Visual range / Select all", "toggle_visual"),
+            ("V / ^A", "Visual range / Select all", "toggle_visual"),
             ("X", "Clear marked queue", "clear_marks"),
-            ("c / m / z", "Copy / Move / Zip & Extract", "copy_op"),
+            ("c / ^C", "Stage Copy in file clipboard", "copy_op"),
+            ("m / ^X", "Stage Cut in file clipboard", "cut_op"),
+            ("v / ^V", "Paste clipboard into folder", "paste_op"),
+            ("z", "Zip marked / Extract .zip", "zip_op"),
             ("C", "Compare folders / files & export", "compare"),
             ("D / Del", "OS Trash (f / ↵ confirms)", "trash_op"),
             ("R / n / N", "Rename / New file / folder", "rename_item"),
@@ -150,13 +163,114 @@ KEYMAP_SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str, str], ...]], ...] =
             ("\\ / Alt↑↓", "Switch active Pane A / B", "switch_dual_pane"),
             ("t / b / w", "Palette / Bars / Layout mode", "cycle_palette"),
             ("l", "Toggle Cockpit / Event Log", "toggle_log"),
-            ("r / F5", "Refresh folder (auto-detect on)", "rescan"),
+            ("r/F5/^R", "Refresh folder (auto-detect on)", "rescan"),
             ("Ctrl+P", "Command palette (by name)", "command_palette"),
             ("Q / q", "Quit & cd shell / Quit", "quit_cd"),
             ("?", "Toggle this keymap reference", "help"),
         ),
     ),
 )
+
+KEYMAP_ALIAS_ACTIONS: Mapping[str, str] = MappingProxyType(
+    {
+        "prev_group": "next_group",
+        "prev_content_match": "next_content_match",
+        "new_file": "rename_item",
+        "new_folder": "rename_item",
+        "focus_pane_a": "switch_dual_pane",
+        "focus_pane_b": "switch_dual_pane",
+        "cycle_bars": "cycle_palette",
+        "cycle_layout_mode": "cycle_palette",
+        "quit": "quit_cd",
+    }
+)
+
+
+def _binding_key_and_action(binding: object) -> tuple[str, str]:
+    if isinstance(binding, tuple):
+        key = str(binding[0]) if len(binding) > 0 else ""
+        action = str(binding[1]) if len(binding) > 1 else ""
+    else:
+        key = str(getattr(binding, "key", ""))
+        action = str(getattr(binding, "action", ""))
+    action_name = action.split("(", 1)[0].strip()
+    return key.strip(), action_name
+
+
+def _is_digit_binding_key(key: str) -> bool:
+    parts = [p.strip() for p in key.split(",") if p.strip()]
+    return bool(parts) and all(len(p) == 1 and p.isdigit() for p in parts)
+
+
+def audit_keymap_coverage(
+    app_bindings: Sequence[object],
+    *,
+    action_owners: Sequence[type] | None = None,
+    sections: Sequence[tuple[str, str, Sequence[tuple[str, str, str]]]] = KEYMAP_SECTIONS,
+    alias_map: Mapping[str, str] = KEYMAP_ALIAS_ACTIONS,
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Audit live non-digit bindings against `KEYMAP_SECTIONS` and live action handlers.
+
+    Returns sorted `(undocumented_actions, phantom_actions)`.
+    """
+    if action_owners is None:
+        from folio.app import FolioApp
+        from folio.explorer_widgets import ExplorerFilesFinderPane, MillerCurrentPane
+        from folio.widgets import FolioTree, QuickDock, SecondaryFolderPane
+
+        owners: Sequence[type] = (
+            FolioApp,
+            FolioTree,
+            QuickDock,
+            SecondaryFolderPane,
+            MillerCurrentPane,
+            ExplorerFilesFinderPane,
+        )
+    else:
+        owners = action_owners
+
+    def _has_handler(action_name: str) -> bool:
+        if not action_name:
+            return False
+        method = f"action_{action_name}"
+        return any(callable(getattr(cls, method, None)) for cls in owners)
+
+    primary_actions: set[str] = set()
+    phantom: set[str] = set()
+    for _title, _role, rows in sections:
+        for _key_lbl, _desc, action_name in rows:
+            act = str(action_name).split("(", 1)[0].strip()
+            if not act:
+                continue
+            if not _has_handler(act):
+                phantom.add(act)
+            else:
+                primary_actions.add(act)
+
+    valid_aliases: set[str] = set()
+    for alias_raw, target_raw in alias_map.items():
+        alias = str(alias_raw).split("(", 1)[0].strip()
+        target = str(target_raw).split("(", 1)[0].strip()
+        if not alias:
+            continue
+        if not target or target not in primary_actions:
+            phantom.add(alias)
+            continue
+        if not _has_handler(alias):
+            phantom.add(alias)
+            continue
+        valid_aliases.add(alias)
+
+    documented = primary_actions | valid_aliases
+    undocumented: set[str] = set()
+    for binding in app_bindings:
+        key, act = _binding_key_and_action(binding)
+        if not act or _is_digit_binding_key(key):
+            continue
+        if act not in documented:
+            undocumented.add(act)
+
+    return tuple(sorted(undocumented)), tuple(sorted(phantom))
 
 
 def _render_keymap_section(
@@ -179,7 +293,8 @@ def _render_keymap_section(
     desc_w = max(12, col_w - key_w - 2)
     for key_lbl, desc, _action in rows:
         ln = Text(no_wrap=True, overflow="crop")
-        ln.append(f" {key_lbl:<{key_w - 1}}", style=f"bold {pal['accent']} on {pal['elevated']}")
+        key_pad = max(0, (key_w - 1) - cell_len(key_lbl))
+        ln.append(f" {key_lbl}{' ' * key_pad}", style=f"bold {pal['accent']} on {pal['elevated']}")
         ln.append("  ", style=str(pal["dim"]))
         ln.append(f"{clip(desc, desc_w):<{desc_w}}", style=str(pal["ink"]))
         lines.append(ln)
@@ -197,13 +312,15 @@ class HelpModal(ModalScreen[None]):
         Binding("j", "scroll_down", "Down", show=False),
         Binding("up", "scroll_up", "Up", show=False),
         Binding("k", "scroll_up", "Up", show=False),
+        Binding("pagedown", "page_down", "Page down", show=False),
+        Binding("pageup", "page_up", "Page up", show=False),
     ]
 
     def compose(self) -> ComposeResult:
         with Vertical(id="help-dialog"):
             yield Static("FOLIO · KEYMAP REFERENCE", id="modal-title")
             yield Static(
-                "f: Explorer · S: Dual split · C: Compare · \\: Pane A/B · ↑↓ scroll · Esc/? close",
+                "c/m/v: Copy/Cut/Paste · f: Expl · S: Split · ↑↓/PgUp/Dn · Esc/? close",
                 id="help-subtitle",
             )
             with VerticalScroll(id="help-scroll"):
@@ -275,6 +392,12 @@ class HelpModal(ModalScreen[None]):
 
     def action_scroll_up(self) -> None:
         self.query_one("#help-scroll", VerticalScroll).scroll_up(animate=False)
+
+    def action_page_down(self) -> None:
+        self.query_one("#help-scroll", VerticalScroll).scroll_page_down(animate=False)
+
+    def action_page_up(self) -> None:
+        self.query_one("#help-scroll", VerticalScroll).scroll_page_up(animate=False)
 
     def on_button_pressed(self) -> None:
         self.dismiss(None)

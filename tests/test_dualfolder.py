@@ -219,8 +219,8 @@ async def test_dual_pane_b_five_way_multiselect_and_contextual_legend(tmp_path: 
         await pilot.pause()
         assert app.marked.count == 0
 
-        # 3. Visual Range mode (v) sweep + retract + Esc exit
-        await pilot.press("v")
+        # 3. Visual Range mode (V) sweep + retract + Esc exit
+        await pilot.press("V")
         await pilot.pause()
         assert "VISUAL" in app.query_one("#key-legend", KeyLegendBar).render().plain
         await pilot.press("down")
@@ -332,10 +332,14 @@ async def test_dual_pane_bidirectional_copy_move_and_zip_auto_target_and_live_re
 
         await pilot.press("c")
         await pilot.pause()
-        assert isinstance(app.screen, OperationReviewModal)
-        assert Path(app.screen.query_one("#op-dest").value).resolve() == dir_b.resolve()
-        await pilot.click("#op-commit")
+        assert app._file_clipboard is not None and app._file_clipboard[0] == "COPY"
+        await pilot.press("backslash")  # switch to Pane B (dir_b)
+        await pilot.pause()
+        await pilot.press("v")          # instant paste into Pane B!
         await _wait_scan(app, pilot)
+        await pilot.press("escape")     # clear COPY clipboard
+        await pilot.press("backslash")  # return to Pane A
+        await pilot.pause()
 
         assert (dir_b / "alpha.txt").is_file()
         assert (dir_b / "beta.txt").is_file()
@@ -344,7 +348,7 @@ async def test_dual_pane_bidirectional_copy_move_and_zip_auto_target_and_live_re
         assert "alpha.txt" in pane_b_names
         assert "beta.txt" in pane_b_names
 
-        # 2. Pane A -> Pane B Move (gamma.txt)
+        # 2. Pane A -> Pane B Cut & Paste (gamma.txt)
         await pilot.press("X")
         await pilot.pause()
         tree = app.query_one("#tree", FolioTree)
@@ -354,18 +358,18 @@ async def test_dual_pane_bidirectional_copy_move_and_zip_auto_target_and_live_re
                 break
         await pilot.press("m")
         await pilot.pause()
-        assert isinstance(app.screen, OperationReviewModal)
-        assert Path(app.screen.query_one("#op-dest").value).resolve() == dir_b.resolve()
-        await pilot.click("#op-commit")
+        assert app._file_clipboard is not None and app._file_clipboard[0] == "CUT"
+        await pilot.press("backslash")  # switch to Pane B (dir_b)
+        await pilot.pause()
+        await pilot.press("v")          # instant cut-paste into Pane B!
         await _wait_scan(app, pilot)
 
         assert not (dir_a / "gamma.txt").exists()
         assert (dir_b / "gamma.txt").is_file()
         assert "gamma.txt" in {f.name for f in app.pane_b_listing.files}
+        assert app._file_clipboard is None
 
-        # 3. Pane B -> Pane A Copy (dest_note.txt auto-targets dir_a!)
-        await pilot.press("backslash")
-        await pilot.pause()
+        # 3. Pane B -> Pane A Copy & Paste (dest_note.txt into dir_a!)
         entries_b = app._pane_b_entries()
         dest_idx = next(i for i, e in enumerate(entries_b) if e.name == "dest_note.txt")
         app.pane_b_set_cursor(dest_idx)
@@ -373,10 +377,18 @@ async def test_dual_pane_bidirectional_copy_move_and_zip_auto_target_and_live_re
 
         await pilot.press("c")
         await pilot.pause()
-        assert isinstance(app.screen, OperationReviewModal)
-        assert Path(app.screen.query_one("#op-dest").value).resolve() == dir_a.resolve()
-        await pilot.click("#op-commit")
+        assert app._file_clipboard is not None and app._file_clipboard[0] == "COPY"
+        await pilot.press("backslash")  # switch to Pane A (dir_a)
+        await pilot.pause()
+        await pilot.press("v")          # instant paste into Pane A!
         await _wait_scan(app, pilot)
+        await pilot.press("escape")     # clear COPY clipboard
+        await pilot.press("backslash")  # back to Pane B for Zip test
+        await pilot.pause()
+        entries_b = app._pane_b_entries()
+        dest_idx = next(i for i, e in enumerate(entries_b) if e.name == "dest_note.txt")
+        app.pane_b_set_cursor(dest_idx)
+        await pilot.pause()
 
         assert (dir_a / "dest_note.txt").is_file()
         assert any(ent.name == "dest_note.txt" for ent, _, _ in app.query_one("#tree", FolioTree).rows)
@@ -473,18 +485,19 @@ async def test_dual_split_in_explorer_mode_banners_and_bidirectional_copy(tmp_pa
         await pilot.pause()
         assert exp_right.has_focus
 
-        # Explorer -> Pane B Copy auto-targets dir_b and refreshes Pane B live
+        # Explorer -> Pane B Copy & Paste via clipboard refreshes Pane B live
         await pilot.press("c")
         await pilot.pause()
-        assert isinstance(app.screen, OperationReviewModal)
-        assert Path(app.screen.query_one("#op-dest").value).resolve() == dir_b.resolve()
-        await pilot.click("#op-commit")
-        await _wait_scan(app, pilot)
-        assert (dir_b / "exp_file.txt").is_file()
-        assert "exp_file.txt" in {f.name for f in app.pane_b_listing.files}
+        assert app._file_clipboard is not None and app._file_clipboard[0] == "COPY"
 
         # Switch to Pane B (\) -> Explorer flips to TARGET, Pane B flips to ACTIVE, Live Dossier updates
         await pilot.press("backslash")
+        await pilot.pause()
+        await pilot.press("v")
+        await _wait_scan(app, pilot)
+        assert (dir_b / "exp_file.txt").is_file()
+        assert "exp_file.txt" in {f.name for f in app.pane_b_listing.files}
+        await pilot.press("escape")  # clear COPY clipboard so legend shows Pane B chips
         await pilot.pause()
         assert app.dual_active_pane == "B"
         assert pane_b.has_focus
@@ -497,16 +510,17 @@ async def test_dual_split_in_explorer_mode_banners_and_bidirectional_copy(tmp_pa
         assert "Pane A" in legend_b
         assert "Copy->A" in legend_b
 
-        # Pane B -> Explorer Copy auto-targets visible Explorer folder (sub_a) and refreshes #explorer-right live!
+        # Pane B -> Explorer Copy & Paste targets visible Explorer folder (sub_a) and refreshes #explorer-right live!
         entries_b = app._pane_b_entries()
         dest_idx = next(i for i, e in enumerate(entries_b) if e.name == "dest_note.txt")
         app.pane_b_set_cursor(dest_idx)
         await pilot.pause()
         await pilot.press("c")
         await pilot.pause()
-        assert isinstance(app.screen, OperationReviewModal)
-        assert Path(app.screen.query_one("#op-dest").value).resolve() == sub_a.resolve()
-        await pilot.click("#op-commit")
+        assert app._file_clipboard is not None and app._file_clipboard[0] == "COPY"
+        await pilot.press("backslash")
+        await pilot.pause()
+        await pilot.press("v")
         await _wait_scan(app, pilot)
         assert (sub_a / "dest_note.txt").is_file()
         assert "dest_note.txt" in {f.name for f in app.explorer_right_listing.files}
@@ -543,19 +557,18 @@ async def test_dual_split_with_root_finder_and_narrow_explorer(tmp_path: Path):
         assert "FIND RESULTS" in right_txt
         assert ("PANE A · ACTIVE" in right_txt) or ("A·ACT" in right_txt)
 
-        # Copying from Root Finder hit auto-targets Pane B
+        # Copying from Root Finder hit stages clipboard (no modal); switching to Pane B pastes cleanly
         await pilot.press("c")
         await pilot.pause()
-        assert isinstance(app.screen, OperationReviewModal)
-        assert Path(app.screen.query_one("#op-dest").value).resolve() == dir_b.resolve()
-        await pilot.press("escape")
-        await pilot.pause()
-
-        # Backslash jumps cleanly to Pane B even while Root Finder is open
+        assert app._file_clipboard is not None and app._file_clipboard[0] == "COPY"
+        assert Path(app._file_clipboard[1][0]).name == "needle_report.txt"
         await pilot.press("backslash")
         await pilot.pause()
         assert app.dual_active_pane == "B"
         assert app.query_one("#pane-b", SecondaryFolderPane).has_focus
+        await pilot.press("v")
+        await _wait_scan(app, pilot)
+        assert (dir_b / "needle_report.txt").is_file()
 
     # Narrow terminal (80x24): Tab toggles Explorer panes when Pane A active, does NOT hijack Pane B
     bm2 = tmp_path / "bookmarks_narrow.json"

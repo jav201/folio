@@ -1,0 +1,64 @@
+mutant-run: 17 mutant(s)
+R-CLP-001/1: KILLED
+    1 failed in 0.69s
+
+R-CLP-001/2: KILLED
+    1 failed, 5 passed in 2.01s
+
+R-CLP-002/1: KILLED
+    1 failed, 7 passed in 3.19s
+
+R-CLP-002/2: KILLED
+    1 failed, 9 passed in 4.61s
+
+R-CLP-003/1: SURVIVED
+    62 passed in 32.96s
+
+R-CLP-003/2: KILLED
+    1 failed, 17 passed in 9.48s
+
+R-CLP-004/1: KILLED
+    1 failed, 13 passed in 8.34s
+
+R-CLP-004/2: SURVIVED
+    62 passed in 32.90s
+
+R-CLP-004/3: KILLED
+    1 failed, 22 passed in 26.12s
+
+R-CLP-005/1: KILLED
+    1 failed, 32 passed in 16.38s
+
+R-CLP-005/2: KILLED
+    1 failed, 33 passed in 16.78s
+
+R-CLP-006/1: KILLED
+    1 failed, 37 passed in 19.30s
+
+R-CLP-006/2: KILLED
+    1 failed, 41 passed in 23.95s
+
+R-CLP-007: KILLED
+    1 failed, 29 passed in 14.49s
+
+R-HLP-001: KILLED
+    1 failed, 50 passed in 31.16s
+
+R-HLP-002/1: KILLED
+    1 failed, 59 passed in 33.18s
+
+R-HLP-002/2: KILLED
+    1 failed, 61 passed in 33.31s
+
+R-CLP-003/1: KILLED
+    1 failed, 18 passed in 11.24s
+
+R-CLP-004/2: KILLED
+    1 failed, 27 passed in 15.80s
+
+R-CLP-001/2: KILLED
+    1 failed, 5 passed in 2.71s
+
+R-HLP-002/2: KILLED
+    1 failed, 61 passed in 39.85s
+

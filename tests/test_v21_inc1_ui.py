@@ -1425,7 +1425,7 @@ async def test_r_ref_003_key_legend_workbench_and_dual_widths(tmp_path: Path) ->
                 f"Dual Split Pane B KeyLegendBar overflow at w={width}: "
                 f"{cell_len(raw_pb)} > {legend.content_size.width} ({raw_pb!r})"
             )
-            for chip in ("\\ Pane A", "S Unsplit", "c Copy->A", "m Move->A", "Del Trash", "n/N New", "r Refr", "? Keys", "q Quit"):
+            for chip in ("\\ Pane A", "S Unsplit", "c Copy->A", "m Cut->A", "Del Trash", "n/N New", "r Refr", "? Keys", "q Quit"):
                 assert chip in norm_pb, f"Missing {chip!r} in Dual Pane B legend at w={width}: {norm_pb!r}"
             if width >= 120:
                 assert "o Sort" in norm_pb, f"Missing 'o Sort' in Dual Pane B legend at w={width}: {norm_pb!r}"

@@ -1,0 +1,3981 @@
+{
+  "marks": [
+    {
+      "name": "_is_descendant_path_key",
+      "reqs": [
+        "R-EXP-006",
+        "R-EXP-009"
+      ],
+      "file": "src/folio/app.py",
+      "line": 441,
+      "def": {
+        "qualname": "_is_descendant_path_key",
+        "line": 442,
+        "params": [
+          {
+            "name": "candidate_key",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "root_key",
+            "type": "str",
+            "default": null
+          }
+        ],
+        "returns": "bool"
+      }
+    },
+    {
+      "name": "_probe_local_regular_file",
+      "reqs": [
+        "R-EXP-004"
+      ],
+      "file": "src/folio/app.py",
+      "line": 484,
+      "def": {
+        "qualname": "_probe_local_regular_file",
+        "line": 485,
+        "params": [
+          {
+            "name": "path",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "is_dir",
+            "type": "bool",
+            "default": "False"
+          },
+          {
+            "name": "is_link",
+            "type": "bool",
+            "default": "False"
+          }
+        ],
+        "returns": "Literal['ok', 'empty', 'dir', 'link', 'remote', 'nonregular', 'cloud']"
+      }
+    },
+    {
+      "name": "_classify_compare_target",
+      "reqs": [
+        "R-EXP-004"
+      ],
+      "file": "src/folio/app.py",
+      "line": 686,
+      "def": {
+        "qualname": "_classify_compare_target",
+        "line": 687,
+        "params": [
+          {
+            "name": "path",
+            "type": "object",
+            "default": null
+          }
+        ],
+        "returns": "str | None"
+      }
+    },
+    {
+      "name": "FolioApp._scan_single_dir_metadata",
+      "reqs": [
+        "R-EXP-004"
+      ],
+      "file": "src/folio/app.py",
+      "line": 1719,
+      "def": {
+        "qualname": "FolioApp._scan_single_dir_metadata",
+        "line": 1720,
+        "params": [
+          {
+            "name": "path",
+            "type": "str",
+            "default": null
+          }
+        ],
+        "returns": "DirectoryMetadata | None"
+      }
+    },
+    {
+      "name": "FolioApp._save_expanded_state",
+      "reqs": [
+        "R-EXP-005",
+        "R-EXP-007"
+      ],
+      "file": "src/folio/app.py",
+      "line": 2881,
+      "def": {
+        "qualname": "FolioApp._save_expanded_state",
+        "line": 2882,
+        "params": [],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp._restore_expanded_state",
+      "reqs": [
+        "R-EXP-005",
+        "R-EXP-006",
+        "R-EXP-009"
+      ],
+      "file": "src/folio/app.py",
+      "line": 2896,
+      "def": {
+        "qualname": "FolioApp._restore_expanded_state",
+        "line": 2897,
+        "params": [
+          {
+            "name": "target_root_key",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "prev_root_key",
+            "type": "str | None",
+            "default": null
+          },
+          {
+            "name": "prev_expanded",
+            "type": "set[str]",
+            "default": null
+          }
+        ],
+        "returns": "set[str]"
+      }
+    },
+    {
+      "name": "FolioApp._prune_expanded_for_current_root",
+      "reqs": [
+        "R-EXP-008"
+      ],
+      "file": "src/folio/app.py",
+      "line": 2929,
+      "def": {
+        "qualname": "FolioApp._prune_expanded_for_current_root",
+        "line": 2930,
+        "params": [],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp.load_folder",
+      "reqs": [
+        "R-EXP-005",
+        "R-EXP-006",
+        "R-EXP-007"
+      ],
+      "file": "src/folio/app.py",
+      "line": 2949,
+      "def": {
+        "qualname": "FolioApp.load_folder",
+        "line": 2950,
+        "params": [
+          {
+            "name": "path",
+            "type": "str | None",
+            "default": null
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp.on_scan_message",
+      "reqs": [
+        "R-EXP-007",
+        "R-EXP-008"
+      ],
+      "file": "src/folio/app.py",
+      "line": 3038,
+      "def": {
+        "qualname": "FolioApp.on_scan_message",
+        "line": 3039,
+        "params": [
+          {
+            "name": "message",
+            "type": "ScanMessage",
+            "default": null
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp.action_toggle_explorer",
+      "reqs": [
+        "R-EXP-007"
+      ],
+      "file": "src/folio/app.py",
+      "line": 5240,
+      "def": {
+        "qualname": "FolioApp.action_toggle_explorer",
+        "line": 5241,
+        "params": [],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp._preview_for_path",
+      "reqs": [
+        "R-EXP-001"
+      ],
+      "file": "src/folio/app.py",
+      "line": 5381,
+      "def": {
+        "qualname": "FolioApp._preview_for_path",
+        "line": 5382,
+        "params": [
+          {
+            "name": "path",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "modified",
+            "type": "float | None",
+            "default": null
+          },
+          {
+            "name": "size",
+            "type": "int | None",
+            "default": null
+          },
+          {
+            "name": "is_link",
+            "type": "bool",
+            "default": "False"
+          }
+        ],
+        "returns": "FilePreview"
+      }
+    },
+    {
+      "name": "FolioApp._spawn_explorer_preview_worker",
+      "reqs": [
+        "R-EXP-001"
+      ],
+      "file": "src/folio/app.py",
+      "line": 5527,
+      "def": {
+        "qualname": "FolioApp._spawn_explorer_preview_worker",
+        "line": 5528,
+        "params": [
+          {
+            "name": "gen",
+            "type": "int",
+            "default": null
+          },
+          {
+            "name": "path",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "is_dir",
+            "type": "bool",
+            "default": null
+          },
+          {
+            "name": "modified",
+            "type": "float | None",
+            "default": null
+          },
+          {
+            "name": "size",
+            "type": "int | None",
+            "default": null
+          },
+          {
+            "name": "is_link",
+            "type": "bool",
+            "default": null
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "FolioApp.action_plugin_inspect",
+      "reqs": [
+        "R-EXP-004"
+      ],
+      "file": "src/folio/app.py",
+      "line": 7086,
+      "def": {
+        "qualname": "FolioApp.action_plugin_inspect",
+        "line": 7087,
+        "params": [
+          {
+            "name": "plugin_id",
+            "type": "str | None",
+            "default": "None"
+          },
+          {
+            "name": "allow_input_focus",
+            "type": "bool",
+            "default": "False"
+          }
+        ],
+        "returns": "None"
+      }
+    },
+    {
+      "name": "_is_reparse_point",
+      "reqs": [
+        "R-CLD-009"
+      ],
+      "file": "src/folio/compare_folder.py",
+      "line": 207,
+      "def": {
+        "qualname": "_is_reparse_point",
+        "line": 208,
+        "params": [
+          {
+            "name": "st",
+            "type": "object",
+            "default": null
+          }
+        ],
+        "returns": "bool"
+      }
+    },
+    {
+      "name": "_validate_root_dir",
+      "reqs": [
+        "R-CLD-009"
+      ],
+      "file": "src/folio/compare_folder.py",
+      "line": 397,
+      "def": {
+        "qualname": "_validate_root_dir",
+        "line": 398,
+        "params": [
+          {
+            "name": "path",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "is_remote_fn",
+            "type": "Callable[[str | Path], bool] | None",
+            "default": "None"
+          }
+        ],
+        "returns": "tuple[str | None, bool, str | None]"
+      }
+    },
+    {
+      "name": "_walk_tree_entries",
+      "reqs": [
+        "R-CLD-009"
+      ],
+      "file": "src/folio/compare_folder.py",
+      "line": 487,
+      "def": {
+        "qualname": "_walk_tree_entries",
+        "line": 488,
+        "params": [
+          {
+            "name": "root",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "side",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "options",
+            "type": "FolderCompareOptions",
+            "default": null
+          },
+          {
+            "name": "cancel_event",
+            "type": "threading.Event | None",
+            "default": "None"
+          },
+          {
+            "name": "on_discover",
+            "type": "Callable[[int], None] | None",
+            "default": "None"
+          }
+        ],
+        "returns": "tuple[dict[str, _ScannedEntry], tuple[FolderCompareRow, ...], set[str], bool, bool]"
+      }
+    },
+    {
+      "name": "_open_regular_file",
+      "reqs": [
+        "R-CLD-009"
+      ],
+      "file": "src/folio/compare_folder.py",
+      "line": 818,
+      "def": {
+        "qualname": "_open_regular_file",
+        "line": 819,
+        "params": [
+          {
+            "name": "path",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "follow_symlinks",
+            "type": "bool",
+            "default": null
+          }
+        ],
+        "returns": "tuple[BinaryIO, os.stat_result]"
+      }
+    },
+    {
+      "name": "plan_transfer",
+      "reqs": [
+        "R-EXP-003"
+      ],
+      "file": "src/folio/fileops.py",
+      "line": 155,
+      "def": {
+        "qualname": "plan_transfer",
+        "line": 156,
+        "params": [
+          {
+            "name": "verb",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "source_paths",
+            "type": "Sequence[str]",
+            "default": null
+          },
+          {
+            "name": "destination_dir",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "policy",
+            "type": "str",
+            "default": "'keep_both'"
+          }
+        ],
+        "returns": "OperationPlan"
+      }
+    },
+    {
+      "name": "plan_zip",
+      "reqs": [
+        "R-EXP-003"
+      ],
+      "file": "src/folio/fileops.py",
+      "line": 622,
+      "def": {
+        "qualname": "plan_zip",
+        "line": 623,
+        "params": [
+          {
+            "name": "source_paths",
+            "type": "Sequence[str]",
+            "default": null
+          },
+          {
+            "name": "destination_dir",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "archive_name",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "policy",
+            "type": "str",
+            "default": "'keep_both'"
+          }
+        ],
+        "returns": "ZipPlan"
+      }
+    },
+    {
+      "name": "_is_safe_zip_member",
+      "reqs": [
+        "R-EXP-003"
+      ],
+      "file": "src/folio/fileops.py",
+      "line": 830,
+      "def": {
+        "qualname": "_is_safe_zip_member",
+        "line": 831,
+        "params": [
+          {
+            "name": "dest_resolved",
+            "type": "Path",
+            "default": null
+          },
+          {
+            "name": "member_name",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "is_dir",
+            "type": "bool",
+            "default": "False"
+          }
+        ],
+        "returns": "tuple[bool, Path]"
+      }
+    },
+    {
+      "name": "plan_extract",
+      "reqs": [
+        "R-EXP-003"
+      ],
+      "file": "src/folio/fileops.py",
+      "line": 877,
+      "def": {
+        "qualname": "plan_extract",
+        "line": 878,
+        "params": [
+          {
+            "name": "archive_path",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "destination_dir",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "policy",
+            "type": "str",
+            "default": "'keep_both'"
+          }
+        ],
+        "returns": "ExtractPlan"
+      }
+    },
+    {
+      "name": "execute_extract",
+      "reqs": [
+        "R-EXP-003"
+      ],
+      "file": "src/folio/fileops.py",
+      "line": 1034,
+      "def": {
+        "qualname": "execute_extract",
+        "line": 1035,
+        "params": [
+          {
+            "name": "plan",
+            "type": "ExtractPlan",
+            "default": null
+          },
+          {
+            "name": "cancel_event",
+            "type": "threading.Event | None",
+            "default": "None"
+          },
+          {
+            "name": "on_progress",
+            "type": "Callable[[int, int, str], None] | None",
+            "default": "None"
+          }
+        ],
+        "returns": "ExtractOutcome"
+      }
+    },
+    {
+      "name": "is_cloud_reparse_tag",
+      "reqs": [
+        "R-CLD-001"
+      ],
+      "file": "src/folio/fs_safe.py",
+      "line": 52,
+      "def": {
+        "qualname": "is_cloud_reparse_tag",
+        "line": 53,
+        "params": [
+          {
+            "name": "tag",
+            "type": "object",
+            "default": null
+          }
+        ],
+        "returns": "bool"
+      }
+    },
+    {
+      "name": "is_link_reparse_stat",
+      "reqs": [
+        "R-CLD-002"
+      ],
+      "file": "src/folio/fs_safe.py",
+      "line": 63,
+      "def": {
+        "qualname": "is_link_reparse_stat",
+        "line": 64,
+        "params": [
+          {
+            "name": "st",
+            "type": "object",
+            "default": null
+          }
+        ],
+        "returns": "bool"
+      }
+    },
+    {
+      "name": "is_unhydrated_cloud_stat",
+      "reqs": [
+        "R-CLD-003"
+      ],
+      "file": "src/folio/fs_safe.py",
+      "line": 97,
+      "def": {
+        "qualname": "is_unhydrated_cloud_stat",
+        "line": 98,
+        "params": [
+          {
+            "name": "st",
+            "type": "object",
+            "default": null
+          }
+        ],
+        "returns": "bool"
+      }
+    },
+    {
+      "name": "is_safe_traversable_dir_stat",
+      "reqs": [
+        "R-CLD-004"
+      ],
+      "file": "src/folio/fs_safe.py",
+      "line": 118,
+      "def": {
+        "qualname": "is_safe_traversable_dir_stat",
+        "line": 119,
+        "params": [
+          {
+            "name": "st",
+            "type": "object",
+            "default": null
+          }
+        ],
+        "returns": "bool"
+      }
+    },
+    {
+      "name": "strip_local_extended_prefix",
+      "reqs": [
+        "R-CLD-005"
+      ],
+      "file": "src/folio/fs_safe.py",
+      "line": 129,
+      "def": {
+        "qualname": "strip_local_extended_prefix",
+        "line": 130,
+        "params": [
+          {
+            "name": "native",
+            "type": "str",
+            "default": null
+          }
+        ],
+        "returns": "str | None"
+      }
+    },
+    {
+      "name": "safe_is_dir",
+      "reqs": [
+        "R-CLD-005"
+      ],
+      "file": "src/folio/fs_safe.py",
+      "line": 217,
+      "def": {
+        "qualname": "safe_is_dir",
+        "line": 218,
+        "params": [
+          {
+            "name": "path",
+            "type": "str | Path",
+            "default": null
+          }
+        ],
+        "returns": "bool"
+      }
+    },
+    {
+      "name": "safe_exists",
+      "reqs": [
+        "R-CLD-005"
+      ],
+      "file": "src/folio/fs_safe.py",
+      "line": 246,
+      "def": {
+        "qualname": "safe_exists",
+        "line": 247,
+        "params": [
+          {
+            "name": "path",
+            "type": "str | Path",
+            "default": null
+          }
+        ],
+        "returns": "bool"
+      }
+    },
+    {
+      "name": "safe_stat",
+      "reqs": [
+        "R-CLD-005"
+      ],
+      "file": "src/folio/fs_safe.py",
+      "line": 302,
+      "def": {
+        "qualname": "safe_stat",
+        "line": 303,
+        "params": [
+          {
+            "name": "path",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "follow_symlinks",
+            "type": "bool",
+            "default": "False"
+          }
+        ],
+        "returns": "os.stat_result | None"
+      }
+    },
+    {
+      "name": "is_denied_error",
+      "reqs": [
+        "R-CLD-005"
+      ],
+      "file": "src/folio/fs_safe.py",
+      "line": 400,
+      "def": {
+        "qualname": "is_denied_error",
+        "line": 401,
+        "params": [
+          {
+            "name": "exc",
+            "type": "BaseException",
+            "default": null
+          }
+        ],
+        "returns": "bool"
+      }
+    },
+    {
+      "name": "probe_dir_access",
+      "reqs": [
+        "R-CLD-005"
+      ],
+      "file": "src/folio/fs_safe.py",
+      "line": 406,
+      "def": {
+        "qualname": "probe_dir_access",
+        "line": 407,
+        "params": [
+          {
+            "name": "path",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "scandir_fn",
+            "type": "Callable[[str], object] | None",
+            "default": "None"
+          }
+        ],
+        "returns": "AccessState"
+      }
+    },
+    {
+      "name": "_is_reparse_point",
+      "reqs": [
+        "R-CLD-008"
+      ],
+      "file": "src/folio/fs_watch.py",
+      "line": 102,
+      "def": {
+        "qualname": "_is_reparse_point",
+        "line": 103,
+        "params": [
+          {
+            "name": "st",
+            "type": "object",
+            "default": null
+          }
+        ],
+        "returns": "bool"
+      }
+    },
+    {
+      "name": "capture_dir_snapshot",
+      "reqs": [
+        "R-CLD-008"
+      ],
+      "file": "src/folio/fs_watch.py",
+      "line": 318,
+      "def": {
+        "qualname": "capture_dir_snapshot",
+        "line": 319,
+        "params": [
+          {
+            "name": "path",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "max_entries",
+            "type": "int",
+            "default": "DEFAULT_WATCH_MAX_ENTRIES"
+          },
+          {
+            "name": "health_cache",
+            "type": "PathHealthCache | None",
+            "default": "None"
+          },
+          {
+            "name": "is_remote_fn",
+            "type": "Callable[[str | Path], bool] | None",
+            "default": "None"
+          }
+        ],
+        "returns": "DirectoryWatchSnapshot"
+      }
+    },
+    {
+      "name": "_read_zip_preview",
+      "reqs": [
+        "R-EXP-001"
+      ],
+      "file": "src/folio/preview.py",
+      "line": 104,
+      "def": {
+        "qualname": "_read_zip_preview",
+        "line": 105,
+        "params": [
+          {
+            "name": "source",
+            "type": "str | BinaryIO",
+            "default": null
+          },
+          {
+            "name": "archive_size",
+            "type": "int",
+            "default": null
+          },
+          {
+            "name": "max_lines",
+            "type": "int",
+            "default": "MAX_HEAD_LINES"
+          },
+          {
+            "name": "max_line_len",
+            "type": "int",
+            "default": "MAX_LINE_LEN"
+          }
+        ],
+        "returns": "FilePreview"
+      }
+    },
+    {
+      "name": "read_file_preview",
+      "reqs": [
+        "R-EXP-001"
+      ],
+      "file": "src/folio/preview.py",
+      "line": 172,
+      "def": {
+        "qualname": "read_file_preview",
+        "line": 173,
+        "params": [
+          {
+            "name": "path",
+            "type": "str | Path",
+            "default": null
+          },
+          {
+            "name": "is_link",
+            "type": "bool",
+            "default": "False"
+          },
+          {
+            "name": "max_head_lines",
+            "type": "int",
+            "default": "MAX_HEAD_LINES"
+          },
+          {
+            "name": "max_tail_lines",
+            "type": "int",
+            "default": "MAX_TAIL_LINES"
+          },
+          {
+            "name": "hex_bytes",
+            "type": "int",
+            "default": "HEX_BYTES"
+          },
+          {
+            "name": "hex_width",
+            "type": "int",
+            "default": "8"
+          },
+          {
+            "name": "max_strings",
+            "type": "int",
+            "default": "6"
+          },
+          {
+            "name": "max_zip_lines",
+            "type": "int",
+            "default": "MAX_HEAD_LINES"
+          },
+          {
+            "name": "max_line_len",
+            "type": "int",
+            "default": "MAX_LINE_LEN"
+          }
+        ],
+        "returns": "FilePreview"
+      }
+    },
+    {
+      "name": "MetadataScanner._open_scandir",
+      "reqs": [
+        "R-CLD-007"
+      ],
+      "file": "src/folio/scanner.py",
+      "line": 119,
+      "def": {
+        "qualname": "MetadataScanner._open_scandir",
+        "line": 120,
+        "params": [
+          {
+            "name": "path",
+            "type": "str",
+            "default": null
+          }
+        ],
+        "returns": null
+      }
+    },
+    {
+      "name": "MetadataScanner._read_directory",
+      "reqs": [
+        "R-CLD-006",
+        "R-CLD-007"
+      ],
+      "file": "src/folio/scanner.py",
+      "line": 133,
+      "def": {
+        "qualname": "MetadataScanner._read_directory",
+        "line": 134,
+        "params": [
+          {
+            "name": "path",
+            "type": "str",
+            "default": null
+          },
+          {
+            "name": "discovered",
+            "type": "int",
+            "default": null
+          },
+          {
+            "name": "scanned",
+            "type": "int",
+            "default": null
+          },
+          {
+            "name": "issues",
+            "type": "int",
+            "default": null
+          }
+        ],
+        "returns": "tuple[DirectoryMetadata, list[str]]"
+      }
+    },
+    {
+      "name": "DossierInspector._append_preview_body",
+      "reqs": [
+        "R-EXP-002"
+      ],
+      "file": "src/folio/widgets.py",
+      "line": 2200,
+      "def": {
+        "qualname": "DossierInspector._append_preview_body",
+        "line": 2201,
+        "params": [
+          {
+            "name": "out",
+            "type": "Text",
+            "default": null
+          },
+          {
+            "name": "preview",
+            "type": "FilePreview | None",
+            "default": null
+          },
+          {
+            "name": "w",
+            "type": "int",
+            "default": null
+          },
+          {
+            "name": "pal",
+            "type": "dict[str, str]",
+            "default": null
+          },
+          {
+            "name": "big",
+            "type": "bool",
+            "default": null
+          }
+        ],
+        "returns": "None"
+      }
+    }
+  ],
+  "graph_nodes": [
+    {
+      "name": "is_denied_error",
+      "reqs": [
+        "R-CLD-005"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "BaseException",
+          "name": "exc",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "bool"
+        ],
+        "raw": "bool"
+      },
+      "module": "src/folio/fs_safe.py",
+      "examples": [
+        "(T-800) `OSError` with `winerror=1314` -> `True`; `OSError` with `winerror=87` -> `False`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "returns True iff _classify_access_error(exc) == \"denied\" covering PermissionError, EACCES, EPERM, and Windows access-denied winerrors 5, 65, 1314, and 1326",
+      "volatile": [],
+      "oracle": [],
+      "key": "is_denied_error"
+    },
+    {
+      "name": "is_cloud_reparse_tag",
+      "reqs": [
+        "R-CLD-001"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "object",
+          "name": "tag",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "bool"
+        ],
+        "raw": "bool"
+      },
+      "module": "src/folio/fs_safe.py",
+      "examples": [
+        "(T-801) `is_cloud_reparse_tag(0x9000601A)` -> `True`; `is_cloud_reparse_tag(0x80000021)` -> `True`; `is_cloud_reparse_tag(0xA000000C)` -> `False`; `is_cloud_reparse_tag(True)` -> `False`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "returns True only when tag is a non-bool int in 1..0xFFFFFFFF matching IO_REPARSE_TAG_ONEDRIVE (0x80000021) or the masked Microsoft Cloud Files range (tag & ~IO_REPARSE_TAG_CLOUD_MASK) == IO_REPARSE_TAG_CLOUD_BASE (0x9000001A..0x9000F01A)",
+      "volatile": [],
+      "oracle": [],
+      "key": "is_cloud_reparse_tag"
+    },
+    {
+      "name": "is_link_reparse_stat",
+      "reqs": [
+        "R-CLD-002"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "object",
+          "name": "st",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "bool"
+        ],
+        "raw": "bool"
+      },
+      "module": "src/folio/fs_safe.py",
+      "examples": [
+        "(T-802) `SimpleNamespace(st_mode=0o040755, st_file_attributes=0x0410, st_reparse_tag=0x9000601A)` -> `False`; `SimpleNamespace(st_mode=0o040755, st_file_attributes=0x0400)` -> `True`; `SimpleNamespace(st_mode=-1)` -> `True`; `SimpleNamespace(st_file_attributes=False)` -> `True`; `SimpleNamespace(st_reparse_tag=0x9000601A, st_file_attributes=\"corrupt\")` -> `True`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "fail-closed link and reparse classifier that validates st_mode, st_reparse_tag, and st_file_attributes as non-bool 32-bit unsigned ints before checking values (preventing False/0.0/negative/corrupt bypasses and C _stat OverflowError), returns True on S_ISLNK, malformed field, non-cloud reparse tag, or untagged FILE_ATTRIBUTE_REPARSE_POINT, and returns False on valid explicit cloud reparse tags without S_ISLNK or plain stat",
+      "volatile": [],
+      "oracle": [],
+      "key": "is_link_reparse_stat"
+    },
+    {
+      "name": "is_unhydrated_cloud_stat",
+      "reqs": [
+        "R-CLD-003"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "object",
+          "name": "st",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "bool"
+        ],
+        "raw": "bool"
+      },
+      "module": "src/folio/fs_safe.py",
+      "examples": [
+        "(T-803) `SimpleNamespace(st_mode=0o100644, st_file_attributes=0x00400400, st_reparse_tag=0x9000601A)` -> `True`; `SimpleNamespace(st_mode=0o040755, st_file_attributes=0x00400410, st_reparse_tag=0x9000601A)` -> `False`; `SimpleNamespace(st_mode=0o100644, st_file_attributes=-1)` -> `False`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "returns True only for non-None, non-link stat metadata whose validated 32-bit unsigned mode is non-directory and whose validated 32-bit unsigned file attributes lack FILE_ATTRIBUTE_DIRECTORY and carry FILE_ATTRIBUTE_OFFLINE, FILE_ATTRIBUTE_RECALL_ON_OPEN, or FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS",
+      "volatile": [],
+      "oracle": [],
+      "key": "is_unhydrated_cloud_stat"
+    },
+    {
+      "name": "is_safe_traversable_dir_stat",
+      "reqs": [
+        "R-CLD-004"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "object",
+          "name": "st",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "bool"
+        ],
+        "raw": "bool"
+      },
+      "module": "src/folio/fs_safe.py",
+      "examples": [
+        "(T-804) cloud dir stat -> `True`; junction or untagged 0x0400 dir stat -> `False`; `SimpleNamespace(st_mode=-1)` -> `False`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "returns True only when st is non-None with validated 32-bit unsigned non-bool int S_ISDIR(st_mode) and is_link_reparse_stat(st) is False, returning False without raising on out-of-range modes",
+      "volatile": [],
+      "oracle": [],
+      "key": "is_safe_traversable_dir_stat"
+    },
+    {
+      "name": "strip_local_extended_prefix",
+      "reqs": [
+        "R-CLD-005"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "native",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "str?"
+        ],
+        "raw": "str?"
+      },
+      "module": "src/folio/fs_safe.py",
+      "examples": [
+        "(T-805) `strip_local_extended_prefix(\"\\\\\\\\?\\\\C:\\\\Users\\\\a\\\\SP\")` -> `\"C:\\\\Users\\\\a\\\\SP\"`; `strip_local_extended_prefix(\"\\\\\\\\?\\\\C:foo\")` -> `None`; `strip_local_extended_prefix(\"\\\\\\\\?\\\\C:\\\\dir\\\\NUL\")` -> `None`; `strip_local_extended_prefix(\"\\\\\\\\?\\\\C:\\\\dir\\\\sub \")` -> `None`; `strip_local_extended_prefix(\"\\\\\\\\?\\\\UNC\\\\srv\\\\sh\")` -> `None`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "strips Windows `\\\\?\\` prefix only for strictly normalized rooted local drive paths (`\\\\?\\C:\\...`) containing no forward slashes, NULs, double backslashes, dot or dot-dot segments, trailing spaces or dots, or Windows reserved device names (CON, PRN, AUX, NUL, COM1..9, LPT1..9), returning None for UNC, drive-relative, device, or hostile paths",
+      "volatile": [],
+      "oracle": [],
+      "key": "strip_local_extended_prefix"
+    },
+    {
+      "name": "safe_is_dir",
+      "reqs": [
+        "R-CLD-005"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "path",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "bool"
+        ],
+        "raw": "bool"
+      },
+      "module": "src/folio/fs_safe.py",
+      "examples": [
+        "(T-806) `Path(\"\\\\\\\\?\\\\C:\\\\SP\").is_dir()` returns False while `Path(\"C:\\\\SP\").is_dir()` returns True -> `True`; denied winerror -> `False` with 1 attempt"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "checks directory existence via to_native_path and retries once with strip_local_extended_prefix(native) only on False or non-denied OSError, never retrying is_denied_error, RuntimeError, or ValueError",
+      "volatile": [],
+      "oracle": [],
+      "key": "safe_is_dir"
+    },
+    {
+      "name": "safe_exists",
+      "reqs": [
+        "R-CLD-005"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "path",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "bool"
+        ],
+        "raw": "bool"
+      },
+      "module": "src/folio/fs_safe.py",
+      "examples": [
+        "(T-807) `Path(\"\\\\\\\\?\\\\C:\\\\SP\\\\f.txt\").exists()` returns False while `Path(\"C:\\\\SP\\\\f.txt\").exists()` returns True -> `True`; `Path(\"\\\\\\\\?\\\\C:\\\\dir\\\\NUL\").exists()` -> `False` with no retry"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "checks path existence via to_native_path and retries once with strip_local_extended_prefix(native) only on False or non-denied OSError, never retrying is_denied_error, RuntimeError, or ValueError",
+      "volatile": [],
+      "oracle": [],
+      "key": "safe_exists"
+    },
+    {
+      "name": "safe_stat",
+      "reqs": [
+        "R-CLD-005"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "follow_symlinks",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "os.stat_result?"
+        ],
+        "raw": "os.stat_result?"
+      },
+      "module": "src/folio/fs_safe.py",
+      "examples": [
+        "(T-808) `os.lstat(\"\\\\\\\\?\\\\C:\\\\SP\")` raises OSError(EINVAL) while `os.lstat(\"C:\\\\SP\")` returns stat -> returns stat; `OSError(winerror=1314)` -> `None` with 1 attempt"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "queries lstat or stat via to_native_path and retries once with strip_local_extended_prefix(native) only on non-denied OSError, returning None without retry on is_denied_error, RuntimeError, or ValueError",
+      "volatile": [],
+      "oracle": [],
+      "key": "safe_stat"
+    },
+    {
+      "name": "probe_dir_access",
+      "reqs": [
+        "R-CLD-005"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[Callable]",
+          "name": "scandir_fn",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "AccessState"
+        ],
+        "raw": "AccessState"
+      },
+      "module": "src/folio/fs_safe.py",
+      "examples": [
+        "(T-809) `scandir(\"\\\\\\\\?\\\\C:\\\\SP\")` raises OSError(87) and `scandir(\"C:\\\\SP\")` succeeds -> `\"ok\"`; `OSError(winerror=65)` -> `\"denied\"` with 1 call"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "probes directory readability via per-attempt handle-closing helper on to_native_path and retries once with strip_local_extended_prefix(native) only on non-denied OSError, never retrying is_denied_error, RuntimeError, or ValueError",
+      "volatile": [],
+      "oracle": [],
+      "key": "probe_dir_access"
+    },
+    {
+      "name": "MetadataScanner._open_scandir",
+      "reqs": [
+        "R-CLD-007"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "path",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "os.ScandirIterator"
+        ],
+        "raw": "os.ScandirIterator"
+      },
+      "module": "src/folio/scanner.py",
+      "examples": [
+        "(T-810) `os.scandir(\"\\\\\\\\?\\\\C:\\\\SP\")` raises OSError(87) and `os.scandir(\"C:\\\\SP\")` succeeds -> returns iterator; `OSError(winerror=5)` raises without retry"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "opens os.scandir on native_path(path) and retries opening once with strip_local_extended_prefix(native) only on non-denied OSError before yielding the iterator so child iteration never duplicates",
+      "volatile": [],
+      "oracle": [],
+      "key": "MetadataScanner._open_scandir"
+    },
+    {
+      "name": "MetadataScanner._read_directory",
+      "reqs": [
+        "R-CLD-006",
+        "R-CLD-007"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "discovered",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "scanned",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "issues",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "tuple[DirectoryMetadata,list[str]]"
+        ],
+        "raw": "tuple[DirectoryMetadata,list[str]]"
+      },
+      "module": "src/folio/scanner.py",
+      "examples": [
+        "(T-811) child dir with `st_file_attributes=0x0410, st_reparse_tag=0x9000601A` -> `is_dir=True, is_link=False` queued in `child_dirs`; child dir whose `item.stat()` raises non-denied OSError and `safe_stat()` returns cloud stat -> `is_dir=True, is_link=False` queued; child dir whose `item.stat()` and `safe_stat()` both fail -> `is_dir=False`, NOT queued, `entry_issues += 1`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "opens directory via _open_scandir (classifying denied open errors via is_denied_error as denied and other OSError as offline), checks symlink and junction before stat, retries non-denied per-entry stat OSError once via safe_stat, classifies cloud reparse dirs via is_link_reparse_stat as normal traversable folders, refuses to descend when stat metadata remains unavailable (fail closed), preserves confirmed is_link on stat error, and counts all entry errors in entry_issues",
+      "volatile": [],
+      "oracle": [],
+      "key": "MetadataScanner._read_directory"
+    },
+    {
+      "name": "_is_reparse_point",
+      "reqs": [
+        "R-CLD-008"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "object",
+          "name": "st",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "bool"
+        ],
+        "raw": "bool"
+      },
+      "module": "src/folio/fs_watch.py",
+      "examples": [
+        "(T-812) cloud-tagged dir stat -> `False` (watchable root and child kind `\"d\"`); untagged 0x0400 dir stat -> `True` (empty snapshot and child kind `\"l\"`)"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "delegates reparse-point link classification for directory watch root and child entries to fs_safe.is_link_reparse_stat so cloud-synced folders are watchable while symlinks, junctions, and untagged reparse points stay blocked",
+      "volatile": [],
+      "oracle": [],
+      "key": "src/folio/fs_watch.py:_is_reparse_point"
+    },
+    {
+      "name": "capture_dir_snapshot",
+      "reqs": [
+        "R-CLD-008"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "max_entries",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[PathHealthCache]",
+          "name": "health_cache",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[Callable]",
+          "name": "is_remote_fn",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "DirectoryWatchSnapshot"
+        ],
+        "raw": "DirectoryWatchSnapshot"
+      },
+      "module": "src/folio/fs_watch.py",
+      "examples": [
+        "(T-813) cloud root whose `os.scandir(\"\\\\\\\\?\\\\C:\\\\SP\")` fails with OSError(87) and `os.scandir(\"C:\\\\SP\")` succeeds -> valid snapshot and health_cache NOT poisoned offline"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "snapshots local watchable directories allowing cloud-tagged reparse roots via _is_reparse_point and retrying os.scandir open once via strip_local_extended_prefix(native) on non-denied OSError before setting health_cache to offline",
+      "volatile": [],
+      "oracle": [],
+      "key": "capture_dir_snapshot"
+    },
+    {
+      "name": "_is_reparse_point",
+      "reqs": [
+        "R-CLD-009"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "object",
+          "name": "st",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "bool"
+        ],
+        "raw": "bool"
+      },
+      "module": "src/folio/compare_folder.py",
+      "examples": [
+        "(T-814) cloud-tagged dir and file stat -> `False` (descended and compared); junction tag 0xA0000003 or untagged 0x0400 -> `True` (recorded as `\"link\"`)"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "delegates reparse-point link classification for folder and file comparison engines to fs_safe.is_link_reparse_stat so cloud-synced directories and files compare normally while symlinks, junctions, and untagged reparse points remain recorded as links",
+      "volatile": [],
+      "oracle": [],
+      "key": "src/folio/compare_folder.py:_is_reparse_point"
+    },
+    {
+      "name": "_validate_root_dir",
+      "reqs": [
+        "R-CLD-009"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "raw_root",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "side_label",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "tuple[str?,str?]"
+        ],
+        "raw": "tuple[str?,str?]"
+      },
+      "module": "src/folio/compare_folder.py",
+      "examples": [
+        "(T-815) root `\"C:\\\\SP\"` where `os.stat(\"\\\\\\\\?\\\\C:\\\\SP\")` fails with OSError(87) and `os.stat(\"C:\\\\SP\")` succeeds -> returns validated root"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "validates comparison root directory with one-shot strip_local_extended_prefix fallback on non-denied os.stat OSError",
+      "volatile": [],
+      "oracle": [],
+      "key": "_validate_root_dir"
+    },
+    {
+      "name": "_walk_tree_entries",
+      "reqs": [
+        "R-CLD-009"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "root",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "side",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "FolderCompareOptions",
+          "name": "options",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[Event]",
+          "name": "cancel_event",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[Callable]",
+          "name": "on_discover",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "tuple[dict[str,_ScannedEntry],tuple[FolderCompareRow,...],set[str],bool,bool]"
+        ],
+        "raw": "tuple[dict[str,_ScannedEntry],tuple[FolderCompareRow,...],set[str],bool,bool]"
+      },
+      "module": "src/folio/compare_folder.py",
+      "examples": [
+        "(T-816) folder with cloud-tagged subdir and untagged reparse dir -> descends into cloud subdir and records untagged reparse as `\"link\"`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "walks directory tree descending into cloud-tagged reparse dirs while recording symlinks, junctions, and untagged reparse points as links, retrying os.scandir open once via strip_local_extended_prefix on non-denied OSError",
+      "volatile": [],
+      "oracle": [],
+      "key": "_walk_tree_entries"
+    },
+    {
+      "name": "_open_regular_file",
+      "reqs": [
+        "R-CLD-009"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "follow_symlinks",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "tuple[int,os.stat_result]"
+        ],
+        "raw": "tuple[int,os.stat_result]"
+      },
+      "module": "src/folio/compare_folder.py",
+      "examples": [
+        "(T-817) cloud-tagged regular file -> opens safely and compares bytes; symlink or untagged reparse file -> raises OSError"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "opens regular file safely without following symlinks or non-cloud reparse points, allowing cloud-tagged regular files via _is_reparse_point and retrying lstat/open once via strip_local_extended_prefix on non-denied OSError",
+      "volatile": [],
+      "oracle": [],
+      "key": "_open_regular_file"
+    },
+    {
+      "name": "_read_zip_preview",
+      "reqs": [
+        "R-EXP-001"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str|BinaryIO",
+          "name": "source",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "archive_size",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "max_lines",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "max_line_len",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "FilePreview"
+        ],
+        "raw": "FilePreview"
+      },
+      "module": "src/folio/preview.py",
+      "examples": [
+        "(T-819) already-open BinaryIO ZIP handle -> `FilePreview(kind=\"text\", encoding=\"ZIP\", ...)` with 0 extra path opens"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "reads ZIP archive manifest preview directly from an already-opened seekable file handle (or path fallback) without reopening the path on disk, inheriting extended-length fallback and eliminating TOCTOU",
+      "volatile": [],
+      "oracle": [],
+      "key": "_read_zip_preview"
+    },
+    {
+      "name": "read_file_preview",
+      "reqs": [
+        "R-EXP-001"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str|Path",
+          "name": "path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "is_link",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "max_head_lines",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "max_tail_lines",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "hex_bytes",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "hex_width",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "max_strings",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "max_zip_lines",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "max_line_len",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "FilePreview"
+        ],
+        "raw": "FilePreview"
+      },
+      "module": "src/folio/preview.py",
+      "examples": [
+        "(T-820) 0-byte or non-empty unhydrated cloud file (`FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`) -> `FilePreview(kind=\"cloud\", encoding=\"Cloud\", note=\"Cloud-only file (OneDrive/SharePoint) · press e to open\")` with 0 open calls; hydrated cloud text or ZIP file -> `kind=\"text\"` with 1 open call"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "rejects links and invalid paths cleanly, queries lstat via native_path with guarded one-shot strip_local_extended_prefix fallback on non-denied OSError (classifying denied winerrors via is_denied_error without retry), checks is_link_reparse_stat (no raw os.path.islink), checks is_unhydrated_cloud_stat before size == 0 to return non-hydrating FilePreview(kind=\"cloud\", encoding=\"Cloud\", note=CLOUD_ONLY_PREVIEW_NOTE) with zero open() calls, opens hydrated files with one-shot fallback, and passes the open handle directly to _read_zip_preview for ZIP files",
+      "volatile": [],
+      "oracle": [],
+      "key": "read_file_preview"
+    },
+    {
+      "name": "DossierInspector._append_preview_body",
+      "reqs": [
+        "R-EXP-002"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Text",
+          "name": "out",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[FilePreview]",
+          "name": "preview",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "w",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "dict[str,str]",
+          "name": "pal",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "big",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [],
+        "raw": "None"
+      },
+      "module": "src/folio/widgets.py",
+      "examples": [
+        "(T-821) `FilePreview(kind=\"cloud\", encoding=\"Cloud\", note=\"Cloud-only file (OneDrive/SharePoint) · press e to open\")` -> rendered with `pal[\"source\"]` style and not `pal[\"alert\"]`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "renders FilePreview(kind=\"cloud\") using calm non-alert informational palette styling (pal[\"source\"]) while preserving alert styling for error and encrypted previews",
+      "volatile": [],
+      "oracle": [],
+      "key": "DossierInspector._append_preview_body"
+    },
+    {
+      "name": "_is_safe_zip_member",
+      "reqs": [
+        "R-EXP-003"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Path",
+          "name": "dest_resolved",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "member_name",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "is_dir",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "tuple[bool,Path]"
+        ],
+        "raw": "tuple[bool,Path]"
+      },
+      "module": "src/folio/fileops.py",
+      "examples": [
+        "(T-822) existing subdir with `st_reparse_tag=0x9000601A` -> `(True, candidate)`; existing subdir with `st_reparse_tag=0xA0000003` or untagged `0x0400` -> `(False, dest_resolved)`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "validates zip member containment allowing existing segments carrying Microsoft cloud reparse tags via fs_safe.is_link_reparse_stat while still rejecting symlinks, NTFS junctions, untagged reparse points, malformed stat entries, and path traversal",
+      "volatile": [],
+      "oracle": [],
+      "key": "_is_safe_zip_member"
+    },
+    {
+      "name": "plan_transfer",
+      "reqs": [
+        "R-EXP-003"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "verb",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Sequence[str]",
+          "name": "sources",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "destination_dir",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "policy",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "OperationPlan"
+        ],
+        "raw": "OperationPlan"
+      },
+      "module": "src/folio/fileops.py",
+      "examples": [
+        "(T-822a) cloud-tagged destination and source -> planned without block; NTFS junction destination or source -> blocked in pre-flight"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "validates copy or move destinations via is_link_reparse_stat (allowing cloud-tagged folders and refusing symlinks, NTFS junctions, and untagged reparse points) and blocks non-symlink link-reparse sources (NTFS junctions and untagged reparse points) in pre-flight so execute_transfer never traverses junction targets",
+      "volatile": [],
+      "oracle": [],
+      "key": "plan_transfer"
+    },
+    {
+      "name": "plan_zip",
+      "reqs": [
+        "R-EXP-003"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Sequence[str]",
+          "name": "sources",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "destination_dir",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "archive_name",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "policy",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "ZipPlan"
+        ],
+        "raw": "ZipPlan"
+      },
+      "module": "src/folio/fileops.py",
+      "examples": [
+        "(T-822b) cloud-tagged destination and source -> planned; NTFS junction destination or source -> blocked in pre-flight"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "validates zip output destinations via is_link_reparse_stat and blocks non-symlink link-reparse sources (NTFS junctions and untagged reparse points) so execute_zip never traverses junction targets while allowing Microsoft cloud folders",
+      "volatile": [],
+      "oracle": [],
+      "key": "plan_zip"
+    },
+    {
+      "name": "plan_extract",
+      "reqs": [
+        "R-EXP-003"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "archive_path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "destination_dir",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "policy",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "ExtractPlan"
+        ],
+        "raw": "ExtractPlan"
+      },
+      "module": "src/folio/fileops.py",
+      "examples": [
+        "(T-822c) cloud-tagged destination with extended-prefix lstat fallback -> valid ExtractPlan; NTFS junction destination -> destination_error set"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "validates extraction destination via is_link_reparse_stat (permitting cloud folders and refusing junctions/symlinks/untagged reparse points) with guarded one-shot strip_local_extended_prefix fallback on non-denied OSError for destination lstat and archive open",
+      "volatile": [],
+      "oracle": [],
+      "key": "plan_extract"
+    },
+    {
+      "name": "execute_extract",
+      "reqs": [
+        "R-EXP-003"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "ExtractPlan",
+          "name": "plan",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[Callable]",
+          "name": "progress",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[Event]",
+          "name": "cancel",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "ExtractOutcome"
+        ],
+        "raw": "ExtractOutcome"
+      },
+      "module": "src/folio/fileops.py",
+      "examples": [
+        "(T-822d) archive extracted into cloud-tagged destination after extended-prefix open fallback -> ok count matches safe members"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "opens archive with guarded one-shot strip_local_extended_prefix fallback on non-denied OSError and extracts only members passing cloud-safe _is_safe_zip_member validation",
+      "volatile": [],
+      "oracle": [],
+      "key": "execute_extract"
+    },
+    {
+      "name": "_probe_local_regular_file",
+      "reqs": [
+        "R-EXP-004"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "is_dir",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "is_link",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "Literal[\"ok\",\"empty\",\"dir\",\"link\",\"remote\",\"nonregular\",\"cloud\"]"
+        ],
+        "raw": "Literal[\"ok\",\"empty\",\"dir\",\"link\",\"remote\",\"nonregular\",\"cloud\"]"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-823) hydrated cloud file (`0x9000601A`, S_IFREG) -> `\"ok\"`; unhydrated cloud file (`FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`) -> `\"cloud\"`; junction or untagged 0x0400 file -> `\"link\"`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "probes local regular file target via safe_stat (with guarded extended-length fallback) returning \"link\" on is_link_reparse_stat, \"nonregular\" on invalid mode or non-regular file, \"cloud\" on is_unhydrated_cloud_stat (blocking auto-hydration across all 6 plugin call sites), and \"ok\" for hydrated local or cloud-tagged regular files without stating remote paths",
+      "volatile": [],
+      "oracle": [],
+      "key": "_probe_local_regular_file"
+    },
+    {
+      "name": "_classify_compare_target",
+      "reqs": [
+        "R-EXP-004"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "object",
+          "name": "path",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "str?"
+        ],
+        "raw": "str?"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-824) cloud-tagged dir (`0x9000601A`) -> `\"folder\"`; cloud-tagged file -> `\"file\"`; untagged 0x0400 dir -> `None`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "classifies live compare target via safe_stat and fs_safe.is_link_reparse_stat returning \"folder\" or \"file\" for Microsoft cloud reparse entries and None for symlinks, NTFS junctions, and untagged reparse points",
+      "volatile": [],
+      "oracle": [],
+      "key": "_classify_compare_target"
+    },
+    {
+      "name": "FolioApp._scan_single_dir_metadata",
+      "reqs": [
+        "R-EXP-004"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "path",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "DirectoryMetadata?"
+        ],
+        "raw": "DirectoryMetadata?"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-825) cloud-tagged target and child dir (`0x9000601A`) -> emitted `is_dir=True, is_link=False`; untagged 0x0400 subdir -> `is_dir=False, is_link=True`; unrecovered stat error -> `is_dir=False` with issue counted"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "refreshes a single directory checking target_st with is_safe_traversable_dir_stat, opening scandir with guarded one-shot strip_local_extended_prefix fallback, using is_denied_error, is_link_reparse_stat, and is_safe_traversable_dir_stat on entries with one-shot safe_stat recovery and fail-closed refusal on unrecovered stat errors",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp._scan_single_dir_metadata"
+    },
+    {
+      "name": "FolioApp.action_plugin_inspect",
+      "reqs": [
+        "R-EXP-004"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Optional[str]",
+          "name": "plugin_id",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "from_palette",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [],
+        "raw": "None"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-825a) unhydrated cloud `.s19` file -> logs calm cloud-only notice, 0 plugin calls, no screen pushed"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "handles _probe_local_regular_file status == \"cloud\" with a calm informational notice and zero plugin calls, and fails closed on any status != \"ok\" without invoking plugin screen openers",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp.action_plugin_inspect"
+    },
+    {
+      "name": "FolioApp._preview_for_path",
+      "reqs": [
+        "R-EXP-001"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "is_link",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[float]",
+          "name": "modified",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[int]",
+          "name": "size",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "tall",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "hex_w",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "FilePreview"
+        ],
+        "raw": "FilePreview"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-825b) cloud placeholder preview -> returned without inserting into `_preview_cache`; text preview -> cached normally"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "returns FilePreview via read_file_preview and skips storing preview.kind == \"cloud\" in _preview_cache so newly hydrated files refresh immediately on subsequent hover",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp._preview_for_path"
+    },
+    {
+      "name": "FolioApp._spawn_explorer_preview_worker",
+      "reqs": [
+        "R-EXP-001"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "path",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "bool",
+          "name": "is_link",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[float]",
+          "name": "modified",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[int]",
+          "name": "size",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "width",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "int",
+          "name": "hex_w",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [],
+        "raw": "None"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-825c) Explorer hover on unhydrated cloud `.s19` -> returns cloud preview with 0 plugin calls and 0 `_preview_cache` writes"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "runs Explorer background preview without storing preview.kind == \"cloud\" in _preview_cache and skips plugin Dossier calls when _probe_local_regular_file returns \"cloud\"",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp._spawn_explorer_preview_worker"
+    },
+    {
+      "name": "_is_descendant_path_key",
+      "reqs": [
+        "R-EXP-006",
+        "R-EXP-009"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "candidate_key",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "root_key",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "bool"
+        ],
+        "raw": "bool"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-826) `_is_descendant_path_key(\"/a/b/c\", \"/a/b/\")` -> `True`; `_is_descendant_path_key(\"/a/b2\", \"/a/b\")` -> `False`; `_is_descendant_path_key(\"C:\\\\Proj\\\\Sub\", \"c:\\\\proj\")` -> `True`; `_is_descendant_path_key(\"D:\\\\x\", \"C:\\\\y\")` -> `False`; `_is_descendant_path_key(\"   \", \"   \")` -> `False`; `_is_descendant_path_key(\"\\\\\\\\srv\\\\sh\\\\sub\", \"\\\\\\\\srv\\\\sh\")` -> `True`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "validates non-empty non-whitespace non-NUL strings, normalizes separators, casing, trailing slashes, and bare Windows UNC share roots without abspath, and checks boundary-safe commonpath containment returning False on sibling prefix lookalikes or cross-drive ValueError",
+      "volatile": [],
+      "oracle": [],
+      "key": "_is_descendant_path_key"
+    },
+    {
+      "name": "FolioApp._save_expanded_state",
+      "reqs": [
+        "R-EXP-005",
+        "R-EXP-007"
+      ],
+      "in": [],
+      "out": {
+        "type": "None",
+        "names": [],
+        "raw": "None"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-827) root A with 600 keys -> `_expanded_by_root[A]` holds exactly 512 keys including A and evicts oldest root past 64"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "snapshots only valid descendant keys of self.expanded for active self.root.uid into LRU-bounded self._expanded_by_root (max 64 roots, max 512 deterministic keys reserving 1 slot for self.root.uid)",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp._save_expanded_state"
+    },
+    {
+      "name": "FolioApp._restore_expanded_state",
+      "reqs": [
+        "R-EXP-005",
+        "R-EXP-006",
+        "R-EXP-009"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "str",
+          "name": "target_root_key",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "Optional[str]",
+          "name": "prev_root_key",
+          "default": null
+        },
+        {
+          "kind": "value",
+          "type": "set[str]",
+          "name": "prev_expanded",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": null,
+        "names": [
+          "set[str]"
+        ],
+        "raw": "set[str]"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-828) return A->B->A restores `{A, A/sub1}`; step down A->A/sub1 preserves A/sub1's own cached `{A/sub1/deep1}` AND merges A's expanded descendants; collapse A/sub1/deep1 in child then step up to A keeps deep1 collapsed while restoring sibling A/sub2"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "refreshes LRU recency for target_root_key, starts from cached keys excluding prev_root_key's subtree only when departing a strict descendant child (prev_root_key != target_root_key and _is_descendant_path_key(prev_root_key, target_root_key)), merges boundary-safe descendants from prev_expanded, and applies the reserved-root 512-key cap",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp._restore_expanded_state"
+    },
+    {
+      "name": "FolioApp._prune_expanded_for_current_root",
+      "reqs": [
+        "R-EXP-008"
+      ],
+      "in": [],
+      "out": {
+        "type": "None",
+        "names": [],
+        "raw": "None"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-829) deleted folder key removed on clean ScanFinished while offline root preserves saved cache untouched"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "prunes keys from self.expanded that are no longer existing folder nodes in self.nodes_by_key (always retaining self.root.uid) and syncs self._expanded_by_root; skips pruning when self.root is None, denied, offline, or has an active issue",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp._prune_expanded_for_current_root"
+    },
+    {
+      "name": "FolioApp.load_folder",
+      "reqs": [
+        "R-EXP-005",
+        "R-EXP-006",
+        "R-EXP-007"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "Optional[str]",
+          "name": "path",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [],
+        "raw": "None"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-830) expand A/sub, `load_folder(B)`, `load_folder(A)` -> `A/sub` remains in `self.expanded` and visible in tree"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "captures departing root uid and expanded copy, saves departing root via _save_expanded_state before replacing self.root, and restores target root expanded set via _restore_expanded_state instead of resetting to `{key}`",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp.load_folder"
+    },
+    {
+      "name": "FolioApp.on_scan_message",
+      "reqs": [
+        "R-EXP-007",
+        "R-EXP-008"
+      ],
+      "in": [
+        {
+          "kind": "value",
+          "type": "ScanMessage",
+          "name": "message",
+          "default": null
+        }
+      ],
+      "out": {
+        "type": "None",
+        "names": [],
+        "raw": "None"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-831) pending select inside collapsed subdir expands in-root ancestors before rebuild and moves tree.cursor to that row; NUL or out-of-root pending select ignored; cancelled ScanFinished never prunes"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "preserves self.expanded across mid-scan DirectoryMetadata updates; on ScanFinished finalizes and prunes via _prune_expanded_for_current_root only when not cancelled and root is healthy, expands existing in-root ancestor folder keys of valid _pending_workbench_select_path with cycle protection BEFORE calling tree.rebuild(preserve=True), selects want_key via _safe_norm_key, and clears _pending_workbench_select_path",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp.on_scan_message"
+    },
+    {
+      "name": "FolioApp.action_toggle_explorer",
+      "reqs": [
+        "R-EXP-007"
+      ],
+      "in": [],
+      "out": {
+        "type": "None",
+        "names": [],
+        "raw": "None"
+      },
+      "module": "src/folio/app.py",
+      "examples": [
+        "(T-832) expand A/sub in Workbench, toggle Explorer (`f`), toggle Workbench (`f`) -> `A/sub` stays in `self.expanded`"
+      ],
+      "modify": [],
+      "assign": [],
+      "func": "saves current Workbench expanded state via _save_expanded_state when entering Explorer and preserves expanded state across Workbench -> Explorer -> Workbench toggles",
+      "volatile": [],
+      "oracle": [],
+      "key": "FolioApp.action_toggle_explorer"
+    }
+  ],
+  "calls": [
+    {
+      "caller": "FolioApp._preview_for_path",
+      "callee": "read_file_preview",
+      "sites": [
+        "src/folio/app.py:5396",
+        "src/folio/app.py:5408"
+      ]
+    },
+    {
+      "caller": "FolioApp._prune_expanded_for_current_root",
+      "callee": "FolioApp._save_expanded_state",
+      "sites": [
+        "src/folio/app.py:2947"
+      ]
+    },
+    {
+      "caller": "FolioApp._prune_expanded_for_current_root",
+      "callee": "_is_descendant_path_key",
+      "sites": [
+        "src/folio/app.py:2944",
+        "src/folio/app.py:477"
+      ]
+    },
+    {
+      "caller": "FolioApp._restore_expanded_state",
+      "callee": "_is_descendant_path_key",
+      "sites": [
+        "src/folio/app.py:2916",
+        "src/folio/app.py:2917",
+        "src/folio/app.py:2920",
+        "src/folio/app.py:2924",
+        "src/folio/app.py:477"
+      ]
+    },
+    {
+      "caller": "FolioApp._save_expanded_state",
+      "callee": "_is_descendant_path_key",
+      "sites": [
+        "src/folio/app.py:477"
+      ]
+    },
+    {
+      "caller": "FolioApp._scan_single_dir_metadata",
+      "callee": "is_denied_error",
+      "sites": [
+        "src/folio/app.py:1735",
+        "src/folio/app.py:1766",
+        "src/folio/app.py:1776"
+      ]
+    },
+    {
+      "caller": "FolioApp._scan_single_dir_metadata",
+      "callee": "is_link_reparse_stat",
+      "sites": [
+        "src/folio/app.py:1786"
+      ]
+    },
+    {
+      "caller": "FolioApp._scan_single_dir_metadata",
+      "callee": "is_safe_traversable_dir_stat",
+      "sites": [
+        "src/folio/app.py:1725",
+        "src/folio/app.py:1790"
+      ]
+    },
+    {
+      "caller": "FolioApp._scan_single_dir_metadata",
+      "callee": "safe_stat",
+      "sites": [
+        "src/folio/app.py:1724",
+        "src/folio/app.py:1780"
+      ]
+    },
+    {
+      "caller": "FolioApp._scan_single_dir_metadata",
+      "callee": "strip_local_extended_prefix",
+      "sites": [
+        "src/folio/app.py:1737"
+      ]
+    },
+    {
+      "caller": "FolioApp._spawn_explorer_preview_worker",
+      "callee": "_probe_local_regular_file",
+      "sites": [
+        "src/folio/app.py:5579"
+      ]
+    },
+    {
+      "caller": "FolioApp._spawn_explorer_preview_worker",
+      "callee": "read_file_preview",
+      "sites": [
+        "src/folio/app.py:5604",
+        "src/folio/app.py:5616"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_plugin_inspect",
+      "callee": "_probe_local_regular_file",
+      "sites": [
+        "src/folio/app.py:7109"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_toggle_explorer",
+      "callee": "FolioApp._preview_for_path",
+      "sites": [
+        "src/folio/app.py:5442"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_toggle_explorer",
+      "callee": "FolioApp._save_expanded_state",
+      "sites": [
+        "src/folio/app.py:5246"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_toggle_explorer",
+      "callee": "FolioApp._spawn_explorer_preview_worker",
+      "sites": [
+        "src/folio/app.py:5751",
+        "src/folio/app.py:5839"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_toggle_explorer",
+      "callee": "FolioApp.load_folder",
+      "sites": [
+        "src/folio/app.py:5287"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_toggle_explorer",
+      "callee": "_probe_local_regular_file",
+      "sites": [
+        "src/folio/app.py:2826",
+        "src/folio/app.py:2854",
+        "src/folio/app.py:5758"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_toggle_explorer",
+      "callee": "capture_dir_snapshot",
+      "sites": [
+        "src/folio/fs_watch.py:436"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_toggle_explorer",
+      "callee": "probe_dir_access",
+      "sites": [
+        "src/folio/explorer.py:392",
+        "src/folio/explorer.py:465",
+        "src/folio/places.py:1686",
+        "src/folio/places.py:1692"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_toggle_explorer",
+      "callee": "safe_is_dir",
+      "sites": [
+        "src/folio/app.py:3969",
+        "src/folio/app.py:3972",
+        "src/folio/app.py:3975",
+        "src/folio/app.py:4226",
+        "src/folio/app.py:5286"
+      ]
+    },
+    {
+      "caller": "FolioApp.action_toggle_explorer",
+      "callee": "safe_stat",
+      "sites": [
+        "src/folio/places.py:1678"
+      ]
+    },
+    {
+      "caller": "FolioApp.load_folder",
+      "callee": "FolioApp._preview_for_path",
+      "sites": [
+        "src/folio/app.py:5442"
+      ]
+    },
+    {
+      "caller": "FolioApp.load_folder",
+      "callee": "FolioApp._restore_expanded_state",
+      "sites": [
+        "src/folio/app.py:2999"
+      ]
+    },
+    {
+      "caller": "FolioApp.load_folder",
+      "callee": "FolioApp._save_expanded_state",
+      "sites": [
+        "src/folio/app.py:2977"
+      ]
+    },
+    {
+      "caller": "FolioApp.load_folder",
+      "callee": "FolioApp._spawn_explorer_preview_worker",
+      "sites": [
+        "src/folio/app.py:5751",
+        "src/folio/app.py:5839"
+      ]
+    },
+    {
+      "caller": "FolioApp.load_folder",
+      "callee": "_probe_local_regular_file",
+      "sites": [
+        "src/folio/app.py:2826",
+        "src/folio/app.py:2854",
+        "src/folio/app.py:5758"
+      ]
+    },
+    {
+      "caller": "FolioApp.load_folder",
+      "callee": "capture_dir_snapshot",
+      "sites": [
+        "src/folio/fs_watch.py:436"
+      ]
+    },
+    {
+      "caller": "FolioApp.load_folder",
+      "callee": "probe_dir_access",
+      "sites": [
+        "src/folio/explorer.py:392"
+      ]
+    },
+    {
+      "caller": "FolioApp.load_folder",
+      "callee": "safe_is_dir",
+      "sites": [
+        "src/folio/app.py:2953"
+      ]
+    },
+    {
+      "caller": "FolioApp.load_folder",
+      "callee": "safe_stat",
+      "sites": [
+        "src/folio/app.py:2980"
+      ]
+    },
+    {
+      "caller": "FolioApp.on_scan_message",
+      "callee": "FolioApp._preview_for_path",
+      "sites": [
+        "src/folio/app.py:5442"
+      ]
+    },
+    {
+      "caller": "FolioApp.on_scan_message",
+      "callee": "FolioApp._prune_expanded_for_current_root",
+      "sites": [
+        "src/folio/app.py:3064"
+      ]
+    },
+    {
+      "caller": "FolioApp.on_scan_message",
+      "callee": "FolioApp._save_expanded_state",
+      "sites": [
+        "src/folio/app.py:3133"
+      ]
+    },
+    {
+      "caller": "FolioApp.on_scan_message",
+      "callee": "FolioApp._spawn_explorer_preview_worker",
+      "sites": [
+        "src/folio/app.py:5751",
+        "src/folio/app.py:5839"
+      ]
+    },
+    {
+      "caller": "FolioApp.on_scan_message",
+      "callee": "_is_descendant_path_key",
+      "sites": [
+        "src/folio/app.py:3077",
+        "src/folio/app.py:3084",
+        "src/folio/app.py:3102",
+        "src/folio/app.py:3120"
+      ]
+    },
+    {
+      "caller": "FolioApp.on_scan_message",
+      "callee": "_probe_local_regular_file",
+      "sites": [
+        "src/folio/app.py:2826",
+        "src/folio/app.py:2854",
+        "src/folio/app.py:5758"
+      ]
+    },
+    {
+      "caller": "FolioApp.on_scan_message",
+      "callee": "probe_dir_access",
+      "sites": [
+        "src/folio/explorer.py:392"
+      ]
+    },
+    {
+      "caller": "MetadataScanner._open_scandir",
+      "callee": "is_denied_error",
+      "sites": [
+        "src/folio/scanner.py:126"
+      ]
+    },
+    {
+      "caller": "MetadataScanner._open_scandir",
+      "callee": "strip_local_extended_prefix",
+      "sites": [
+        "src/folio/scanner.py:128"
+      ]
+    },
+    {
+      "caller": "MetadataScanner._read_directory",
+      "callee": "MetadataScanner._open_scandir",
+      "sites": [
+        "src/folio/scanner.py:149"
+      ]
+    },
+    {
+      "caller": "MetadataScanner._read_directory",
+      "callee": "is_denied_error",
+      "sites": [
+        "src/folio/scanner.py:166",
+        "src/folio/scanner.py:176",
+        "src/folio/scanner.py:228"
+      ]
+    },
+    {
+      "caller": "MetadataScanner._read_directory",
+      "callee": "is_link_reparse_stat",
+      "sites": [
+        "src/folio/scanner.py:186"
+      ]
+    },
+    {
+      "caller": "MetadataScanner._read_directory",
+      "callee": "is_safe_traversable_dir_stat",
+      "sites": [
+        "src/folio/scanner.py:190"
+      ]
+    },
+    {
+      "caller": "MetadataScanner._read_directory",
+      "callee": "safe_stat",
+      "sites": [
+        "src/folio/scanner.py:180"
+      ]
+    },
+    {
+      "caller": "_classify_compare_target",
+      "callee": "is_link_reparse_stat",
+      "sites": [
+        "src/folio/app.py:693"
+      ]
+    },
+    {
+      "caller": "_classify_compare_target",
+      "callee": "safe_stat",
+      "sites": [
+        "src/folio/app.py:692"
+      ]
+    },
+    {
+      "caller": "_is_safe_zip_member",
+      "callee": "is_link_reparse_stat",
+      "sites": [
+        "src/folio/fileops.py:849"
+      ]
+    },
+    {
+      "caller": "_is_safe_zip_member",
+      "callee": "safe_stat",
+      "sites": [
+        "src/folio/fileops.py:848"
+      ]
+    },
+    {
+      "caller": "_open_regular_file",
+      "callee": "is_denied_error",
+      "sites": [
+        "src/folio/compare_folder.py:835",
+        "src/folio/compare_folder.py:855"
+      ]
+    },
+    {
+      "caller": "_open_regular_file",
+      "callee": "src/folio/compare_folder.py:_is_reparse_point",
+      "sites": [
+        "src/folio/compare_folder.py:842"
+      ]
+    },
+    {
+      "caller": "_open_regular_file",
+      "callee": "strip_local_extended_prefix",
+      "sites": [
+        "src/folio/compare_folder.py:837",
+        "src/folio/compare_folder.py:859"
+      ]
+    },
+    {
+      "caller": "_probe_local_regular_file",
+      "callee": "is_link_reparse_stat",
+      "sites": [
+        "src/folio/app.py:503"
+      ]
+    },
+    {
+      "caller": "_probe_local_regular_file",
+      "callee": "is_unhydrated_cloud_stat",
+      "sites": [
+        "src/folio/app.py:512"
+      ]
+    },
+    {
+      "caller": "_probe_local_regular_file",
+      "callee": "safe_stat",
+      "sites": [
+        "src/folio/app.py:500"
+      ]
+    },
+    {
+      "caller": "_read_zip_preview",
+      "callee": "is_denied_error",
+      "sites": [
+        "src/folio/preview.py:120"
+      ]
+    },
+    {
+      "caller": "_read_zip_preview",
+      "callee": "strip_local_extended_prefix",
+      "sites": [
+        "src/folio/preview.py:122"
+      ]
+    },
+    {
+      "caller": "_validate_root_dir",
+      "callee": "is_denied_error",
+      "sites": [
+        "src/folio/compare_folder.py:453"
+      ]
+    },
+    {
+      "caller": "_validate_root_dir",
+      "callee": "strip_local_extended_prefix",
+      "sites": [
+        "src/folio/compare_folder.py:455"
+      ]
+    },
+    {
+      "caller": "_walk_tree_entries",
+      "callee": "is_denied_error",
+      "sites": [
+        "src/folio/compare_folder.py:595"
+      ]
+    },
+    {
+      "caller": "_walk_tree_entries",
+      "callee": "src/folio/compare_folder.py:_is_reparse_point",
+      "sites": [
+        "src/folio/compare_folder.py:667"
+      ]
+    },
+    {
+      "caller": "_walk_tree_entries",
+      "callee": "strip_local_extended_prefix",
+      "sites": [
+        "src/folio/compare_folder.py:597"
+      ]
+    },
+    {
+      "caller": "capture_dir_snapshot",
+      "callee": "is_denied_error",
+      "sites": [
+        "src/folio/fs_watch.py:366"
+      ]
+    },
+    {
+      "caller": "capture_dir_snapshot",
+      "callee": "safe_stat",
+      "sites": [
+        "src/folio/fs_watch.py:343"
+      ]
+    },
+    {
+      "caller": "capture_dir_snapshot",
+      "callee": "src/folio/fs_watch.py:_is_reparse_point",
+      "sites": [
+        "src/folio/fs_watch.py:308",
+        "src/folio/fs_watch.py:348"
+      ]
+    },
+    {
+      "caller": "capture_dir_snapshot",
+      "callee": "strip_local_extended_prefix",
+      "sites": [
+        "src/folio/fs_watch.py:368"
+      ]
+    },
+    {
+      "caller": "execute_extract",
+      "callee": "_is_safe_zip_member",
+      "sites": [
+        "src/folio/fileops.py:1071"
+      ]
+    },
+    {
+      "caller": "execute_extract",
+      "callee": "is_denied_error",
+      "sites": [
+        "src/folio/fileops.py:869"
+      ]
+    },
+    {
+      "caller": "execute_extract",
+      "callee": "safe_stat",
+      "sites": [
+        "src/folio/fileops.py:150"
+      ]
+    },
+    {
+      "caller": "execute_extract",
+      "callee": "strip_local_extended_prefix",
+      "sites": [
+        "src/folio/fileops.py:871"
+      ]
+    },
+    {
+      "caller": "is_link_reparse_stat",
+      "callee": "is_cloud_reparse_tag",
+      "sites": [
+        "src/folio/fs_safe.py:93"
+      ]
+    },
+    {
+      "caller": "is_safe_traversable_dir_stat",
+      "callee": "is_link_reparse_stat",
+      "sites": [
+        "src/folio/fs_safe.py:126"
+      ]
+    },
+    {
+      "caller": "is_unhydrated_cloud_stat",
+      "callee": "is_link_reparse_stat",
+      "sites": [
+        "src/folio/fs_safe.py:100"
+      ]
+    },
+    {
+      "caller": "plan_extract",
+      "callee": "_is_safe_zip_member",
+      "sites": [
+        "src/folio/fileops.py:1002",
+        "src/folio/fileops.py:1010"
+      ]
+    },
+    {
+      "caller": "plan_extract",
+      "callee": "is_denied_error",
+      "sites": [
+        "src/folio/fileops.py:869",
+        "src/folio/fileops.py:910",
+        "src/folio/fileops.py:948"
+      ]
+    },
+    {
+      "caller": "plan_extract",
+      "callee": "is_link_reparse_stat",
+      "sites": [
+        "src/folio/fileops.py:962"
+      ]
+    },
+    {
+      "caller": "plan_extract",
+      "callee": "probe_dir_access",
+      "sites": [
+        "src/folio/fileops.py:968",
+        "src/folio/fileops.py:979"
+      ]
+    },
+    {
+      "caller": "plan_extract",
+      "callee": "safe_exists",
+      "sites": [
+        "src/folio/fileops.py:898",
+        "src/folio/fileops.py:964",
+        "src/folio/fileops.py:977"
+      ]
+    },
+    {
+      "caller": "plan_extract",
+      "callee": "safe_is_dir",
+      "sites": [
+        "src/folio/fileops.py:966",
+        "src/folio/fileops.py:977"
+      ]
+    },
+    {
+      "caller": "plan_extract",
+      "callee": "safe_stat",
+      "sites": [
+        "src/folio/fileops.py:900"
+      ]
+    },
+    {
+      "caller": "plan_extract",
+      "callee": "strip_local_extended_prefix",
+      "sites": [
+        "src/folio/fileops.py:871",
+        "src/folio/fileops.py:912",
+        "src/folio/fileops.py:920",
+        "src/folio/fileops.py:950"
+      ]
+    },
+    {
+      "caller": "plan_transfer",
+      "callee": "is_link_reparse_stat",
+      "sites": [
+        "src/folio/fileops.py:182",
+        "src/folio/fileops.py:226"
+      ]
+    },
+    {
+      "caller": "plan_transfer",
+      "callee": "probe_dir_access",
+      "sites": [
+        "src/folio/fileops.py:188",
+        "src/folio/fileops.py:253"
+      ]
+    },
+    {
+      "caller": "plan_transfer",
+      "callee": "safe_exists",
+      "sites": [
+        "src/folio/fileops.py:184"
+      ]
+    },
+    {
+      "caller": "plan_transfer",
+      "callee": "safe_is_dir",
+      "sites": [
+        "src/folio/fileops.py:186"
+      ]
+    },
+    {
+      "caller": "plan_transfer",
+      "callee": "safe_stat",
+      "sites": [
+        "src/folio/fileops.py:105",
+        "src/folio/fileops.py:119",
+        "src/folio/fileops.py:150",
+        "src/folio/fileops.py:179",
+        "src/folio/fileops.py:217",
+        "src/folio/fileops.py:279"
+      ]
+    },
+    {
+      "caller": "plan_zip",
+      "callee": "is_link_reparse_stat",
+      "sites": [
+        "src/folio/fileops.py:647",
+        "src/folio/fileops.py:681"
+      ]
+    },
+    {
+      "caller": "plan_zip",
+      "callee": "probe_dir_access",
+      "sites": [
+        "src/folio/fileops.py:653",
+        "src/folio/fileops.py:693"
+      ]
+    },
+    {
+      "caller": "plan_zip",
+      "callee": "safe_exists",
+      "sites": [
+        "src/folio/fileops.py:649"
+      ]
+    },
+    {
+      "caller": "plan_zip",
+      "callee": "safe_is_dir",
+      "sites": [
+        "src/folio/fileops.py:651"
+      ]
+    },
+    {
+      "caller": "plan_zip",
+      "callee": "safe_stat",
+      "sites": [
+        "src/folio/fileops.py:105",
+        "src/folio/fileops.py:119",
+        "src/folio/fileops.py:150",
+        "src/folio/fileops.py:644",
+        "src/folio/fileops.py:674",
+        "src/folio/fileops.py:704"
+      ]
+    },
+    {
+      "caller": "probe_dir_access",
+      "callee": "is_denied_error",
+      "sites": [
+        "src/folio/fs_safe.py:449"
+      ]
+    },
+    {
+      "caller": "probe_dir_access",
+      "callee": "strip_local_extended_prefix",
+      "sites": [
+        "src/folio/fs_safe.py:451"
+      ]
+    },
+    {
+      "caller": "read_file_preview",
+      "callee": "_read_zip_preview",
+      "sites": [
+        "src/folio/preview.py:261"
+      ]
+    },
+    {
+      "caller": "read_file_preview",
+      "callee": "is_denied_error",
+      "sites": [
+        "src/folio/preview.py:200",
+        "src/folio/preview.py:211",
+        "src/folio/preview.py:231",
+        "src/folio/preview.py:268"
+      ]
+    },
+    {
+      "caller": "read_file_preview",
+      "callee": "is_link_reparse_stat",
+      "sites": [
+        "src/folio/preview.py:215"
+      ]
+    },
+    {
+      "caller": "read_file_preview",
+      "callee": "is_unhydrated_cloud_stat",
+      "sites": [
+        "src/folio/preview.py:218"
+      ]
+    },
+    {
+      "caller": "read_file_preview",
+      "callee": "strip_local_extended_prefix",
+      "sites": [
+        "src/folio/preview.py:202",
+        "src/folio/preview.py:233"
+      ]
+    },
+    {
+      "caller": "safe_exists",
+      "callee": "is_denied_error",
+      "sites": [
+        "src/folio/fs_safe.py:264"
+      ]
+    },
+    {
+      "caller": "safe_exists",
+      "callee": "strip_local_extended_prefix",
+      "sites": [
+        "src/folio/fs_safe.py:266"
+      ]
+    },
+    {
+      "caller": "safe_is_dir",
+      "callee": "is_denied_error",
+      "sites": [
+        "src/folio/fs_safe.py:235"
+      ]
+    },
+    {
+      "caller": "safe_is_dir",
+      "callee": "strip_local_extended_prefix",
+      "sites": [
+        "src/folio/fs_safe.py:237"
+      ]
+    },
+    {
+      "caller": "safe_stat",
+      "callee": "is_denied_error",
+      "sites": [
+        "src/folio/fs_safe.py:319"
+      ]
+    },
+    {
+      "caller": "safe_stat",
+      "callee": "strip_local_extended_prefix",
+      "sites": [
+        "src/folio/fs_safe.py:321"
+      ]
+    },
+    {
+      "caller": "src/folio/compare_folder.py:_is_reparse_point",
+      "callee": "is_link_reparse_stat",
+      "sites": [
+        "src/folio/compare_folder.py:209"
+      ]
+    },
+    {
+      "caller": "src/folio/fs_watch.py:_is_reparse_point",
+      "callee": "is_link_reparse_stat",
+      "sites": [
+        "src/folio/fs_watch.py:104"
+      ]
+    }
+  ],
+  "top_level_sites": {
+    "_classify_compare_target": [
+      "src/folio/app.py:717",
+      "src/folio/app.py:718",
+      "src/folio/app.py:728",
+      "src/folio/app.py:732"
+    ],
+    "safe_is_dir": [
+      "src/folio/app.py:1514",
+      "src/folio/app.py:1520",
+      "src/folio/app.py:1868",
+      "src/folio/app.py:1899",
+      "src/folio/app.py:2209",
+      "src/folio/app.py:2316",
+      "src/folio/app.py:2640",
+      "src/folio/app.py:2690",
+      "src/folio/app.py:3349",
+      "src/folio/app.py:3352",
+      "src/folio/app.py:3357",
+      "src/folio/app.py:3360",
+      "src/folio/app.py:3370",
+      "src/folio/app.py:3374",
+      "src/folio/app.py:3376",
+      "src/folio/app.py:3384",
+      "src/folio/app.py:3439",
+      "src/folio/app.py:3441",
+      "src/folio/app.py:4452",
+      "src/folio/app.py:4464",
+      "src/folio/app.py:4507",
+      "src/folio/app.py:4904",
+      "src/folio/app.py:5004",
+      "src/folio/app.py:5131",
+      "src/folio/app.py:7018",
+      "src/folio/app.py:7227",
+      "src/folio/app.py:7343",
+      "src/folio/app.py:7347",
+      "src/folio/app.py:7351",
+      "src/folio/app.py:7354",
+      "src/folio/app.py:770",
+      "src/folio/app.py:8168",
+      "src/folio/app.py:8253",
+      "src/folio/app.py:8257",
+      "src/folio/bash_runner.py:517",
+      "src/folio/bash_runner.py:657",
+      "src/folio/bookmarks.py:616",
+      "src/folio/explorer.py:575",
+      "src/folio/fileops.py:471",
+      "src/folio/fileops.py:494",
+      "src/folio/op_modals.py:1965",
+      "src/folio/places.py:1473",
+      "src/folio/places.py:1733",
+      "src/folio/places.py:1792",
+      "src/folio/places.py:346",
+      "src/folio/places.py:742",
+      "src/folio/places.py:784",
+      "src/folio/places.py:839",
+      "src/folio/search.py:1938",
+      "src/folio/widgets.py:214"
+    ],
+    "FolioApp.action_plugin_inspect": [
+      "src/folio/app.py:810",
+      "src/folio/app.py:830"
+    ],
+    "_probe_local_regular_file": [
+      "src/folio/app.py:800"
+    ],
+    "FolioApp.load_folder": [
+      "src/folio/app.py:1484",
+      "src/folio/app.py:2247",
+      "src/folio/app.py:2678",
+      "src/folio/app.py:2724",
+      "src/folio/app.py:3778",
+      "src/folio/app.py:4913",
+      "src/folio/app.py:6807",
+      "src/folio/app.py:6827",
+      "src/folio/app.py:6868",
+      "src/folio/app.py:7031"
+    ],
+    "FolioApp._scan_single_dir_metadata": [
+      "src/folio/app.py:1945"
+    ],
+    "probe_dir_access": [
+      "src/folio/app.py:2220",
+      "src/folio/app.py:2323",
+      "src/folio/app.py:2704",
+      "src/folio/app.py:3393",
+      "src/folio/bookmarks.py:618",
+      "src/folio/fs_safe.py:542 (ref)",
+      "src/folio/op_modals.py:1976",
+      "src/folio/places.py:1473",
+      "src/folio/places.py:346",
+      "src/folio/places.py:416",
+      "src/folio/places.py:784",
+      "src/folio/places.py:839"
+    ],
+    "safe_stat": [
+      "src/folio/app.py:7653",
+      "src/folio/fileops.py:1170",
+      "src/folio/fileops.py:1175",
+      "src/folio/fileops.py:1206",
+      "src/folio/fileops.py:1233",
+      "src/folio/fileops.py:446",
+      "src/folio/fileops.py:457",
+      "src/folio/fileops.py:478",
+      "src/folio/fileops.py:501",
+      "src/folio/op_modals.py:1960",
+      "src/folio/op_modals.py:2057",
+      "src/folio/places.py:398",
+      "src/folio/places.py:414",
+      "src/folio/places.py:417"
+    ],
+    "_open_regular_file": [
+      "src/folio/compare_export.py:417",
+      "src/folio/compare_file.py:1242",
+      "src/folio/compare_file.py:1243",
+      "src/folio/compare_file.py:1372",
+      "src/folio/compare_file.py:1373",
+      "src/folio/compare_file.py:1585",
+      "src/folio/compare_file.py:632",
+      "src/folio/compare_file.py:653",
+      "src/folio/compare_folder.py:1059",
+      "src/folio/compare_folder.py:1061",
+      "src/folio/compare_screen.py:582"
+    ],
+    "src/folio/compare_folder.py:_is_reparse_point": [
+      "src/folio/compare_export.py:1438",
+      "src/folio/compare_file.py:1772",
+      "src/folio/compare_screen.py:1392",
+      "src/folio/compare_screen.py:223",
+      "src/folio/compare_screen.py:379",
+      "src/folio/compare_screen.py:394",
+      "src/folio/compare_screen.py:412",
+      "src/folio/compare_screen.py:439",
+      "src/folio/compare_screen.py:479",
+      "src/folio/compare_screen.py:508",
+      "src/folio/compare_screen.py:517",
+      "src/folio/compare_screen.py:534",
+      "src/folio/compare_screen.py:557",
+      "src/folio/compare_screen.py:625",
+      "src/folio/compare_screen.py:678",
+      "src/folio/compare_screen.py:696",
+      "src/folio/compare_screen.py:717",
+      "src/folio/compare_screen.py:731",
+      "src/folio/compare_screen.py:804",
+      "src/folio/compare_screen.py:832"
+    ],
+    "src/folio/fs_watch.py:_is_reparse_point": [
+      "src/folio/compare_export.py:1438",
+      "src/folio/compare_file.py:1772",
+      "src/folio/compare_screen.py:1392",
+      "src/folio/compare_screen.py:223",
+      "src/folio/compare_screen.py:379",
+      "src/folio/compare_screen.py:394",
+      "src/folio/compare_screen.py:412",
+      "src/folio/compare_screen.py:439",
+      "src/folio/compare_screen.py:479",
+      "src/folio/compare_screen.py:508",
+      "src/folio/compare_screen.py:517",
+      "src/folio/compare_screen.py:534",
+      "src/folio/compare_screen.py:557",
+      "src/folio/compare_screen.py:625",
+      "src/folio/compare_screen.py:678",
+      "src/folio/compare_screen.py:696",
+      "src/folio/compare_screen.py:717",
+      "src/folio/compare_screen.py:731",
+      "src/folio/compare_screen.py:804",
+      "src/folio/compare_screen.py:832"
+    ],
+    "_walk_tree_entries": [
+      "src/folio/compare_folder.py:1529",
+      "src/folio/compare_folder.py:1543",
+      "src/folio/compare_folder.py:1565 (ref)",
+      "src/folio/compare_folder.py:1573 (ref)"
+    ],
+    "_validate_root_dir": [
+      "src/folio/compare_folder.py:1392",
+      "src/folio/compare_folder.py:1409"
+    ],
+    "plan_transfer": [
+      "src/folio/op_modals.py:345"
+    ],
+    "plan_zip": [
+      "src/folio/op_modals.py:938"
+    ],
+    "plan_extract": [
+      "src/folio/op_modals.py:1125"
+    ],
+    "execute_extract": [
+      "src/folio/op_modals.py:1222"
+    ],
+    "MetadataScanner._read_directory": [
+      "src/folio/scanner.py:262"
+    ],
+    "DossierInspector._append_preview_body": [
+      "src/folio/widgets.py:2375",
+      "src/folio/widgets.py:2483"
+    ]
+  },
+  "findings": [
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/fs_safe.py:400",
+      "msg": "graph `None` vs code `bool`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/fs_safe.py:52",
+      "msg": "graph `None` vs code `bool`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/fs_safe.py:63",
+      "msg": "graph `None` vs code `bool`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/fs_safe.py:97",
+      "msg": "graph `None` vs code `bool`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/fs_safe.py:118",
+      "msg": "graph `None` vs code `bool`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/fs_safe.py:129",
+      "msg": "graph `None` vs code `str | None`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/fs_safe.py:217",
+      "msg": "graph `None` vs code `bool`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/fs_safe.py:246",
+      "msg": "graph `None` vs code `bool`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/fs_safe.py:302",
+      "msg": "`follow_symlinks`: graph no default vs code default `False`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/fs_safe.py:302",
+      "msg": "graph `None` vs code `os.stat_result | None`"
+    },
+    {
+      "kind": "input_type_mismatch",
+      "where": "src/folio/fs_safe.py:406",
+      "msg": "`scandir_fn`: graph `Optional[Callable]` vs code `Callable[[str], object] | None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/fs_safe.py:406",
+      "msg": "`scandir_fn`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/fs_safe.py:406",
+      "msg": "graph `None` vs code `AccessState`"
+    },
+    {
+      "kind": "output_untyped_in_code",
+      "where": "src/folio/scanner.py:119",
+      "msg": "graph `None`, no return annotation"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/scanner.py:133",
+      "msg": "graph `None` vs code `tuple[DirectoryMetadata, list[str]]`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/fs_watch.py:102",
+      "msg": "graph `None` vs code `bool`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/fs_watch.py:318",
+      "msg": "`max_entries`: graph no default vs code default `DEFAULT_WATCH_MAX_ENTRIES`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/fs_watch.py:318",
+      "msg": "`health_cache`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "input_type_mismatch",
+      "where": "src/folio/fs_watch.py:318",
+      "msg": "`is_remote_fn`: graph `Optional[Callable]` vs code `Callable[[str | Path], bool] | None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/fs_watch.py:318",
+      "msg": "`is_remote_fn`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/fs_watch.py:318",
+      "msg": "graph `None` vs code `DirectoryWatchSnapshot`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/compare_folder.py:207",
+      "msg": "graph `None` vs code `bool`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/compare_folder.py:397",
+      "msg": "graph input `raw_root` not a parameter of `_validate_root_dir`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/compare_folder.py:397",
+      "msg": "graph input `side_label` not a parameter of `_validate_root_dir`"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/compare_folder.py:397",
+      "msg": "parameter `path: str | Path` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/compare_folder.py:397",
+      "msg": "parameter `is_remote_fn: Callable[[str | Path], bool] | None` not in graph"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/compare_folder.py:397",
+      "msg": "graph `None` vs code `tuple[str | None, bool, str | None]`"
+    },
+    {
+      "kind": "input_type_mismatch",
+      "where": "src/folio/compare_folder.py:487",
+      "msg": "`cancel_event`: graph `Optional[Event]` vs code `threading.Event | None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_folder.py:487",
+      "msg": "`cancel_event`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "input_type_mismatch",
+      "where": "src/folio/compare_folder.py:487",
+      "msg": "`on_discover`: graph `Optional[Callable]` vs code `Callable[[int], None] | None`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/compare_folder.py:487",
+      "msg": "`on_discover`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/compare_folder.py:487",
+      "msg": "graph `None` vs code `tuple[dict[str, _ScannedEntry], tuple[FolderCompareRow, ...], set[str], bool, bool]`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/compare_folder.py:818",
+      "msg": "graph `None` vs code `tuple[BinaryIO, os.stat_result]`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/preview.py:104",
+      "msg": "`max_lines`: graph no default vs code default `MAX_HEAD_LINES`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/preview.py:104",
+      "msg": "`max_line_len`: graph no default vs code default `MAX_LINE_LEN`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/preview.py:104",
+      "msg": "graph `None` vs code `FilePreview`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/preview.py:172",
+      "msg": "`is_link`: graph no default vs code default `False`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/preview.py:172",
+      "msg": "`max_head_lines`: graph no default vs code default `MAX_HEAD_LINES`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/preview.py:172",
+      "msg": "`max_tail_lines`: graph no default vs code default `MAX_TAIL_LINES`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/preview.py:172",
+      "msg": "`hex_bytes`: graph no default vs code default `HEX_BYTES`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/preview.py:172",
+      "msg": "`hex_width`: graph no default vs code default `8`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/preview.py:172",
+      "msg": "`max_strings`: graph no default vs code default `6`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/preview.py:172",
+      "msg": "`max_zip_lines`: graph no default vs code default `MAX_HEAD_LINES`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/preview.py:172",
+      "msg": "`max_line_len`: graph no default vs code default `MAX_LINE_LEN`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/preview.py:172",
+      "msg": "graph `None` vs code `FilePreview`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/fileops.py:830",
+      "msg": "`is_dir`: graph no default vs code default `False`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/fileops.py:830",
+      "msg": "graph `None` vs code `tuple[bool, Path]`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/fileops.py:155",
+      "msg": "graph input `sources` not a parameter of `plan_transfer`"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/fileops.py:155",
+      "msg": "parameter `source_paths: Sequence[str]` not in graph"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/fileops.py:155",
+      "msg": "`policy`: graph no default vs code default `'keep_both'`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/fileops.py:155",
+      "msg": "graph `None` vs code `OperationPlan`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/fileops.py:622",
+      "msg": "graph input `sources` not a parameter of `plan_zip`"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/fileops.py:622",
+      "msg": "parameter `source_paths: Sequence[str]` not in graph"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/fileops.py:622",
+      "msg": "`policy`: graph no default vs code default `'keep_both'`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/fileops.py:622",
+      "msg": "graph `None` vs code `ZipPlan`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/fileops.py:877",
+      "msg": "`policy`: graph no default vs code default `'keep_both'`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/fileops.py:877",
+      "msg": "graph `None` vs code `ExtractPlan`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/fileops.py:1034",
+      "msg": "graph input `progress` not a parameter of `execute_extract`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/fileops.py:1034",
+      "msg": "graph input `cancel` not a parameter of `execute_extract`"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/fileops.py:1034",
+      "msg": "parameter `cancel_event: threading.Event | None` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/fileops.py:1034",
+      "msg": "parameter `on_progress: Callable[[int, int, str], None] | None` not in graph"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/fileops.py:1034",
+      "msg": "graph `None` vs code `ExtractOutcome`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/app.py:484",
+      "msg": "`is_dir`: graph no default vs code default `False`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/app.py:484",
+      "msg": "`is_link`: graph no default vs code default `False`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/app.py:484",
+      "msg": "graph `None` vs code `Literal['ok', 'empty', 'dir', 'link', 'remote', 'nonregular', 'cloud']`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/app.py:686",
+      "msg": "graph `None` vs code `str | None`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/app.py:1719",
+      "msg": "graph `None` vs code `DirectoryMetadata | None`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/app.py:7086",
+      "msg": "graph input `from_palette` not a parameter of `FolioApp.action_plugin_inspect`"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:7086",
+      "msg": "parameter `allow_input_focus: bool` not in graph"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/app.py:7086",
+      "msg": "`plugin_id`: graph no default vs code default `None`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/app.py:5381",
+      "msg": "graph input `tall` not a parameter of `FolioApp._preview_for_path`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/app.py:5381",
+      "msg": "graph input `hex_w` not a parameter of `FolioApp._preview_for_path`"
+    },
+    {
+      "kind": "default_mismatch",
+      "where": "src/folio/app.py:5381",
+      "msg": "`is_link`: graph no default vs code default `False`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/app.py:5381",
+      "msg": "graph `None` vs code `FilePreview`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/app.py:5527",
+      "msg": "graph input `width` not a parameter of `FolioApp._spawn_explorer_preview_worker`"
+    },
+    {
+      "kind": "input_missing_in_code",
+      "where": "src/folio/app.py:5527",
+      "msg": "graph input `hex_w` not a parameter of `FolioApp._spawn_explorer_preview_worker`"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:5527",
+      "msg": "parameter `gen: int` not in graph"
+    },
+    {
+      "kind": "input_missing_in_graph",
+      "where": "src/folio/app.py:5527",
+      "msg": "parameter `is_dir: bool` not in graph"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/app.py:441",
+      "msg": "graph `None` vs code `bool`"
+    },
+    {
+      "kind": "output_type_mismatch",
+      "where": "src/folio/app.py:2896",
+      "msg": "graph `None` vs code `set[str]`"
+    }
+  ],
+  "parse_failures": []
+}

@@ -76,7 +76,7 @@ async def test_workbench_space_advance_shift_range_visual_ctrl_a_and_batch_zip(t
         legend_txt = " ".join(app.query_one("#key-legend", KeyLegendBar).render().plain.split())
         assert "2 MARKED" in legend_txt
         assert "Copy" in legend_txt
-        assert "Move" in legend_txt
+        assert "Cut" in legend_txt
         assert "Zip" in legend_txt
 
         # Clear marks, test Shift+Down range select from f02.txt -> marks f02, f03, f04
@@ -89,18 +89,18 @@ async def test_workbench_space_advance_shift_range_visual_ctrl_a_and_batch_zip(t
         await pilot.pause()
         assert {Path(p).name for p in app.marked.sorted_paths()} == {"f02.txt", "f03.txt", "f04.txt"}
 
-        # Clear, mark f01 pre-existing, then Visual mode (v) on f03 -> down to f05 -> back up to f04 -> v commits
+        # Clear, mark f01 pre-existing, then Visual mode (V) on f03 -> down to f05 -> back up to f04 -> V commits
         await pilot.press("X")
         tree.cursor = next(i for i, (e, _, _) in enumerate(tree.rows) if e.name == "f01.txt")
         await pilot.press("space")  # marks f01, advances to f02
         await pilot.press("down")   # f03
-        await pilot.press("v")      # enter Visual on f03
+        await pilot.press("V")      # enter Visual on f03
         await pilot.pause()
         assert "VISUAL" in app.query_one("#key-legend", KeyLegendBar).render().plain
         await pilot.press("down")   # f04
         await pilot.press("down")   # f05
         await pilot.press("up")     # retract to f04 -> f05 unmarks, f01 stays!
-        await pilot.press("v")      # commit visual mode
+        await pilot.press("V")      # commit visual mode
         await pilot.pause()
         assert tree.visual_anchor is None
         assert {Path(p).name for p in app.marked.sorted_paths()} == {"f01.txt", "f03.txt", "f04.txt"}
@@ -162,22 +162,29 @@ async def test_explorer_folders_and_files_multiselect_and_batch_copy_move(tmp_pa
         await pilot.pause()
         assert {Path(p).name for p in app.marked.sorted_paths()} == {"f01.txt", "f02.txt", "f03.txt"}
 
-        # Batch COPY all 3 selected files from Explorer -> dest
+        # Batch COPY all 3 selected files from Explorer -> dest via clipboard (`c`, navigate to dest, instant `v`)
         await pilot.press("c")
         await pilot.pause()
-        app.screen.query_one("#op-dest").value = str(dest)
+        assert app._file_clipboard is not None and app._file_clipboard[0] == "COPY"
+        app.explorer_jump_to_dir(str(dest))
         await pilot.pause()
-        await pilot.press("alt+c")
+        await pilot.press("v")
         await pilot.pause(0.2)
         await app.workers.wait_for_complete()
         await pilot.pause()
         for nm in ("f01.txt", "f02.txt", "f03.txt"):
             assert (dest / nm).exists()
+        await pilot.press("escape")  # clear COPY clipboard
+        app.explorer_jump_to_dir(str(root))
+        await pilot.pause()
+        app.explorer_set_center_cursor(0)  # alpha
+        await pilot.press("right")         # focuses Files pane on alpha
+        await pilot.pause()
 
-        # Batch MOVE f04.txt & f05.txt using Visual mode (v + down + Esc exits visual keeping marks!) -> dest
+        # Batch CUT f04.txt & f05.txt using Visual mode (V + down + Esc exits visual keeping marks!) -> dest
         await pilot.press("X")
         app.explorer_set_right_cursor(3)  # f04.txt
-        await pilot.press("v")
+        await pilot.press("V")
         await pilot.press("down")         # f05.txt
         await pilot.press("escape")       # exits Visual mode cleanly without clearing Finder or marks!
         await pilot.pause()
@@ -186,15 +193,17 @@ async def test_explorer_folders_and_files_multiselect_and_batch_copy_move(tmp_pa
 
         await pilot.press("m")
         await pilot.pause()
-        app.screen.query_one("#op-dest").value = str(dest)
+        assert app._file_clipboard is not None and app._file_clipboard[0] == "CUT"
+        app.explorer_jump_to_dir(str(dest))
         await pilot.pause()
-        await pilot.press("alt+c")
+        await pilot.press("v")
         await pilot.pause(0.2)
         await app.workers.wait_for_complete()
         await pilot.pause()
         assert (dest / "f04.txt").exists() and not (src_a / "f04.txt").exists()
         assert (dest / "f05.txt").exists() and not (src_a / "f05.txt").exists()
         assert app.marked.count == 0
+        assert app._file_clipboard is None
 
 
 @pytest.mark.asyncio

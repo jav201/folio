@@ -609,7 +609,7 @@ class MillerCurrentPane(Static):
         Binding("h", "glide_up", "Parent", show=False),
         Binding("u", "glide_up", "Parent", show=False),
         Binding("space", "toggle_mark", "Mark folder", show=False),
-        Binding("v", "toggle_visual", "Visual range", show=False),
+        Binding("V", "toggle_visual", "Visual range", show=False),
         Binding("ctrl+a", "select_all", "Select all folders", show=False),
         Binding("enter", "open_workbench", "Open in Workbench", show=False),
     ]
@@ -894,7 +894,7 @@ class ExplorerFilesFinderPane(Static):
         Binding("h", "back_to_center", "Back to folders", show=False),
         Binding("right", "focus_dossier", "Focus live dossier", show=False),
         Binding("space", "toggle_mark", "Mark", show=False),
-        Binding("v", "toggle_visual", "Visual range", show=False),
+        Binding("V", "toggle_visual", "Visual range", show=False),
         Binding("ctrl+a", "select_all", "Select all", show=False),
         Binding("enter", "open_workbench", "Open in Workbench", show=False),
     ]

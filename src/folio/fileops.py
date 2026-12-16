@@ -18,12 +18,15 @@ from pathlib import Path
 from typing import Callable, Sequence
 
 from folio.fs_safe import (
+    is_denied_error,
+    is_link_reparse_stat,
     is_valid_path_input,
     probe_dir_access,
     safe_exists,
     safe_is_dir,
     safe_resolve,
     safe_stat,
+    strip_local_extended_prefix,
     to_native_path,
 )
 from folio.models import norm_key
@@ -175,7 +178,7 @@ def plan_transfer(
     dest_lstat = safe_stat(dest_path, follow_symlinks=False)
     if dest_lstat is None:
         return OperationPlan(verb_u, str(dest_path), policy, (), 0, 0, 0, None, destination_error="Destination folder does not exist or is not accessible.")
-    if stat.S_ISLNK(dest_lstat.st_mode):
+    if is_link_reparse_stat(dest_lstat):
         return OperationPlan(verb_u, str(dest_path), policy, (), 0, 0, 0, None, destination_error="Destination must be a real directory.")
     if not safe_exists(dest_path):
         return OperationPlan(verb_u, str(dest_path), policy, (), 0, 0, 0, None, destination_error="Destination folder does not exist.")
@@ -216,7 +219,25 @@ def plan_transfer(
             items.append(PlannedItem(str(src), name, "file", 0, str(dest_resolved / name), "", False, "Source no longer exists or is not accessible"))
             continue
 
-        is_link = stat.S_ISLNK(src_lstat.st_mode)
+        src_mode = getattr(src_lstat, "st_mode", None)
+        valid_mode = isinstance(src_mode, int) and not isinstance(src_mode, bool) and 0 <= src_mode <= 0xFFFFFFFF
+        is_symlink = valid_mode and stat.S_ISLNK(src_mode)
+        if is_link_reparse_stat(src_lstat) and not is_symlink:
+            blocked += 1
+            items.append(
+                PlannedItem(
+                    str(src),
+                    name,
+                    "file",
+                    0,
+                    str(dest_resolved / name),
+                    "",
+                    False,
+                    "Source junction or reparse point is not supported",
+                )
+            )
+            continue
+        is_link = is_symlink
         if is_link:
             try:
                 src.resolve()
@@ -226,7 +247,7 @@ def plan_transfer(
                 reason = f"Symlink loop: {exc}" if is_loop else f"Source symlink cannot be resolved: {exc}"
                 items.append(PlannedItem(str(src), name, "file", 0, str(dest_resolved / name), "", False, reason))
                 continue
-        is_dir = (not is_link) and stat.S_ISDIR(src_lstat.st_mode)
+        is_dir = (not is_link) and valid_mode and stat.S_ISDIR(src_mode)
         kind = "folder" if is_dir else "file"
         if is_dir and probe_dir_access(src) != "ok":
             blocked += 1
@@ -621,7 +642,7 @@ def plan_zip(
     dest_lstat = safe_stat(dest_path, follow_symlinks=False)
     if dest_lstat is None:
         return ZipPlan(norm_name, str(dest_path), "", "", policy, (), 0, False, None, destination_error="Destination folder does not exist or is not accessible.", name_error=name_err)
-    if stat.S_ISLNK(dest_lstat.st_mode):
+    if is_link_reparse_stat(dest_lstat):
         return ZipPlan(norm_name, str(dest_path), "", "", policy, (), 0, False, None, destination_error="Destination must be a real directory.", name_error=name_err)
     if not safe_exists(dest_path):
         return ZipPlan(norm_name, str(dest_path), "", "", policy, (), 0, False, None, destination_error="Destination folder does not exist.", name_error=name_err)
@@ -652,7 +673,13 @@ def plan_zip(
         if src_lstat is None:
             blocked = f"Source no longer exists or is not accessible: {src.name or src}"
             break
-        is_link = stat.S_ISLNK(src_lstat.st_mode)
+        src_mode = getattr(src_lstat, "st_mode", None)
+        valid_mode = isinstance(src_mode, int) and not isinstance(src_mode, bool) and 0 <= src_mode <= 0xFFFFFFFF
+        is_symlink = valid_mode and stat.S_ISLNK(src_mode)
+        if is_link_reparse_stat(src_lstat) and not is_symlink:
+            blocked = f"Source junction or reparse point is not supported: {src.name or src}"
+            break
+        is_link = is_symlink
         if is_link:
             try:
                 src.resolve()
@@ -660,7 +687,7 @@ def plan_zip(
                 is_loop = isinstance(exc, RuntimeError) or getattr(exc, "errno", None) == errno.ELOOP
                 blocked = f"Symlink loop: {exc}" if is_loop else f"Source symlink cannot be resolved: {exc}"
                 break
-        is_dir = (not is_link) and stat.S_ISDIR(src_lstat.st_mode)
+        is_dir = (not is_link) and valid_mode and stat.S_ISDIR(src_mode)
         if is_dir and probe_dir_access(src) != "ok":
             blocked = f"Source folder is not accessible: {src.name or src}"
             break
@@ -816,9 +843,7 @@ def _is_safe_zip_member(dest_resolved: Path, member_name: str, *, is_dir: bool =
         for part in parts:
             cur = cur / part
             cur_st = safe_stat(cur, follow_symlinks=False)
-            if cur_st is not None and (
-                stat.S_ISLNK(cur_st.st_mode) or bool(getattr(cur_st, "st_reparse_tag", 0))
-            ):
+            if cur_st is not None and is_link_reparse_stat(cur_st):
                 return (False, dest_resolved)
         candidate = cur.resolve()
         dest_key = norm_key(str(dest_real))
@@ -829,6 +854,21 @@ def _is_safe_zip_member(dest_resolved: Path, member_name: str, *, is_dir: bool =
     if common != dest_key:
         return (False, dest_resolved)
     return (True, candidate)
+
+
+def _open_zipfile_read(archive_path: str | Path) -> zipfile.ZipFile:
+    """Open a .zip archive for reading via to_native_path with guarded one-shot unprefixed retry."""
+    native = to_native_path(archive_path)
+    target = native or str(archive_path)
+    try:
+        return zipfile.ZipFile(target, "r")
+    except OSError as exc:
+        if is_denied_error(exc):
+            raise
+        plain = strip_local_extended_prefix(target)
+        if not plain:
+            raise
+        return zipfile.ZipFile(plain, "r")
 
 
 def plan_extract(
@@ -854,12 +894,31 @@ def plan_extract(
     if not native_arch or not safe_exists(arch):
         return ExtractPlan(str(arch), raw_dest_str, policy, 0, 0, 0, (), None, archive_error="Archive file does not exist or is not accessible.")
     arch_stat = safe_stat(arch, follow_symlinks=True)
-    if arch_stat is None or not stat.S_ISREG(arch_stat.st_mode):
+    arch_mode = getattr(arch_stat, "st_mode", None) if arch_stat is not None else None
+    if not (isinstance(arch_mode, int) and not isinstance(arch_mode, bool) and 0 <= arch_mode <= 0xFFFFFFFF and stat.S_ISREG(arch_mode)):
         return ExtractPlan(str(arch), raw_dest_str, policy, 0, 0, 0, (), None, archive_error="Archive file does not exist or is not accessible.")
+    is_file = False
     try:
         is_file = Path(native_arch).is_file()
-    except (PermissionError, OSError, RuntimeError, ValueError) as exc:
+    except (RuntimeError, ValueError) as exc:
         return ExtractPlan(str(arch), raw_dest_str, policy, 0, 0, 0, (), None, archive_error=f"Archive file is not accessible: {exc}")
+    except OSError as exc:
+        if is_denied_error(exc):
+            return ExtractPlan(str(arch), raw_dest_str, policy, 0, 0, 0, (), None, archive_error=f"Archive file is not accessible: {exc}")
+        plain_arch = strip_local_extended_prefix(native_arch)
+        if not plain_arch:
+            return ExtractPlan(str(arch), raw_dest_str, policy, 0, 0, 0, (), None, archive_error=f"Archive file is not accessible: {exc}")
+        try:
+            is_file = Path(plain_arch).is_file()
+        except (PermissionError, OSError, RuntimeError, ValueError) as retry_exc:
+            return ExtractPlan(str(arch), raw_dest_str, policy, 0, 0, 0, (), None, archive_error=f"Archive file is not accessible: {retry_exc}")
+    if not is_file:
+        plain_arch = strip_local_extended_prefix(native_arch)
+        if plain_arch:
+            try:
+                is_file = Path(plain_arch).is_file()
+            except (PermissionError, OSError, RuntimeError, ValueError):
+                is_file = False
     if not is_file:
         return ExtractPlan(str(arch), raw_dest_str, policy, 0, 0, 0, (), None, archive_error="Archive file does not exist.")
 
@@ -879,11 +938,24 @@ def plan_extract(
     dest_lstat: os.stat_result | None = None
     try:
         dest_lstat = os.lstat(native_dest)
-    except FileNotFoundError:
-        dest_lstat = None
-    except (PermissionError, OSError, RuntimeError, ValueError) as exc:
+    except (RuntimeError, ValueError) as exc:
         return ExtractPlan(str(arch), str(dest_path), policy, 0, 0, 0, (), None, destination_error=f"Destination folder is not accessible: {exc}")
-    if dest_lstat is not None and stat.S_ISLNK(dest_lstat.st_mode):
+    except OSError as exc:
+        if is_denied_error(exc):
+            return ExtractPlan(str(arch), str(dest_path), policy, 0, 0, 0, (), None, destination_error=f"Destination folder is not accessible: {exc}")
+        plain_dest = strip_local_extended_prefix(native_dest)
+        if plain_dest:
+            try:
+                dest_lstat = os.lstat(plain_dest)
+            except FileNotFoundError:
+                dest_lstat = None
+            except (PermissionError, OSError, RuntimeError, ValueError) as retry_exc:
+                return ExtractPlan(str(arch), str(dest_path), policy, 0, 0, 0, (), None, destination_error=f"Destination folder is not accessible: {retry_exc}")
+        elif isinstance(exc, FileNotFoundError):
+            dest_lstat = None
+        else:
+            return ExtractPlan(str(arch), str(dest_path), policy, 0, 0, 0, (), None, destination_error=f"Destination folder is not accessible: {exc}")
+    if dest_lstat is not None and is_link_reparse_stat(dest_lstat):
         return ExtractPlan(str(arch), str(dest_path), policy, 0, 0, 0, (), None, destination_error="Destination must be a directory.")
     dest_ex = safe_exists(dest_path) if dest_lstat is not None else False
     if dest_lstat is not None or dest_ex:
@@ -920,7 +992,7 @@ def plan_extract(
     encrypted = 0
     unsafe: list[str] = []
     try:
-        with zipfile.ZipFile(native_arch, "r") as zf:
+        with _open_zipfile_read(arch) as zf:
             for info in zf.infolist():
                 if info.is_dir():
                     ok, _ = _is_safe_zip_member(dest_resolved, info.filename, is_dir=True)
@@ -979,7 +1051,7 @@ def execute_extract(
     cancelled = False
 
     try:
-        with zipfile.ZipFile(plan.archive_path, "r") as zf:
+        with _open_zipfile_read(plan.archive_path) as zf:
             file_infos = [i for i in zf.infolist() if not i.is_dir()]
             total = max(1, len(file_infos))
             for idx, info in enumerate(file_infos, start=1):

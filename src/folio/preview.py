@@ -6,9 +6,19 @@ import re
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import BinaryIO
 
+from folio.fs_safe import (
+    is_denied_error,
+    is_link_reparse_stat,
+    is_unhydrated_cloud_stat,
+    is_valid_path_input,
+    strip_local_extended_prefix,
+)
 from folio.models import fmt_bytes
 from folio.scanner import native_path
+
+CLOUD_ONLY_PREVIEW_NOTE = "Cloud-only file (OneDrive/SharePoint) · press e to open"
 
 HEAD_BYTES = 16 * 1024
 BIG_HEAD_BYTES = 32 * 1024
@@ -28,7 +38,7 @@ _PRINTABLE_ASCII_RE = re.compile(rb"[ -~]{4,40}")
 
 @dataclass(frozen=True, slots=True)
 class FilePreview:
-    kind: str  # "text" | "binary" | "empty" | "encrypted" | "link" | "error"
+    kind: str  # "text" | "binary" | "empty" | "cloud" | "encrypted" | "link" | "error"
     encoding: str
     head_lines: tuple[str, ...] = ()
     tail_lines: tuple[str, ...] = ()
@@ -92,7 +102,7 @@ def _clean_lines(text: str, max_line_len: int = MAX_LINE_LEN) -> list[str]:
 
 
 def _read_zip_preview(
-    raw_path: str,
+    source: str | BinaryIO,
     archive_size: int,
     *,
     max_lines: int = MAX_HEAD_LINES,
@@ -100,8 +110,22 @@ def _read_zip_preview(
 ) -> FilePreview:
     """Summarize a .zip archive manifest safely without extracting anything."""
     try:
-        with zipfile.ZipFile(native_path(raw_path), "r") as zf:
-            infos = [i for i in zf.infolist() if not i.is_dir()]
+        if isinstance(source, (str, os.PathLike)):
+            zip_target = native_path(str(source))
+            try:
+                with zipfile.ZipFile(zip_target, "r") as zf:
+                    infos = [i for i in zf.infolist() if not i.is_dir()]
+            except OSError as exc:
+                if is_denied_error(exc):
+                    raise
+                plain = strip_local_extended_prefix(zip_target)
+                if not plain:
+                    raise
+                with zipfile.ZipFile(plain, "r") as zf:
+                    infos = [i for i in zf.infolist() if not i.is_dir()]
+        else:
+            with zipfile.ZipFile(source, "r") as zf:
+                infos = [i for i in zf.infolist() if not i.is_dir()]
     except (OSError, zipfile.BadZipFile) as exc:
         return FilePreview(kind="error", encoding="ZIP", note=f"Unreadable ZIP archive: {exc}")
 
@@ -160,24 +184,57 @@ def read_file_preview(
     if is_link:
         return FilePreview(kind="link", encoding="—", note="Symbolic link / reparse point · not followed")
 
-    raw_path = str(path)
-    try:
-        st = os.lstat(native_path(raw_path))
-    except PermissionError as exc:
-        return FilePreview(kind="error", encoding="—", note=f"Access denied: {exc}")
-    except OSError as exc:
-        return FilePreview(kind="error", encoding="—", note=f"Unavailable: {exc}")
+    if not is_valid_path_input(path):
+        return FilePreview(kind="error", encoding="—", note="Unavailable: invalid file path")
 
-    if os.path.islink(raw_path):
-        return FilePreview(kind="link", encoding="—", note="Symbolic link · not followed")
+    raw_path = str(path)
+    native = native_path(raw_path)
+    open_target = native
+    try:
+        st = os.lstat(native)
+    except ValueError as exc:
+        return FilePreview(kind="error", encoding="—", note=f"Unavailable: {exc}")
+    except OSError as exc:
+        if is_denied_error(exc):
+            return FilePreview(kind="error", encoding="—", note=f"Access denied: {exc}")
+        plain = strip_local_extended_prefix(native)
+        if not plain:
+            return FilePreview(kind="error", encoding="—", note=f"Unavailable: {exc}")
+        try:
+            st = os.lstat(plain)
+            open_target = plain
+        except ValueError as retry_exc:
+            return FilePreview(kind="error", encoding="—", note=f"Unavailable: {retry_exc}")
+        except OSError as retry_exc:
+            if is_denied_error(retry_exc):
+                return FilePreview(kind="error", encoding="—", note=f"Access denied: {retry_exc}")
+            return FilePreview(kind="error", encoding="—", note=f"Unavailable: {retry_exc}")
+
+    if is_link_reparse_stat(st):
+        return FilePreview(kind="link", encoding="—", note="Symbolic link / reparse point · not followed")
+
+    if is_unhydrated_cloud_stat(st):
+        return FilePreview(kind="cloud", encoding="Cloud", note=CLOUD_ONLY_PREVIEW_NOTE)
 
     size = st.st_size
     if size == 0:
         return FilePreview(kind="empty", encoding="UTF-8", note="Empty file (0 bytes)")
 
     read_head_bytes = BIG_HEAD_BYTES if max_head_lines > MAX_HEAD_LINES else HEAD_BYTES
+
+    def _open_preview_handle(target: str) -> BinaryIO:
+        try:
+            return open(target, "rb")
+        except OSError as exc:
+            if is_denied_error(exc) or target != native:
+                raise
+            plain = strip_local_extended_prefix(native)
+            if not plain:
+                raise
+            return open(plain, "rb")
+
     try:
-        with open(native_path(raw_path), "rb") as fh:
+        with _open_preview_handle(open_target) as fh:
             head_raw = fh.read(read_head_bytes)
             tail_raw = b""
             truncated = size > read_head_bytes
@@ -185,29 +242,30 @@ def read_file_preview(
                 seek_pos = max(0, size - TAIL_BYTES)
                 fh.seek(seek_pos)
                 tail_raw = fh.read(TAIL_BYTES)
-    except PermissionError as exc:
-        return FilePreview(kind="error", encoding="—", note=f"Access denied: {exc}")
+
+            # Honest encrypted PDF check
+            if head_raw.startswith(b"%PDF-") and (b"/Encrypt" in head_raw or b"/Encrypt" in tail_raw):
+                return FilePreview(
+                    kind="encrypted",
+                    encoding="PDF",
+                    note="Encrypted PDF · password required (content not decoded)",
+                )
+
+            # ZIP archive manifest preview (reuses open handle; zero second path open)
+            if Path(raw_path).suffix.lower() == ".zip" and (
+                head_raw.startswith(b"PK\x03\x04") or head_raw.startswith(b"PK\x05\x06")
+            ):
+                fh.seek(0)
+                return _read_zip_preview(
+                    fh,
+                    size,
+                    max_lines=max_zip_lines,
+                    max_line_len=max_line_len,
+                )
     except OSError as exc:
+        if is_denied_error(exc):
+            return FilePreview(kind="error", encoding="—", note=f"Access denied: {exc}")
         return FilePreview(kind="error", encoding="—", note=f"Read failed: {exc}")
-
-    # Honest encrypted PDF check
-    if head_raw.startswith(b"%PDF-") and (b"/Encrypt" in head_raw or b"/Encrypt" in tail_raw):
-        return FilePreview(
-            kind="encrypted",
-            encoding="PDF",
-            note="Encrypted PDF · password required (content not decoded)",
-        )
-
-    # ZIP archive manifest preview (before falling back to raw hex dump)
-    if Path(raw_path).suffix.lower() == ".zip" and (
-        head_raw.startswith(b"PK\x03\x04") or head_raw.startswith(b"PK\x05\x06")
-    ):
-        return _read_zip_preview(
-            raw_path,
-            size,
-            max_lines=max_zip_lines,
-            max_line_len=max_line_len,
-        )
 
     probe = head_raw[:4096]
     if _is_binary_sample(probe):

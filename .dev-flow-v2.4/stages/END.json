@@ -1,0 +1,46 @@
+{
+ "form": 2,
+ "skill": "dev-flow",
+ "stage": "END",
+ "unit": "",
+ "title": "Batch end",
+ "result": "PASS",
+ "summary": "dev-flow END Batch end \u00b7 checks 3 ran \u00b7 3 pass \u00b7 0 fail \u00b7 tests 631 \u00b7 skipped 0 \u00b7 expected 0 \u00b7 increments 3 \u00b7 records 15 \u00b7 links 6 \u00b7 gaps 0 \u00b7 after E0 \u00b7 PASS",
+ "time": "2026-12-16T01:47:16Z",
+ "checks_sha256": "e98b122d9a9164b2047ec68f8b7d66dcf4e6fe5c1a01fd725dcf915568f830b3",
+ "inputs_sha256": "f9d9b74ab826bc8d5242fd9a449d38b95bb53d40d16cf64db064bca10b8daf6e",
+ "requires": [
+  "E0"
+ ],
+ "results": [
+  {
+   "id": "END-suite",
+   "exit": 0,
+   "passed": true,
+   "counts": {
+    "tests": 631,
+    "skipped": 0,
+    "expected": 0
+   }
+  },
+  {
+   "id": "END-records",
+   "exit": 0,
+   "passed": true,
+   "counts": {
+    "increments": 3,
+    "records": 15
+   }
+  },
+  {
+   "id": "END-trace",
+   "exit": 0,
+   "passed": true,
+   "counts": {
+    "links": 6,
+    "gaps": 0
+   }
+  }
+ ],
+ "seal": "6c0a20b9d56bf9fd266c3315250943358f0c2d3fc0481c590b9c6cee6c371648"
+}

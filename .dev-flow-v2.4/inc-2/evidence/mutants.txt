@@ -1,0 +1,52 @@
+mutant-run: 17 mutant(s)
+R-EXP-001/1: KILLED
+    1 failed in 0.33s
+
+R-EXP-001/2: KILLED
+    1 failed, 8 passed in 0.50s
+
+R-EXP-002: KILLED
+    1 failed, 10 passed in 0.72s
+
+R-EXP-003/1: KILLED
+    1 failed, 12 passed in 0.74s
+
+R-EXP-003/2: KILLED
+    1 failed, 18 passed in 0.71s
+
+R-EXP-004/1: KILLED
+    1 failed, 8 passed in 0.70s
+
+R-EXP-004/2: KILLED
+    1 failed, 25 passed in 0.73s
+
+R-EXP-005/1: KILLED
+    1 failed, 31 passed in 2.14s
+
+R-EXP-005/2: KILLED
+    1 failed, 28 passed in 0.91s
+
+R-EXP-005/3: KILLED
+    1 failed, 32 passed in 2.29s
+
+R-EXP-006/1: KILLED
+    1 failed, 38 passed in 4.45s
+
+R-EXP-006/2: KILLED
+    1 failed, 40 passed in 5.81s
+
+R-EXP-007/1: KILLED
+    1 failed, 42 passed in 7.33s
+
+R-EXP-007/2: KILLED
+    1 failed, 45 passed in 8.87s
+
+R-EXP-008/1: KILLED
+    1 failed, 51 passed in 10.51s
+
+R-EXP-008/2: KILLED
+    1 failed, 44 passed in 8.70s
+
+R-EXP-009: KILLED
+    1 failed, 34 passed in 2.24s
+

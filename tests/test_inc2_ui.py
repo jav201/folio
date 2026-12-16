@@ -1201,7 +1201,7 @@ async def test_r_wb_002_bulk_selection_paths_exclude_inaccessible_folders(
             tree.clear_visual_mode()
             app.marked.clear()
             tree.cursor = idx_a
-            await pilot.press("v")
+            await pilot.press("V")
             await pilot.pause()
             for _ in range(idx_d - idx_a):
                 await pilot.press("down")
