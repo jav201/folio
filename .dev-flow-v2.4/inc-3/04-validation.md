@@ -14,7 +14,7 @@ Independent blind RED baseline (`62 failed` across 62 cases on base `7963655` wi
 
 ## Review verdicts
 
-PASS — no open BLOCKER, MAJOR, or MINOR findings. Independent E3 design and security review surfaced 9 findings (`F-1`..`F-9`: 4 BLOCKER, 4 MAJOR, 1 MINOR), all fixed before E4. Independent E5 code and security review surfaced 0 BLOCKER, 1 MAJOR (`F-10`: explicit Explorer source resolution without falling through to parent `explorer_dir` or hidden center subfolder, plus rejecting Workbench/Pane B `denied`/`offline` entries), and 5 MINOR findings (`F-11`..`F-15`: hostile ANSI CSI/OSC CWE-150 log test + real `#filter-input` text selection edit assertions, 5 `full`->`partial` case honesty updates, `RuntimeError` unmount guard in `_worker`, phantom-primary exclusion in `audit_keymap_coverage`, and `CockpitConsole` `m Cut · v Paste` hint consistency) — all 6 resolved test-first and re-verified through Stage E4.
+PASS — no open BLOCKER, MAJOR, or MINOR findings. Independent E3 design and security review surfaced 9 findings (`F-1`..`F-9`: 4 BLOCKER, 4 MAJOR, 1 MINOR), all fixed before E4. Independent E5 code and security review surfaced 0 BLOCKER, 1 MAJOR (`F-10`: explicit Explorer source resolution without falling through to parent `explorer_dir` or hidden center subfolder, plus rejecting Workbench/Pane B `denied`/`offline` entries), and 5 MINOR findings (`F-11`..`F-15`: hostile ANSI CSI/OSC CWE-150 log test + real `#filter-input` text selection edit assertions, 5 `full`->`partial` case honesty updates, `RuntimeError` unmount guard in `_worker`, phantom-primary exclusion in `audit_keymap_coverage`, and `CockpitConsole` `m Cut / v Paste` hint consistency) — all 6 resolved test-first and re-verified through Stage E4.
 
 ## Not run
 
