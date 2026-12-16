@@ -1,6 +1,6 @@
 # Folio v2 Revamp — Canonical Requirements
 
-Consolidated canonical requirements specification for `folio` (`v2` revamp `inc-1` through `inc-6`, `v2.1` `inc-1`, `v2.2` `inc-1` through `inc-3`, and `v2.3` `inc-1` through `inc-2`, 17 user stories, 154 active requirements).
+Consolidated canonical requirements specification for `folio` (`v2` revamp `inc-1` through `inc-6`, `v2.1` `inc-1`, `v2.2` `inc-1` through `inc-3`, `v2.3` `inc-1` through `inc-2`, and `v2.4` `inc-1` through `inc-3`, 21 user stories, 181 active requirements).
 
 ## User Stories
 
@@ -21,6 +21,10 @@ Consolidated canonical requirements specification for `folio` (`v2` revamp `inc-
 **US-15.** As an engineer sharing or archiving comparison results with teammates or auditors, I want to export any folder comparison or file diff on demand via `E`, `Ctrl+E`, or the compare header `[E Export]` chip to self-contained HTML Side-by-Side, Markdown, CSV, or Unified `.diff` files written atomically with XSS, CSV formula-injection, and symlink-overwrite protections, so that compare evidence is portable, accurate, and safe to open anywhere.
 **US-16.** As an operator extending folio with domain-specific file inspectors from sibling packages such as s19_app, I want a thin, versioned, fault-isolated entry-points plugin seam with an explicit disable switch, so that installed plugins integrate cleanly without coupling folio core to external packages or risking crashes from broken plugins.
 **US-17.** As an operator browsing local folders in folio, I want discovered external plugins to enhance the live Dossier with a compact preview and launch full-screen plugin inspectors via a dedicated shortcut, Dossier chip, and Command Palette while keeping startup fast, fault-isolated, and disableable, so that domain tools like s19_app integrate seamlessly into my file workbench without risking UI regressions.
+**US-18.** As a Windows operator working with Microsoft OneDrive and SharePoint synced folders, I want cloud-synced folders to open, scan, watch, preview, compare, and extract as normal directories without triggering unwanted cloud downloads or appearing as unavailable links and without weakening symlink or NTFS junction blocking, so that I can browse and manage SharePoint mirrors reliably.
+**US-19.** As an operator moving and copying files across folders, I want Copy (`c` / `Ctrl+C`) and Cut (`m` / `Ctrl+X`) to stage items into a live clipboard without opening a blocking dialog, and Paste (`v` / `Ctrl+V`) to copy or move them immediately into the active folder while prompting a review dialog only on collisions, low space, or blocked transfers, so that file operations feel instant and predictable.
+**US-20.** As an operator pressing `?` to look up shortcuts, I want the keymap help modal to list every live application shortcut accurately including search, Bash drawer, clipboard, and navigation bindings, backed by an automated drift check, so that the help guide never goes stale again.
+**US-21.** As an operator navigating multiple directories in the Workbench tree, I want expanded folders to stay expanded when switching roots, stepping into child or parent folders, toggling Explorer and Workbench, or rescanning, so that I do not have to re-expand the same folder hierarchy repeatedly.
 
 ## INC-1 — Network & Access Safety (21 requirements)
 
@@ -1119,3 +1123,198 @@ Consolidated canonical requirements specification for `folio` (`v2` revamp `inc-
 - **Statement:** The system shall list the inspect shortcut mapped to the live plugin inspect action inside the keymap help modal without exceeding the two-column modal layout bounds.
 - **Pass threshold:** 3/3 keymap section entry presence, live action method resolution, and rendered help modal display cases
 - **Negative control:** a mutant that removes the inspect shortcut entry from the keymap help sections table
+
+## V2.4 INC-1 — SharePoint & OneDrive Cloud Reparse Safety (9 requirements)
+
+### R-CLD-001 Cloud reparse tag allowlist classifier
+
+- **Story:** US-18
+- **Statement:** The system shall classify Microsoft Cloud Files reparse tags covering the masked cloud tag range `0x9000001A` through `0x9000F01A` and the legacy OneDrive reparse tag `0x80000021` as safe cloud reparse tags and reject symbolic link tags, mount point tags, unrecognized reparse tags, booleans, non-integers, zero, negative integers, and values exceeding 32-bit unsigned bounds.
+- **Pass threshold:** 8/8 cloud-base, cloud-variant, onedrive-legacy, symlink-tag, mount-point-tag, unknown-tag, bool-and-non-int, and out-of-range tag cases
+- **Negative control:** a mutant that returns false for `0x9000601A` or returns true for `0xA000000C`
+
+### R-CLD-002 Fail-closed link versus cloud stat classification
+
+- **Story:** US-18
+- **Statement:** The system shall validate stat mode, reparse tag, and file attribute fields as 32-bit unsigned non-boolean integers before classification, classify symbolic link modes, malformed or out-of-range fields including `False`, `0.0`, negative values, or corrupt attributes alongside cloud tags, non-cloud reparse tags, and untagged reparse-point attributes as link entries without raising overflow errors, and classify valid explicit cloud reparse entries without symbolic link modes as non-link entries.
+- **Pass threshold:** 10/10 symlink-mode, symlink-with-cloud-tag-still-link, cloud-dir-non-link, onedrive-tag-non-link, junction-tag-link, untagged-reparse-attr-link, false-and-zero-float-fail-closed, negative-and-overflow-mode-no-crash, corrupt-attr-with-cloud-tag-fail-closed, and plain-stat-non-link cases
+- **Negative control:** a mutant that treats any entry with the reparse-point file attribute as a link despite a valid cloud reparse tag or lets negative or boolean stat fields bypass fail-closed classification
+
+### R-CLD-003 Unhydrated cloud placeholder file detection
+
+- **Story:** US-18
+- **Statement:** The system shall classify non-directory non-link stat metadata carrying valid 32-bit unsigned Windows offline, recall-on-open, or recall-on-data-access file attribute flags without the directory file attribute as an unhydrated cloud placeholder and return false without raising for directories, link entries, missing metadata, negative or malformed attributes, out-of-range modes, and hydrated local files.
+- **Pass threshold:** 9/9 offline-file, recall-on-open-file, recall-on-data-access-file, cloud-directory-mode-false, directory-attr-flag-false, symlink-false, negative-attr-false, overflow-mode-false, and local-regular-file-false cases
+- **Negative control:** a mutant that returns false for files carrying `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS` or returns true for cloud directories or negative file attributes
+
+### R-CLD-004 Safe traversable directory stat predicate
+
+- **Story:** US-18
+- **Statement:** The system shall classify stat metadata as a safe traversable directory for valid 32-bit unsigned directory modes passing non-link classification and return false without raising for missing metadata, regular files, out-of-range modes, symbolic links, junctions, and untagged reparse-point directories.
+- **Pass threshold:** 7/7 plain-dir, cloud-reparse-dir, regular-file, overflow-mode-false, symlink-dir, junction-dir, and untagged-reparse-dir cases
+- **Negative control:** a mutant that returns true for a directory carrying an untagged reparse-point attribute or returns false for a cloud reparse directory
+
+### R-CLD-005 Guarded Windows extended-length prefix fallback on local drive access checks
+
+- **Story:** US-18
+- **Statement:** If a Windows extended-length local drive path check or directory readability probe fails with a non-denied operating-system error or negative existence result on a strictly normalized rooted drive path free of forward slashes, NUL characters, dot traversal segments, trailing spaces or dots, and Windows reserved device names, then the system shall retry once using the unprefixed drive path with per-attempt handle cleanup and never retry denied winerrors, permission errors, runtime errors, value errors, or UNC paths.
+- **Pass threshold:** 10/10 probe-fallback-ok, is-dir-fallback-true, exists-fallback-true, stat-fallback-ok, denied-winerror-no-retry, runtime-and-value-error-no-retry, drive-relative-and-dotdot-rejected, reserved-device-name-rejected, trailing-space-and-dot-rejected, and unc-path-no-strip cases
+- **Negative control:** a mutant that skips the unprefixed drive path retry on a non-denied operating-system error or strips extended prefixes on reserved device names or dot-dot paths
+
+### R-CLD-006 Directory scan cloud folder traversal and fail-closed stat verification
+
+- **Story:** US-18
+- **Statement:** When scanning directories, the system shall traverse and emit child directories carrying Microsoft cloud reparse tags as normal folders, recover per-entry non-denied stat operating-system errors via one-shot safe stat retry before classifying, refuse to descend into any child directory whose stat metadata remains unavailable, preserve link classification on already confirmed symlinks or junctions, classify denied winerrors as denied, and count every entry error in directory issues.
+- **Pass threshold:** 8/8 cloud-reparse-folder-traversed, onedrive-reparse-folder-traversed, stat-error-recovered-by-safe-stat-cloud-dir, unrecovered-stat-error-fail-closed-not-traversed, confirmed-link-preserved-on-error, denied-winerror-marked-denied, junction-and-symlink-blocked, and untagged-reparse-blocked cases
+- **Negative control:** a mutant that marks a cloud reparse child directory as a link or descends into an unverified directory when stat metadata remains unavailable
+
+### R-CLD-007 Directory scan extended-length local drive open fallback
+
+- **Story:** US-18
+- **Statement:** If opening a directory iterator for scanning via a guarded Windows extended-length local drive path raises a non-denied operating-system error prior to iterating entries, then the system shall retry opening once using the unprefixed local drive path without duplicating entries, keeping denied errors as denied and dual open failures as offline.
+- **Pass threshold:** 4/4 extended-prefix-open-recovers-no-duplicates, denied-winerror-stays-denied, permission-error-stays-denied, and both-fail-stays-offline cases
+- **Negative control:** a mutant that marks the directory offline immediately without retrying the unprefixed local drive path on a non-denied open error
+
+### R-CLD-008 Background directory watcher cloud folder support and open fallback
+
+- **Story:** US-18
+- **Statement:** When capturing local directory watch snapshots, the system shall snapshot root directories and classify direct child directories carrying Microsoft cloud reparse tags as watchable directories, retry directory opening once via the guarded unprefixed local drive path on non-denied operating-system errors before caching offline health state, and keep empty snapshots or link classifications for symbolic links, NTFS junctions, and untagged reparse points.
+- **Pass threshold:** 8/8 cloud-root-snapshotted, cloud-child-classified-dir, open-fallback-avoids-offline-poison, denied-winerror-caches-denied-no-retry, junction-root-empty, untagged-reparse-root-empty, untagged-reparse-child-link, and real-posix-direntry-no-stat-regression cases
+- **Negative control:** a mutant that returns an empty watch snapshot for a root directory carrying a Microsoft cloud reparse tag or poisons health cache offline without retrying the guarded unprefixed path
+
+### R-CLD-009 Folder and file comparison cloud support and extended-length fallback
+
+- **Story:** US-18
+- **Statement:** When comparing directories and files with link-following disabled, the system shall descend into and compare directories and regular files carrying Microsoft cloud reparse tags as normal entries, retry root stat, directory open, and regular-file lstat or open once via the guarded unprefixed local drive path on non-denied operating-system errors, and record symbolic links, NTFS junctions, and untagged reparse points as non-traversed links.
+- **Pass threshold:** 7/7 cloud-dir-descended-and-compared, cloud-regular-file-compared, extended-root-and-dir-fallback, extended-file-open-fallback, junction-recorded-link, symlink-recorded-link, and untagged-reparse-recorded-link cases
+- **Negative control:** a mutant that classifies a directory or file carrying a Microsoft cloud reparse tag as a link during folder comparison or skips the guarded unprefixed fallback on non-denied open errors
+
+## V2.4 INC-2 — Persistent Expanded Folders & Cloud-Safe Preview/Ops (9 requirements)
+
+### R-EXP-001 Cloud-safe file preview and non-hydrating placeholder guard
+
+- **Story:** US-18
+- **Statement:** When reading a file preview, the system shall classify links via link reparse checks without unguarded secondary symlink lookups, evaluate unhydrated cloud placeholder attributes before empty-file checks to return a non-hydrating cloud preview with zero file opens, retry extended-length local drive stat or open once via the guarded unprefixed path on non-denied operating-system errors, classify denied winerrors without retrying, preview ZIP archives from the already-opened handle without reopening by path, and skip caching cloud placeholder previews so newly hydrated files refresh immediately.
+- **Pass threshold:** 9/9 unhydrated-cloud-zero-open, zero-byte-unhydrated-cloud-not-empty, hydrated-cloud-file-previewed, zip-reuses-opened-handle-no-second-open, junction-and-untagged-reparse-blocked, extended-lstat-fallback, extended-open-fallback, denied-winerror-no-retry, and cloud-preview-not-cached cases
+- **Negative control:** a mutant that opens an unhydrated cloud placeholder file for byte reading or caches cloud placeholder previews in the preview cache
+
+### R-EXP-002 Non-alert cloud placeholder rendering in Dossier
+
+- **Story:** US-18
+- **Statement:** When rendering a cloud placeholder file preview inside the Dossier inspector, the system shall display the cloud-only status message using a non-alert informational style distinct from error alert styling and avoid showing an unavailable alert banner.
+- **Pass threshold:** 3/3 cloud-note-rendered, non-alert-style-applied, and error-still-alert-style cases
+- **Negative control:** a mutant that renders cloud placeholder previews with the alert error color or omits the cloud preview note
+
+### R-EXP-003 Cloud-safe archive and transfer link containment
+
+- **Story:** US-18
+- **Statement:** When validating archive extraction members, archive destinations, and file transfer or zip sources and destinations, the system shall permit existing directories and files carrying Microsoft cloud reparse tags within boundaries, retry guarded extended-length local drive archive lookups once on non-denied operating-system errors, and reject symbolic links, NTFS junctions, untagged reparse points, malformed stat entries, and path traversal.
+- **Pass threshold:** 8/8 zip-member-cloud-dir-allowed, zip-member-junction-and-untagged-rejected, plan-extract-cloud-dest-allowed, plan-extract-junction-dest-rejected, plan-extract-extended-fallback, plan-transfer-cloud-source-and-dest-allowed, plan-transfer-junction-source-and-dest-blocked, and plan-zip-junction-source-and-dest-blocked cases
+- **Negative control:** a mutant that rejects cloud reparse tags in archive containment or allows an NTFS junction destination or source past transfer or zip pre-flight checks
+
+### R-EXP-004 Cloud-safe single-directory refresh, compare-target, and non-hydrating plugin probing
+
+- **Story:** US-18
+- **Statement:** When running a single-directory metadata refresh or classifying compare targets and local plugin targets, the system shall treat Microsoft cloud reparse directories and hydrated regular files as normal directories or files, classify unhydrated cloud files as cloud placeholders so plugin matchers, dossier renderers, and inspector launches make zero plugin calls and emit a calm notice on explicit inspect, retry guarded extended-length local drive opens once on non-denied operating-system errors, fail closed on unrecovered entry stat errors, and reject symbolic links, junctions, and untagged reparse points.
+- **Pass threshold:** 10/10 single-dir-cloud-root-and-child, single-dir-extended-open-fallback, single-dir-unrecovered-stat-fail-closed, single-dir-untagged-reparse-link, compare-target-cloud-folder-and-file, compare-target-junction-and-untagged-none, plugin-probe-hydrated-cloud-ok, plugin-probe-unhydrated-cloud-zero-plugin-calls, plugin-inspect-cloud-calm-notice, and plugin-probe-junction-and-untagged-link cases
+- **Negative control:** a mutant that classifies a cloud reparse folder as a link in single-directory metadata refresh or returns ok for an unhydrated cloud placeholder file in local plugin probing
+
+### R-EXP-005 Bounded per-root expanded folder preservation across root switches
+
+- **Story:** US-21
+- **Statement:** When switching the Workbench root folder to another directory and returning to a previously visited root, the system shall save only valid descendant expanded folder keys for the departing root in an LRU-bounded per-root cache capped at 64 roots and 512 keys per root with the root slot reserved and restore the returning root's expanded folders with recency refreshed and the active root expanded.
+- **Pass threshold:** 6/6 switch-a-to-b-and-back-restores, root-always-expanded-in-512-cap, lru-64-root-eviction-with-restore-touch, non-descendant-keys-filtered-on-save, reload-same-root-preserves, and empty-initial-root-safe cases
+- **Negative control:** a mutant that unconditionally resets the expanded set to only the root key on every folder load or drops the root key when the 512-key cap is exceeded
+
+### R-EXP-006 Ancestor and descendant expanded subtree continuity
+
+- **Story:** US-21
+- **Statement:** When switching the Workbench root to a descendant subfolder or back to an ancestor folder, the system shall carry forward boundary-safe expanded descendants from the departing root, preserve previously cached child expansions on ancestor-to-descendant jumps, and override stale parent cache entries inside the departing strict-child subtree on descendant-to-ancestor jumps so explicit child collapses persist.
+- **Pass threshold:** 5/5 step-down-keeps-expanded-descendants, step-down-preserves-child-own-cache, step-up-keeps-child-and-grandchild-expanded, collapse-in-child-overrides-parent-cache, and sibling-subtrees-in-parent-still-restored cases
+- **Negative control:** a mutant that wipes cached child expansions on ancestor-to-descendant jumps or re-expands a folder explicitly collapsed in the departing child root
+
+### R-EXP-007 Expanded state preservation across Explorer toggles, rescans, and pending selection
+
+- **Story:** US-21
+- **Statement:** When toggling between Workbench and Explorer views, opening a folder from Explorer into Workbench, or executing a Workbench rescan, the system shall preserve saved and active expanded folder keys across incremental directory updates, expand existing in-root ancestor directories of a valid pending selected target with cycle protection prior to rebuilding the tree on scan completion, and leave ancestors outside the active root unexpanded.
+- **Pass threshold:** 5/5 workbench-explorer-workbench-roundtrip, explorer-open-in-workbench-restores-saved, rescan-keeps-expanded-mid-scan-and-after, pending-select-expands-in-root-ancestors-before-rebuild, and pending-select-out-of-root-and-nul-ignored cases
+- **Negative control:** a mutant that clears expanded folder keys during rescan or Explorer toggles or skips rebuilding after expanding pending-selection ancestors
+
+### R-EXP-008 Post-scan pruning of vanished expanded folders
+
+- **Story:** US-21
+- **Statement:** When a non-cancelled Workbench scan finishes on an accessible root without root errors, the system shall prune keys from the active expanded set that no longer match existing folder nodes in the scanned tree, keep the active root key present, synchronize the per-root cache, and skip pruning during mid-scan directory updates, cancelled scans, or denied and offline root failures.
+- **Pass threshold:** 5/5 vanished-folder-pruned-on-finish, existing-folders-and-root-kept, mid-scan-partial-update-never-prunes, cancelled-scan-never-prunes, and denied-or-offline-root-never-prunes-cache cases
+- **Negative control:** a mutant that prunes expanded keys during mid-scan directory updates or prunes saved expanded keys when a root fails to scan offline or never prunes deleted folders on clean completion
+
+### R-EXP-009 Boundary-safe expanded-key containment against sibling prefixes, whitespace, and cross-drive paths
+
+- **Story:** US-21
+- **Statement:** If saved or departing expanded folder keys contain sibling prefix lookalikes, whitespace-only or NUL strings, trailing separators, mixed case, bare UNC share roots, or paths on a different drive root where common-path comparison raises a value error, then the system shall reject non-descendant and invalid keys and match normalized descendants cleanly without raising an exception.
+- **Pass threshold:** 6/6 sibling-prefix-not-matched, empty-whitespace-and-nul-ignored, trailing-separator-matched, cross-drive-value-error-isolated, case-normalized-descendant-matched, and unc-share-root-matched cases
+- **Negative control:** a mutant that uses raw string prefix matching instead of path-boundary containment or accepts whitespace-only keys
+
+## V2.4 INC-3 — Clipboard Copy/Cut/Paste & Complete Drift-Guarded Help (9 requirements)
+
+### R-CLP-001 Non-blocking clipboard staging for Copy and Cut with dual bindings
+
+- **Story:** US-19
+- **Statement:** When the operator invokes Copy via `c` or `Ctrl+C` or invokes Cut via `m` or `Ctrl+X` with marked items or an accessible non-root item focused outside modals, secondary screens, text inputs, non-file navigation rails, and active Bash states, the system shall stage the deduplicated source paths into the file clipboard with mode `COPY` or `CUT` without pushing a modal dialog, refuse to fall through to a parent directory for a locked or offline Explorer subfolder, log a sanitized staging notice, and refresh the interface.
+- **Pass threshold:** 7/7 c-stages-copy-no-modal, ctrl-c-stages-copy-no-modal, m-stages-cut-no-modal, ctrl-x-stages-cut-no-modal, marked-queue-priority-and-dedup, locked-explorer-subfolder-never-stages-parent, and empty-or-root-selection-warns-without-clobbering cases
+- **Negative control:** a mutant that pushes `OperationReviewModal` immediately on `c` or `m` or falls through to staging the parent directory for a locked Explorer subfolder
+
+### R-CLP-002 Input, Bash drawer, navigation rail, and modal key isolation for clipboard shortcuts
+
+- **Story:** US-19
+- **Statement:** While a modal dialog, pushed secondary screen, text input, Bash terminal drawer, quick dock, or Explorer places rail has focus or a Bash drawer command is running, the system shall suppress raw file clipboard shortcuts so text editing copy-cut-paste and Bash `Ctrl+C` cancellation remain unaffected even after closing the Bash drawer with a running command, and still allow explicit command palette clipboard invocations from a previously focused text input.
+- **Pass threshold:** 8/8 filter-input-ctrl-c-x-v-preserved, bash-input-ctrl-c-cancels-command, bash-running-closed-drawer-suppresses-and-ctrl-c-cancels, bash-drawer-focus-suppresses-clipboard, dock-and-places-rail-suppress-clipboard, modal-and-secondary-screen-suppress-clipboard, palette-explicit-invocation-from-input-allowed, and normal-tree-focus-restores-clipboard cases
+- **Negative control:** a mutant that stages or pastes files with a text input focused or with a Bash drawer command running
+
+### R-CLP-003 Active folder paste destination resolution across panes
+
+- **Story:** US-19
+- **Statement:** When resolving the destination directory for a clipboard paste, the system shall target the active Pane B directory for Pane B focus, the highlighted hit folder or search root during Explorer Finder or Content drawer mode, the displayed Explorer right-pane or center-pane directory in standard Explorer mode, and the highlighted folder or validated parent directory of a highlighted file (falling back to the active root and never process CWD on empty paths) in Workbench mode.
+- **Pass threshold:** 7/7 workbench-highlighted-folder, workbench-highlighted-file-parent, workbench-root-and-empty-path-safe-fallback, pane-b-active-dir, explorer-center-dir, explorer-right-files-dir, and explorer-finder-or-content-drawer-hit-folder cases
+- **Negative control:** a mutant that ignores Pane B or Explorer drawer hit folders or turns an empty highlighted path into process CWD
+
+### R-CLP-004 Instant non-blocking paste on collision-free valid transfers with cancellation and generation safety
+
+- **Story:** US-19
+- **Statement:** When the operator invokes Paste via `v` or `Ctrl+V` with a non-empty clipboard and pre-flight validation reports zero collisions, zero blocked items, zero space warnings, and a valid destination directory, the system shall execute the transfer off the UI thread with unmount cancellation support without opening a confirmation modal, always clear the in-flight lock even on unexpected worker errors, retain the clipboard after `COPY` for repeated pastes, clear succeeded sources from the clipboard only for matching clipboard generations after `CUT` along with moved marked entries, record the destination, log a sanitized completion summary, and refresh running views.
+- **Pass threshold:** 8/8 v-instant-copy-no-modal-keeps-clipboard, ctrl-v-instant-copy-repeat-paste, v-instant-cut-moves-and-clears-clipboard, ctrl-v-instant-cut-clears-marked-queue, worker-exception-releases-in-flight-lock, generation-guard-protects-restaged-clipboard, unmount-cancels-active-paste-worker, and pane-b-and-explorer-clipboard-transfers cases
+- **Negative control:** a mutant that opens `OperationReviewModal` on zero-collision plans, clears the clipboard after `COPY`, leaves `_paste_in_flight` deadlocked on worker exception, or lets a stale `CUT` completion wipe a newly staged clipboard
+
+### R-CLP-005 Collision, low-space, blocked transfer, invalid destination, and empty-clipboard safety
+
+- **Story:** US-19
+- **Statement:** If the operator invokes Paste on an empty clipboard, during an in-flight paste, or on a pre-flight plan reporting filename collisions, low disk space warnings, blocked sources such as same-folder move, self-into-child, missing sources, or NTFS junctions, or an invalid destination, then the system shall emit a non-blocking warning for empty or busy states and open the pre-flight review dialog for collisions, space warnings, or blocked transfers without writing files prior to confirmation.
+- **Pass threshold:** 7/7 empty-clipboard-warns, paste-in-flight-reentrancy-blocked, collision-opens-review-modal-no-auto-write, space-warning-opens-review-modal, self-into-child-or-same-folder-move-opens-review-modal, invalid-destination-opens-review-modal, and modal-commit-cut-clears-clipboard cases
+- **Negative control:** a mutant that silently overwrites colliding destination files, ignores `plan.space_warning` during instant paste, or starts overlapping concurrent paste workers
+
+### R-CLP-006 Live clipboard indicator, width-safe Dossier strip, and unified Escape clipboard clearing
+
+- **Story:** US-19
+- **Statement:** When items are staged in the file clipboard, the system shall render a width-bounded live clipboard mode and count indicator taking precedence over the marked-queue legend bar inside the key legend bar without altering the top bar two-chip layout, render a width-clipped clipboard strip inside the Dossier inspector without wrapping action chip rows, expose clipboard actions in the command palette, and clear the file clipboard on `Esc` across Workbench, Explorer, and Pane B once higher-precedence modals, secondary screens, drawers, visual modes, secondary focus targets, filters, or logs are inactive.
+- **Pass threshold:** 8/8 copy-chip-over-marked-queue-within-width, cut-chip-within-width, dossier-clipboard-strip-no-wrap-workbench-and-pane-b, top-bar-two-chip-preserved, command-palette-copy-cut-paste-clear-entries, esc-clears-clipboard-in-workbench-explorer-and-pane-b, esc-higher-precedence-and-dock-focus-preserved, and esc-blocked-on-pushed-secondary-screen cases
+- **Negative control:** a mutant that hides the live clipboard badge behind the marked-queue early return or fails to clear the file clipboard on `Esc` in Explorer or Pane B
+
+### R-CLP-007 Visual range shortcut migration to Shift-V across all panes
+
+- **Story:** US-19
+- **Statement:** When the operator presses `V` (`Shift+V`) in the Workbench tree, Dual Split Pane B, Explorer center folder pane, or Explorer right files pane, the system shall toggle visual range marking cleanly without colliding with lowercase `v` Paste, and display `V` as the visual range key cue in the key legend bar.
+- **Pass threshold:** 5/5 workbench-tree-shift-v-visual, pane-b-shift-v-visual, explorer-center-shift-v-visual, explorer-right-shift-v-visual, and legend-bar-shows-shift-v-cue cases
+- **Negative control:** a mutant that keeps lowercase `v` bound to visual range on `FolioTree` or `SecondaryFolderPane` so lowercase `v` fails to trigger Paste
+
+### R-HLP-001 Complete Help modal keymap covering all live bindings
+
+- **Story:** US-20
+- **Statement:** The system shall document every live non-digit application keybinding including regex search (`Alt+R`), extension filter (`Alt+E`), match navigation (`F3`/`Shift+F3`), Bash shell controls (`Alt+B`, `Alt+Y`, `Alt+!`), Explorer secondary sort (`O`), refresh (`r`/`F5`/`Ctrl+R`), clipboard (`c`/`Ctrl+C`, `m`/`Ctrl+X`, `v`/`Ctrl+V`), and Visual Range (`V`/`Ctrl+A`) inside the keymap help modal using labels within the 10-cell key column budget, right column height less than or equal to left column height, and keyboard vertical scrolling including `PgUp` and `PgDn`.
+- **Pass threshold:** 7/7 missing-v2x-bindings-present, clipboard-and-shift-v-bindings-present, key-labels-within-10-cell-width, right-col-le-left-col-invariant, help-modal-renders-120x34-and-150x44, help-modal-renders-narrow-80x24, and pageup-pagedown-scroll-supported cases
+- **Negative control:** a mutant that removes `toggle_search_regex`, `paste_op`, or `open_fullscreen_bash` from the keymap help sections
+
+### R-HLP-002 Automated keymap drift audit against live application bindings
+
+- **Story:** US-20
+- **Statement:** The system shall provide a deterministic keymap coverage audit using deferred default-owner imports that reports every undocumented non-digit application binding action, every dangling alias whose target action is absent from primary keymap rows, and every phantom keymap action lacking a live callable handler on the application or its interactive panes, returning zero undocumented and zero phantom actions for the shipped keymap.
+- **Pass threshold:** 5/5 shipped-keymap-zero-undocumented, shipped-keymap-zero-phantom, synthetic-extra-binding-detected-undocumented, synthetic-phantom-entry-detected, and dangling-alias-detected-and-not-covering-binding cases
+- **Negative control:** a mutant that ignores undocumented actions or allows a dangling alias to cover a live binding in the keymap coverage audit

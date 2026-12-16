@@ -2381,7 +2381,7 @@ async def test_two_marked_key_legend_cmp_cue_zero_overflow(tmp_path: Path) -> No
             assert "C" in plain and "Cmp" in plain, (
                 f"Expected 'C' and 'Cmp' in #key-legend at width={width}: {plain!r}"
             )
-            for token in ("Copy", "Move", "Zip"):
+            for token in ("Copy", "Cut", "Zip"):
                 assert token in plain, (
                     f"Existing chip {token!r} dropped at width={width}: {plain!r}"
                 )
@@ -2391,7 +2391,7 @@ async def test_two_marked_key_legend_cmp_cue_zero_overflow(tmp_path: Path) -> No
         await _open_dual_split(app, pilot)
         await pilot.pause()
         dual_plain = _assert_zero_overflow(legend, "KeyLegendBar@w112_dual")
-        for token in ("C", "Cmp", "Copy", "Move", "Zip"):
+        for token in ("C", "Cmp", "Copy", "Cut", "Zip"):
             assert token in dual_plain, (
                 f"Expected {token!r} in Dual Split #key-legend at w=112: {dual_plain!r}"
             )
