@@ -21,3 +21,6 @@
 2026-12-16T00:25:39Z · dev-flow E1 inc-3 Requirements · checks 3 ran · 2 pass · 1 fail · increments 3 · stories 4 · us 2 · req 9 · ears 5 · slice 24 · warnings 0 · links 1 · gaps 0 · after E0 · FAIL · model antigravity-opus
 2026-12-16T00:26:22Z · dev-flow E1 inc-3 Requirements · checks 3 ran · 3 pass · 0 fail · increments 3 · stories 4 · us 2 · req 9 · ears 9 · slice 24 · warnings 0 · links 1 · gaps 0 · after E0 · PASS · model antigravity-opus
 2026-12-16T00:26:32Z · dev-flow E2 inc-3 Prototype · checks 1 ran · 1 pass · 0 fail · nodes 24 · examples 24 · req 9 · extract 80 · after E1 · PASS · model antigravity-opus
+2026-12-16T00:35:53Z · dev-flow E1 inc-3 Requirements · checks 3 ran · 3 pass · 0 fail · increments 3 · stories 4 · us 2 · req 9 · ears 9 · slice 27 · warnings 0 · links 1 · gaps 0 · after E0 · PASS · model antigravity-opus
+2026-12-16T00:35:53Z · dev-flow E2 inc-3 Prototype · checks 1 ran · 1 pass · 0 fail · nodes 27 · examples 27 · req 9 · extract 80 · after E1 · PASS · model antigravity-opus
+2026-12-16T00:35:53Z · dev-flow E3 inc-3 Design review · checks 1 ran · 1 pass · 0 fail · findings 9 · major 8 · ruled 9 · after E2 · PASS · model antigravity-opus
