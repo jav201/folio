@@ -28,7 +28,6 @@ from textual.events import AppFocus, Key, Resize
 from textual.markup import escape as textual_escape
 from textual.message import Message
 from textual.screen import ModalScreen
-from textual.theme import Theme
 from textual.timer import Timer
 from textual.widgets import Button, Input, Static, TextArea
 
@@ -183,7 +182,16 @@ from folio.search import (
     search_directory_content,
     search_files,
 )
-from folio.themes import BAR_FORMS, PALETTE_ORDER, PALETTES
+from folio.themes import (
+    ALL_PALETTE_NAMES,
+    BAR_FORMS,
+    PALETTE_ORDER,
+    PALETTES,
+    THEMES,
+    next_language_key,
+    next_polarity_key,
+    parse_palette_key,
+)
 from folio.tools import (
     CommandRunResult,
     ToolError,
@@ -206,6 +214,7 @@ from folio.widgets import (
     SecondaryFolderPane,
     TopBar,
     _single_line,
+    middle_clip_path,
 )
 
 LAYOUT_MODES = ("auto", "big", "compact")
@@ -856,6 +865,11 @@ class FolioCommands(Provider):
             ("Jump to clipboard path (Alt+V)", "Jump active pane to path currently on clipboard", app.action_jump_clipboard_path),
             ("Restore dismissed Smart Places", f"{len(app.bookmarks.dismissed_places)} dismissed place(s)", app.action_restore_dismissed_places),
             ("Toggle Dual-Folder Split (S)", f"Stacked Pane A / Pane B ({'ON' if app.dual_open else 'OFF'})", app.action_toggle_dual_split),
+            (
+                "Toggle Full-Canvas Pane Zoom (Alt+Z)",
+                f"Zoom focused pane to full canvas ({f'ON: {app.zoomed_pane}' if app.zoomed_pane else 'OFF'})",
+                app.action_toggle_pane_zoom,
+            ),
             ("Switch Active Dual Pane (\\ / Alt+↑↓)", f"Active pane: Pane {app.dual_active_pane}", app.action_switch_dual_pane),
             ("Compare folders or files (C)", "Open interactive Compare Workbench for folders, files, or Dual Split panes", app.action_compare),
             ("Cycle drives & root anchors (d)", "Jump across ~, drives, or mounts in Explorer", app.action_explorer_cycle_anchor),
@@ -937,7 +951,12 @@ class FolioCommands(Provider):
             ("Refresh / Rescan current folder (r / F5 / Ctrl+R)", "Refresh filesystem metadata & caches", lambda: app.action_rescan(force=True)),
             ("Cycle sort order (o)", f"Current: {SORT_LABELS.get(app.sort_mode, 'NAME A-Z')}", app.action_cycle_sort),
             ("Cycle bar style (b)", f"Current: {app.bar_form.upper()} (block/braille/line)", app.action_cycle_bars),
-            ("Cycle palette (t)", f"Current: {PALETTES[app.palette_name].label}", app.action_cycle_palette),
+            ("Cycle palette / language (t)", f"Current: {PALETTES[app.palette_name].label}", app.action_cycle_palette),
+            (
+                "Cycle polarity: Dark / Light / HC AAA (Alt+T)",
+                f"Current: {PALETTES[app.palette_name].polarity.upper()} ({PALETTES[app.palette_name].label})",
+                app.action_cycle_polarity,
+            ),
             ("Cycle Big-Screen layout mode (w)", f"Current: {app.layout_mode.upper()} (auto/big/compact)", app.action_cycle_layout_mode),
             ("Clear marked queue (X)", f"{app.marked.count} item(s) marked", app.action_clear_marks),
             ("Toggle Cockpit console / event log (l)", "Collapse/expand Cockpit console or event history", app.action_toggle_log),
@@ -994,6 +1013,11 @@ class FolioApp(App[None]):
     #search-mode-pill { width: auto; height: 1; padding: 0; text-wrap: nowrap; text-overflow: clip; }
     #filter-input { width: 1fr; min-width: 18; height: 1; border: none; padding: 0 1; background: $panel; color: $ink; }
     #filter-input:focus { background: $selected; border-left: heavy $accent; }
+    Input > .input--placeholder { color: $dim; }
+    Screen.hc-mode #dock, Screen.hc-mode #explorer-parent, Screen.hc-mode #explorer-center { border-right: heavy $border-control; }
+    Screen.hc-mode #inspector { border-left: heavy $border-control; }
+    Screen.hc-mode #dock:focus, Screen.hc-mode #explorer-parent:focus, Screen.hc-mode #explorer-center:focus { border-left: heavy $accent; }
+    Screen.hc-mode #inspector:focus { border-left: heavy $accent; }
     #filter-badge { width: auto; height: 1; padding: 0 1; color: $source; text-wrap: nowrap; text-overflow: clip; }
     #regex-cheat-strip { height: 1; background: $elevated; padding: 0 1; color: $dim; text-wrap: nowrap; text-overflow: clip; }
 
@@ -1147,6 +1171,7 @@ class FolioApp(App[None]):
         Binding("J", "toggle_explorer_places_rail", "Places rail", show=False),
         Binding("alt+v", "jump_clipboard_path", "Clipboard jump", show=False),
         Binding("S", "toggle_dual_split", "Dual split", show=False),
+        Binding("alt+z", "toggle_pane_zoom", "Zoom", show=False),
         Binding("C", "compare", "Compare", show=False),
         Binding("backslash", "switch_dual_pane", "Switch Pane A/B", show=False),
         Binding("alt+down", "focus_pane_b", "Focus Pane B", show=False),
@@ -1202,6 +1227,7 @@ class FolioApp(App[None]):
         Binding("O", "cycle_other_explorer_sort", "Sort other pane", show=False),
         Binding("b", "cycle_bars", "Bars", show=False),
         Binding("t", "cycle_palette", "Theme", show=False),
+        Binding("alt+t", "cycle_polarity", "Polarity", show=False),
         Binding("w", "cycle_layout_mode", "Layout", show=False),
         Binding("l", "toggle_log", "Log", show=False),
         Binding("X", "clear_marks", "Clear marks", show=False),
@@ -1282,6 +1308,7 @@ class FolioApp(App[None]):
         self.search_generation = 0
         self._search_cancel: threading.Event | None = None
         self.narrow_show_inspector = False
+        self.zoomed_pane: str | None = None
         self.log_open = False
         self.scan_generation = 0
         self.scan_running = False
@@ -1430,24 +1457,8 @@ class FolioApp(App[None]):
         self._paste_in_flight: bool = False
         self._paste_cancel: threading.Event | None = None
 
-        for p in PALETTES.values():
-            t = p.tokens
-            self.register_theme(Theme(
-                name=p.name,
-                primary=t["accent"],
-                secondary=t["source"],
-                warning=t["warn"],
-                error=t["alert"],
-                success=t["ready"],
-                accent=t["accent"],
-                foreground=t["ink"],
-                background=t["ground"],
-                surface=t["panel"],
-                panel=t["panel"],
-                boost=t["selected"],
-                dark=p.dark,
-                variables=dict(t),
-            ))
+        for th in THEMES:
+            self.register_theme(th)
         self.theme = self.palette_name
 
     @property
@@ -1503,6 +1514,7 @@ class FolioApp(App[None]):
         yield KeyLegendBar(id="key-legend")
 
     def on_mount(self) -> None:
+        self._sync_polarity_classes()
         self.bookmarks.load()
         groups = self.bookmarks.groups()
         saved_grp = self.bookmarks.get_pref("active_group", "")
@@ -2922,6 +2934,8 @@ class FolioApp(App[None]):
         return matched
 
     def _dossier_plugin_width(self) -> int:
+        if self.zoomed_pane == "inspector":
+            return max(MIN_DOSSIER_WIDTH, max(40, (self.size.width or 120) - 4))
         try:
             insp = self.query_one("#inspector", DossierInspector)
             w = insp.size.width
@@ -3110,6 +3124,8 @@ class FolioApp(App[None]):
         tree.rebuild(preserve=False)
         self.refresh_surfaces()
         self.log_event(f"Scanning {resolved} · read-only metadata")
+        if hasattr(self, "event_log"):
+            self.event_log.set_live_telemetry("SCAN", 0, _single_line(Path(resolved).name or resolved), sample=0.0)
         self._start_scanner(resolved)
         if self.is_running:
             self._dispatch_fs_watch_poll(reason="seed")
@@ -3138,6 +3154,13 @@ class FolioApp(App[None]):
             self.scan_issues = ev.issues
             tree.rebuild(preserve=True)
             self.refresh_surfaces()
+            if hasattr(self, "event_log"):
+                issue_tail = f" · {self.scan_issues} issues" if self.scan_issues else ""
+                self.event_log.set_live_telemetry(
+                    "SCAN",
+                    self.scan_dirs,
+                    f"{self.scan_dirs}/{self.scan_found} dirs{issue_tail}",
+                )
             return
         if isinstance(ev, ScanFinished):
             if not ev.cancelled:
@@ -3150,6 +3173,8 @@ class FolioApp(App[None]):
             self.scan_dirs = ev.scanned_directories
             self.scan_found = ev.discovered_directories
             self.scan_issues = ev.issues
+            if hasattr(self, "event_log"):
+                self.event_log.clear_live_telemetry(label="SCAN")
 
             pending_want_key = ""
             if self._pending_workbench_select_path:
@@ -5003,6 +5028,8 @@ class FolioApp(App[None]):
             self._explorer_find_cancel = None
         self.explorer_find_generation += 1
         self.explorer_find_running = False
+        if hasattr(self, "event_log"):
+            self.event_log.clear_live_telemetry(label="FIND")
 
     def _clear_explorer_finder(self, *, refresh: bool = True, clear_input: bool = True) -> None:
         self._cancel_explorer_find()
@@ -5033,6 +5060,8 @@ class FolioApp(App[None]):
             self._explorer_content_cancel = None
         self.explorer_content_generation += 1
         self.explorer_content_running = False
+        if hasattr(self, "event_log"):
+            self.event_log.clear_live_telemetry(label="CONTENT")
 
     def _clear_explorer_content(self, *, refresh: bool = True, clear_input: bool = True) -> None:
         self._cancel_explorer_content()
@@ -5123,6 +5152,8 @@ class FolioApp(App[None]):
 
         mode_lbl = "deep" if self.explorer_find_deep else "fast"
         self.log_event(f"Content search '{_single_line(needle)}' under {_single_line(root_dir)} ({mode_lbl})…")
+        if hasattr(self, "event_log"):
+            self.event_log.set_live_telemetry("CONTENT", 0, f"'{_single_line(needle)}' · {mode_lbl}", sample=0.0)
         show_hid = self.explorer_show_hidden
         max_depth = DEEP_MAX_DEPTH if self.explorer_find_deep else DEFAULT_MAX_DEPTH
         max_dirs = DEEP_MAX_DIRS if self.explorer_find_deep else DEFAULT_MAX_DIRS
@@ -5162,11 +5193,19 @@ class FolioApp(App[None]):
             self.explorer_content_engine = ev.engine
             self._refresh_search_chrome(self.size.width or 120)
             self.query_one("#explorer-right", ExplorerFilesFinderPane).refresh()
+            if hasattr(self, "event_log"):
+                self.event_log.set_live_telemetry(
+                    "CONTENT",
+                    ev.searched_files,
+                    f"{len(ev.hits)} hits · {ev.dirs_scanned} dirs · {ev.engine.upper()}",
+                )
             if self.is_big_screen and self.explorer_content_hits and not self._is_pane_b_active():
                 self._refresh_explorer_dossier()
             return
         if isinstance(ev, SearchFinished):
             self.explorer_content_running = False
+            if hasattr(self, "event_log"):
+                self.event_log.clear_live_telemetry(label="CONTENT")
             if ev.cancelled:
                 self.refresh_surfaces()
                 return
@@ -5245,6 +5284,8 @@ class FolioApp(App[None]):
         self.refresh_surfaces()
         mode_lbl = "deep" if self.explorer_find_deep else "fast"
         self.log_event(f"Finding '{_single_line(needle)}' under {_single_line(root_dir)} ({self.explorer_find_scope} · {mode_lbl})…")
+        if hasattr(self, "event_log"):
+            self.event_log.set_live_telemetry("FIND", 0, f"'{_single_line(needle)}' · {mode_lbl}", sample=0.0)
         scope = self.explorer_find_scope
         show_hid = self.explorer_show_hidden
         max_depth = DEEP_MAX_DEPTH if self.explorer_find_deep else DEFAULT_MAX_DEPTH
@@ -5289,11 +5330,19 @@ class FolioApp(App[None]):
             # Targeted lightweight refresh during live streaming (avoid full-workspace thrash).
             self._update_explorer_filter_badge(self.size.width < 96)
             self.query_one("#explorer-right", ExplorerFilesFinderPane).refresh()
+            if hasattr(self, "event_log"):
+                self.event_log.set_live_telemetry(
+                    "FIND",
+                    ev.dirs_scanned,
+                    f"{len(ev.hits)} hits · {ev.dirs_scanned} dirs",
+                )
             if self.is_big_screen and self.explorer_find_hits:
                 self._refresh_explorer_dossier()
             return
         if isinstance(ev, FindFinished):
             self.explorer_find_running = False
+            if hasattr(self, "event_log"):
+                self.event_log.clear_live_telemetry(label="FIND")
             if ev.cancelled:
                 self.refresh_surfaces()
                 return
@@ -5449,14 +5498,17 @@ class FolioApp(App[None]):
         self.log_event(f"Revealed {Path(folder).name or folder} in Miller crawler")
 
     def _preview_profile(self) -> tuple[bool, int]:
-        tall = self.is_big_screen
+        zoomed_insp = self.zoomed_pane == "inspector"
+        tall = self.is_big_screen or zoomed_insp
         if not tall:
             return False, 8
         try:
             insp_w = self.query_one("#inspector", DossierInspector).size.width
         except Exception:
             insp_w = 0
-        if insp_w <= 0:
+        if zoomed_insp:
+            insp_w = max(insp_w, max(40, (self.size.width or 120) - 2))
+        elif insp_w <= 0:
             insp_w = int((self.size.width or 145) * 0.40)
         return True, (16 if insp_w >= 76 else 8)
 
@@ -6146,6 +6198,9 @@ class FolioApp(App[None]):
         if self.dual_open:
             top.append(" ")
             top.append(" DUAL ", style=f"bold {pal['ground']} on {pal['ready']}")
+        if self.zoomed_pane is not None:
+            top.append(" ")
+            top.append(" ZOOM ", style=f"bold {pal['ground']} on {pal['warn']}")
 
         clean_grp = _single_line(self.active_group)
         if self.view_mode == "explorer":
@@ -6205,7 +6260,7 @@ class FolioApp(App[None]):
 
         crumb_budget = max(0, content_w - prefix_w - tail_w - min_gap - 2)
         if crumb_budget >= 2:
-            crumb_clipped = _clip_cells(crumb, crumb_budget).rstrip()
+            crumb_clipped = middle_clip_path(crumb, crumb_budget).rstrip()
             if crumb_clipped:
                 top.append(f"  {crumb_clipped}", style=str(pal["ink"]))
 
@@ -6240,6 +6295,80 @@ class FolioApp(App[None]):
 
         top_bar.set_bar_content(top, action_spans)
 
+    def _resolve_zoom_target(self) -> str | None:
+        fid = getattr(self.focused, "id", "") if self.focused is not None else ""
+        if fid in {"bash-drawer", "bash-input", "bash-log"} and self.bash_drawer_open:
+            return "bash-drawer"
+        if fid == "pane-b" and self.dual_open:
+            return "pane-b"
+        if fid == "inspector":
+            if self.view_mode == "workbench" or self.is_big_screen:
+                return "inspector"
+        if self.view_mode == "explorer":
+            if fid == "explorer-right":
+                return "explorer-right"
+            if fid == "explorer-center" and not self.explorer_drawer_active:
+                return "explorer-center"
+            return "explorer-right" if self.explorer_drawer_active else "explorer-center"
+        if fid == "tree":
+            return "tree"
+        if self.narrow_show_inspector:
+            return "inspector"
+        return "tree"
+
+    def _validate_zoomed_pane(self) -> None:
+        zp = self.zoomed_pane
+        if zp is None:
+            return
+        if zp == "bash-drawer" and not self.bash_drawer_open:
+            self.zoomed_pane = None
+        elif zp == "pane-b" and not self.dual_open:
+            self.zoomed_pane = None
+        elif zp == "tree" and self.view_mode != "workbench":
+            self.zoomed_pane = None
+        elif zp in {"explorer-right", "explorer-center"} and self.view_mode != "explorer":
+            self.zoomed_pane = None
+        elif zp == "explorer-center" and self.explorer_drawer_active:
+            self.zoomed_pane = None
+        elif zp == "inspector" and self.view_mode == "explorer" and not self.is_big_screen:
+            self.zoomed_pane = None
+
+    def _unzoom_pane(self, *, announce: bool = False) -> bool:
+        if self.zoomed_pane is None:
+            return False
+        prev = self.zoomed_pane
+        self.zoomed_pane = None
+        if prev == "inspector":
+            self._explorer_dossier_sig = None
+        self.refresh_surfaces()
+        if announce:
+            self.log_event(f"Zoom OFF ({prev})")
+        return True
+
+    def action_toggle_pane_zoom(self) -> None:
+        if isinstance(self.screen, ModalScreen):
+            return
+        if self.zoomed_pane is not None:
+            self._unzoom_pane(announce=True)
+            return
+        target = self._resolve_zoom_target()
+        if target is None:
+            return
+        self.zoomed_pane = target
+        if target == "inspector":
+            self._explorer_dossier_sig = None
+        self.refresh_surfaces()
+        try:
+            if target == "bash-drawer":
+                fid = getattr(self.focused, "id", "") if self.focused is not None else ""
+                if fid not in {"bash-input", "bash-log"}:
+                    self.query_one("#bash-input", Input).focus()
+            else:
+                self.query_one(f"#{target}").focus()
+        except Exception:
+            pass
+        self.log_event(f"Zoom ON: {target} (Alt+Z or Esc restores)")
+
     def refresh_surfaces(self) -> None:
         w = max(40, self.size.width)
         pal = self.pal
@@ -6248,7 +6377,10 @@ class FolioApp(App[None]):
         narrow_explorer = w < 96
         big = self.is_big_screen
         cockpit_on = self.is_cockpit_open
+        self._validate_zoomed_pane()
 
+        workspace = self.query_one("#workspace", Horizontal)
+        workspace.set_class(False, "hidden")
         dock = self.query_one("#dock", QuickDock)
         center_stack = self.query_one("#center-stack", Vertical)
         explorer_row = self.query_one("#explorer-row", Horizontal)
@@ -6354,6 +6486,54 @@ class FolioApp(App[None]):
                     last_exit=self.bash_last_exit,
                     shell_pref=self.command_shell_pref,
                 )
+
+        if self.zoomed_pane == "inspector":
+            dock.set_class(True, "hidden")
+            center_stack.set_class(True, "hidden")
+            insp.set_class(False, "hidden")
+            insp.styles.width = "100%"
+        elif self.zoomed_pane == "tree":
+            dock.set_class(True, "hidden")
+            insp.set_class(True, "hidden")
+            center_stack.set_class(False, "hidden")
+            tree.set_class(False, "hidden")
+            tree.set_class(False, "dual-top")
+            pane_b.set_class(True, "hidden")
+        elif self.zoomed_pane == "pane-b":
+            dock.set_class(True, "hidden")
+            insp.set_class(True, "hidden")
+            center_stack.set_class(False, "hidden")
+            tree.set_class(True, "hidden")
+            tree.set_class(False, "dual-top")
+            explorer_row.set_class(True, "hidden")
+            explorer_row.set_class(False, "dual-top")
+            pane_b.set_class(False, "hidden")
+        elif self.zoomed_pane == "explorer-right":
+            dock.set_class(True, "hidden")
+            insp.set_class(True, "hidden")
+            center_stack.set_class(False, "hidden")
+            explorer_row.set_class(False, "hidden")
+            explorer_row.set_class(False, "dual-top")
+            pane_b.set_class(True, "hidden")
+            exp_parent.set_class(True, "hidden")
+            exp_center.set_class(True, "hidden")
+            exp_right.set_class(False, "hidden")
+            exp_right.styles.width = "100%"
+        elif self.zoomed_pane == "explorer-center":
+            dock.set_class(True, "hidden")
+            insp.set_class(True, "hidden")
+            center_stack.set_class(False, "hidden")
+            explorer_row.set_class(False, "hidden")
+            explorer_row.set_class(False, "dual-top")
+            pane_b.set_class(True, "hidden")
+            exp_parent.set_class(True, "hidden")
+            exp_right.set_class(True, "hidden")
+            exp_center.set_class(False, "hidden")
+            exp_center.styles.width = "100%"
+        elif self.zoomed_pane == "bash-drawer" and hasattr(self, "bash_drawer"):
+            workspace.set_class(True, "hidden")
+            self.bash_drawer.set_class(False, "hidden")
+            self.bash_drawer.styles.height = "1fr"
 
         # Top mode + breadcrumb bar (Option A clickable chips at w >= 96)
         self._render_top_bar(w, big=big, cockpit_on=cockpit_on, narrow_explorer=narrow_explorer)
@@ -6692,6 +6872,8 @@ class FolioApp(App[None]):
         self.search_generation += 1
         self.content_search_active = False
         self.content_search_running = False
+        if hasattr(self, "event_log"):
+            self.event_log.clear_live_telemetry(label="SEARCH")
         self.content_query = ""
         self.content_matches.clear()
         self.content_match_cursor = 0
@@ -6732,6 +6914,8 @@ class FolioApp(App[None]):
         file_paths = [n.path for n in self.nodes_by_key.values() if n.kind == "file"]
         self.refresh_surfaces()
         self.log_event(f"Searching {len(file_paths):,} files for '{_single_line(needle)}'…")
+        if hasattr(self, "event_log"):
+            self.event_log.set_live_telemetry("SEARCH", len(file_paths), f"'{_single_line(needle)}'", sample=1.0)
         self.run_worker(
             lambda: search_files(
                 file_paths,
@@ -6751,6 +6935,8 @@ class FolioApp(App[None]):
         if res.generation != self.search_generation:
             return
         self.content_search_running = False
+        if hasattr(self, "event_log"):
+            self.event_log.clear_live_telemetry(label="SEARCH")
         if res.cancelled:
             self.refresh_surfaces()
             return
@@ -6790,6 +6976,9 @@ class FolioApp(App[None]):
 
     def action_escape_back(self) -> None:
         if len(self.screen_stack) > 1 or (self.screen_stack and isinstance(self.screen, ModalScreen)):
+            return
+        if self.zoomed_pane is not None:
+            self._unzoom_pane(announce=True)
             return
         if self.bash_drawer_open:
             self._close_bash_drawer()
@@ -8228,6 +8417,8 @@ class FolioApp(App[None]):
         self.query_one("#tree", FolioTree).rebuild(preserve=True)
         self.refresh_surfaces()
         self.log_event("Rescanning folder · keeping previous totals until updated")
+        if hasattr(self, "event_log"):
+            self.event_log.set_live_telemetry("SCAN", 0, _single_line(Path(self.root.path).name or self.root.path), sample=0.0)
         self._start_scanner(self.root.path)
         self._dispatch_fs_watch_poll(reason="seed")
 
@@ -8285,16 +8476,29 @@ class FolioApp(App[None]):
         self.refresh_surfaces()
         self.log_event(f"Bar style: {self.bar_form.upper()}")
 
-    def action_cycle_palette(self) -> None:
-        idx = PALETTE_ORDER.index(self.palette_name)
-        self.palette_name = PALETTE_ORDER[(idx + 1) % len(PALETTE_ORDER)]
+    def _sync_polarity_classes(self) -> None:
+        _lang, mode = parse_palette_key(self.palette_name)
+        try:
+            self.screen.set_class(mode == "hc", "hc-mode")
+        except Exception:
+            pass
+
+    def _apply_palette_selection(self, key: str, *, verb: str = "Palette") -> None:
+        self.palette_name = key
         self._save_pref("palette", self.palette_name)
         self.theme = self.palette_name
+        self._sync_polarity_classes()
         self.event_log.retheme()
         self._explorer_dossier_sig = None
         self.refresh_surfaces()
         p = PALETTES[self.palette_name]
-        self.log_event(f"Palette: {p.label} · {p.note}")
+        self.log_event(f"{verb}: {p.label} · {p.note}")
+
+    def action_cycle_palette(self) -> None:
+        self._apply_palette_selection(next_language_key(self.palette_name), verb="Palette")
+
+    def action_cycle_polarity(self) -> None:
+        self._apply_palette_selection(next_polarity_key(self.palette_name), verb="Polarity")
 
     def action_cycle_layout_mode(self) -> None:
         idx = LAYOUT_MODES.index(self.layout_mode)
@@ -8668,7 +8872,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("path", nargs="?", default="", help="Initial folder to open")
     parser.add_argument("--empty", action="store_true", help="Launch with no folder open")
     parser.add_argument("--explore", action="store_true", help="Launch directly in Miller Explorer mode")
-    parser.add_argument("--palette", default=None, choices=PALETTE_ORDER, help="Override saved palette")
+    parser.add_argument("--palette", default=None, choices=ALL_PALETTE_NAMES, help="Override saved palette (language or language-mode)")
     parser.add_argument("--bars", default=None, choices=BAR_FORMS, help="Override saved bar style")
     parser.add_argument("--layout", default=None, choices=LAYOUT_MODES, help="Override Big-Screen layout mode")
     parser.add_argument("--no-plugins", action="store_true", help="Disable external folio.plugins discovery")

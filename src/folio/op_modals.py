@@ -159,9 +159,9 @@ KEYMAP_SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str, str], ...]], ...] =
         "DUAL SPLIT & SYSTEM",
         "source",
         (
-            ("S", "Toggle Dual-Folder split", "toggle_dual_split"),
+            ("S / Alt+Z", "Dual-Folder split / Pane zoom", "toggle_dual_split"),
             ("\\ / Alt↑↓", "Switch active Pane A / B", "switch_dual_pane"),
-            ("t / b / w", "Palette / Bars / Layout mode", "cycle_palette"),
+            ("t/AltT/b/w", "Theme / Polarity / Bars / Layout", "cycle_palette"),
             ("l", "Toggle Cockpit / Event Log", "toggle_log"),
             ("r/F5/^R", "Refresh folder (auto-detect on)", "rescan"),
             ("Ctrl+P", "Command palette (by name)", "command_palette"),
@@ -179,7 +179,9 @@ KEYMAP_ALIAS_ACTIONS: Mapping[str, str] = MappingProxyType(
         "new_folder": "rename_item",
         "focus_pane_a": "switch_dual_pane",
         "focus_pane_b": "switch_dual_pane",
+        "toggle_pane_zoom": "toggle_dual_split",
         "cycle_bars": "cycle_palette",
+        "cycle_polarity": "cycle_palette",
         "cycle_layout_mode": "cycle_palette",
         "quit": "quit_cd",
     }
@@ -1381,6 +1383,13 @@ class TrashConfirmModal(ModalScreen[TrashOutcome | None]):
     """
 
     AUTO_FOCUS = "#op-scroll"
+    CSS = """
+    TrashConfirmModal #op-dialog { border: heavy $alert; }
+    TrashConfirmModal #op-title { color: $alert; }
+    TrashConfirmModal #op-scroll:focus { border-left: heavy $alert; }
+    TrashConfirmModal #op-commit.-error { background: $alert; color: $ground; text-style: bold; }
+    TrashConfirmModal #op-commit.-error:focus { background: $alert; color: $ground; text-style: bold underline; }
+    """
     BINDINGS = [
         Binding("escape", "cancel", "Cancel"),
         Binding("n", "cancel", "Cancel", show=False),
@@ -1406,18 +1415,18 @@ class TrashConfirmModal(ModalScreen[TrashOutcome | None]):
             with VerticalScroll(id="op-scroll"):
                 yield Static("", id="op-body", markup=False)
             with Horizontal(id="op-buttons"):
-                yield Button("f / ↵  Confirm Trash", id="op-commit", variant="primary", compact=True)
+                yield Button("f / ↵  Confirm Trash", id="op-commit", variant="error", compact=True)
                 yield Button("Esc / n  Cancel", id="op-cancel", compact=True)
 
     def on_mount(self) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
         pal = app.pal
         body = Text()
-        body.append("ITEMS TO MOVE TO OS TRASH\n", style=f"bold {pal['warn']}")
+        body.append("ITEMS TO MOVE TO OS TRASH\n", style=f"bold {pal['alert']}")
         for raw in self.source_paths:
             p = Path(raw)
             kind = "DIR " if (p.is_dir() and not p.is_symlink()) else "FILE"
-            body.append(f"  ! [{kind}] ", style=f"bold {pal['warn']}")
+            body.append(f"  ! [{kind}] ", style=f"bold {pal['alert']}")
             body.append(f"{p.name}\n", style=str(pal["ink"]))
             body.append(f"    {raw}\n", style=str(pal["dim"]))
         body.append("\nCONFIRM & SAFETY\n", style=f"bold {pal['source']}")

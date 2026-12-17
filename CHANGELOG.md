@@ -4,6 +4,20 @@ All notable changes to `folio` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] - Folio v2.5 TUI Revamp
+
+### Added
+- **5×3 Adaptive Theme Roster (`t` / `Alt+T`, `src/folio/themes.py`):** Upgraded `Corgi`, `Darkside`, and `Ledger` to full Dark / Light / High-Contrast AAA (`≥ 7.0:1`) triads and added `Workbench (Slate)` and `Blueprint` (`15` literal `Theme(...)` definitions with Carbon 3-layer nesting and `--palette` CLI support).
+- **Dossier Visual Intelligence (`src/folio/preview.py`, `src/folio/widgets.py`):** Added 100% stacked `FORMAT PROFILE` composition bar with double-coded categorical `%` rows, bounded 30-day `ACTIVITY` sparkline, and zero-extra-I/O binary byte-class (`TXT`/`BIN`/`NUL`) + Shannon entropy (`H=…/8`) bar above hex previews.
+- **Full-Canvas Pane Zoom (`Alt+Z`, `src/folio/app.py`, `src/folio/compare_screen.py`):** Zoom focused Workbench/Explorer/Dual/Bash/Compare panes to full canvas with high-contrast `ZOOM` indicator and `Esc`-first unzoom (preserving `z` for Zip/Extract); zooming `#inspector` unlocks Tier-L 16-byte wide hex dumps even on `120×34` terminals.
+- **Live Scan/Search Telemetry Strip (`src/folio/widgets.py`, `src/folio/app.py`):** Event-driven bounded `deque(maxlen=12)` `● LIVE` sparkline strip on `EventLog` during active folder scans, content searches, and Explorer root finds (zero timers, narrow 1-cell glyphs).
+- **Compare Visual Analytics (`src/folio/compare_widgets.py`, `src/folio/compare_screen.py`):** Added 1-row double-coded Diff Composition Bar in `CompareHeaderBar` and diverging size-delta indicators (`+N B ▲` / `-N B ▼`) in `CompareFolderTable` rows and telemetry footer.
+- **Segment-Aware Middle Path Truncation & 3-Part Recovery Cards (`src/folio/widgets.py`, `src/folio/explorer_widgets.py`, `src/folio/app.py`):** Added `middle_clip_path()` across TopBar and pane headers and structured 3-part empty/0-hit recovery cards with 1-key actions.
+
+### Fixed
+- **Static & Runtime TUI Audit Compliance (`tui_lint --strict` & `tui_audit --strict`):** Replaced dynamic theme registration with literal `Theme(...)` objects, fixed Ledger Light input placeholder contrast (`Input > .input--placeholder`), fixed `render_bar()` braille unlit track (`"⣀"`) and microbar/empty floors, and added focus rails on `CompareScreen` (`#cmp-folder-table`, `#cmp-file-view`, `#cmp-filter-input`) and `TrashConfirmModal` (`#op-scroll`).
+- **Destructive & Form Control Hierarchy (`src/folio/op_modals.py`, `src/folio/compare_screen.py`, `src/folio/widgets.py`):** Upgraded `TrashConfirmModal` confirmation CTA to destructive `variant="error"` with crimson Tier-1 `Screen.CSS` framing and `[D]` alert keycap in `DossierInspector`; unified `CompareExportModal` `Format`/`Scope` radio markers (`●`/`○`) and replaced loud `$warn` unchecked `Inline` checkbox styling with calm neutral `$ink on $elevated`.
+
 ## [2.2.1] - 2026-12-15
 
 ### Added

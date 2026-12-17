@@ -16,7 +16,7 @@ from folio.fs_safe import is_valid_path_input
 from folio.models import clip, fmt_bytes, fmt_time, norm_key
 from folio.search import ContentHit
 from folio.themes import PALETTES
-from folio.widgets import tail_clip
+from folio.widgets import append_recovery_card, middle_clip_path, tail_clip
 
 if TYPE_CHECKING:
     from folio.app import FolioApp
@@ -441,7 +441,7 @@ class MillerParentPane(Static):
                     lbl_budget = max(4, w - 2 - len(net_tag))
                     anc_fit = clip(anc_lbl, lbl_budget).rstrip()
                     rest_budget = max(0, w - 2 - len(anc_fit) - len(net_tag))
-                    path_str = tail_clip(clean_path, max(4, rest_budget - 2)) if rest_budget >= 6 else ""
+                    path_str = middle_clip_path(clean_path, max(4, rest_budget - 2)) if rest_budget >= 6 else ""
                     if is_sel or is_cur:
                         sel_bg = pal["selected"]
                         marker = "▸ " if is_sel else "• "
@@ -527,7 +527,7 @@ class MillerParentPane(Static):
                 anc_lbl = _single_line(anc.label)
                 net_tag = " NET" if anc.is_remote else ""
                 path_budget = max(6, w - len(anc_lbl) - len(net_tag) - 5)
-                path_str = tail_clip(_single_line(anc.path), path_budget)
+                path_str = middle_clip_path(_single_line(anc.path), path_budget)
                 if is_cur:
                     lbl = f"{anc_lbl}{net_tag}  {path_str}"
                     out.append(f"▸ {clip(lbl, w - 2).rstrip()}\n", style=f"bold {pal['accent']} on {pal['selected']}")
@@ -776,23 +776,30 @@ class MillerCurrentPane(Static):
             return out
 
         if not folders:
-            out.append(_clip_cells("  (No subfolders here)", w) + "\n", style=str(pal["dim"]))
             n_files = len(app.explorer_center_listing.files)
-            if n_files:
-                file_hint = (
-                    f"  → / Tab {n_files} file(s)"
-                    if w < 36
-                    else f"  → / Tab inspect {n_files} file(s) on right"
-                )
-                out.append(_clip_cells(file_hint, w) + "\n", style=str(pal["source"]))
-            nav_hint = "  ← parent · ↵ Workbench" if w < 32 else "  ← parent · ↵ Open in Workbench"
-            out.append(_clip_cells(nav_hint, w) + "\n", style=str(pal["dim"]))
-            out.append("\n  N", style=f"bold {pal['accent']}")
-            out.append(_clip_cells(" New dir · ", max(0, w - 3)), style=str(pal["dim"]))
+            cause = (
+                f"{n_files} file(s) ready on right — press → or Tab."
+                if n_files
+                else "No subfolders or files in this directory."
+            )
+            acts = [("→", "Files"), ("←", "Parent"), ("↵", "Workbench")] if n_files else [("←", "Parent"), ("↵", "Workbench")]
+            append_recovery_card(
+                out,
+                title="(No subfolders here)",
+                cause=cause,
+                actions=acts,
+                width=w,
+                pal=pal,
+                accent_key="source" if n_files else "dim",
+            )
+            out.append("  N", style=f"bold {pal['accent']}")
             if w >= 20:
+                out.append(_clip_cells(" New dir · ", max(0, w - 3)), style=str(pal["dim"]))
                 out.append("n", style=f"bold {pal['accent']}")
-                out.append(" File", style=str(pal["dim"]))
-            out.append("\n  r / F5", style=f"bold {pal['accent']}")
+                out.append(_clip_cells(" File", max(0, w - 15)) + "\n", style=str(pal["dim"]))
+            else:
+                out.append(_clip_cells(" New dir", max(0, w - 3)) + "\n", style=str(pal["dim"]))
+            out.append("  r / F5", style=f"bold {pal['accent']}")
             out.append(_clip_cells(" Refresh", max(0, w - 8)) + "\n", style=str(pal["dim"]))
             out.append("  p", style=f"bold {pal['accent']}")
             out.append(
@@ -1000,7 +1007,7 @@ class ExplorerFilesFinderPane(Static):
         self._sort_span = None
         self._col_spans = []
 
-        root_lbl = tail_clip(_single_line(app.explorer_find_root or app.explorer_dir), max(12, w - 48))
+        root_lbl = middle_clip_path(_single_line(app.explorer_find_root or app.explorer_dir), max(12, w - 48))
         hits: tuple[FindHit, ...] = app.explorer_find_hits
         mode_tag = " [DEEP]" if app.explorer_find_deep else ""
         sort_lbl = EXPLORER_SORT_LABELS.get(app.explorer_find_sort, "RANK")
@@ -1068,11 +1075,22 @@ class ExplorerFilesFinderPane(Static):
 
         if not hits:
             if app.explorer_find_running:
-                out.append(f"  Searching under {tail_clip(_single_line(app.explorer_find_root), max(12, w - 20))}…\n", style=str(pal["warn"]))
+                out.append(f"  Searching under {middle_clip_path(_single_line(app.explorer_find_root), max(12, w - 20))}…\n", style=str(pal["warn"]))
             else:
-                out.append("  No matches found.\n", style=str(pal["dim"]))
-                extra = " · Alt+D deep" if (app.explorer_find_stop_reason and not app.explorer_find_deep) else ""
-                out.append(f"  Alt+F scope · Alt+H hidden{extra} · Esc clears", style=str(pal["dim"]))
+                q_clean = _single_line(app.explorer_find_query)
+                scope_lbl = app.explorer_find_scope
+                acts = [("Esc", "Clear"), ("Alt+F", "Scope"), ("Alt+H", "Hidden")]
+                if app.explorer_find_stop_reason and not app.explorer_find_deep:
+                    acts.append(("Alt+D", "Deep"))
+                append_recovery_card(
+                    out,
+                    title="No matches found",
+                    cause=f"Query '{q_clean}' ({scope_lbl}) matched 0 items.",
+                    actions=acts,
+                    width=w,
+                    pal=pal,
+                    accent_key="warn",
+                )
             return out
 
         cap = max(1, h - 4)
@@ -1148,7 +1166,7 @@ class ExplorerFilesFinderPane(Static):
         scanned_pdfs = int(getattr(app, "explorer_content_scanned_pdfs", 0) or 0)
         dirs_n = int(getattr(app, "explorer_content_dirs", 0) or 0)
         root_raw = str(getattr(app, "explorer_content_root", "") or app.explorer_dir)
-        root_lbl = tail_clip(_single_line(root_raw), max(10, w - 44))
+        root_lbl = middle_clip_path(_single_line(root_raw), max(10, w - 44))
         total_hits = sum(hit.count for hit in hits)
 
         def _emit(row: Text) -> None:
@@ -1230,16 +1248,31 @@ class ExplorerFilesFinderPane(Static):
 
         if not hits:
             if running:
-                row_e = Text(f"  Searching inside files under {tail_clip(_single_line(root_raw), max(10, w - 32))}…", style=str(pal["warn"]), no_wrap=True, overflow="crop")
+                row_e = Text(f"  Searching inside files under {middle_clip_path(_single_line(root_raw), max(10, w - 32))}…", style=str(pal["warn"]), no_wrap=True, overflow="crop")
                 _emit(row_e)
             elif stop_reason == "invalid_regex":
-                row_e = Text("  ! Invalid regular expression · fix syntax or press Alt+R", style=f"bold {pal['alert']}", no_wrap=True, overflow="crop")
-                _emit(row_e)
+                append_recovery_card(
+                    out,
+                    title="Invalid regular expression",
+                    cause="Regex syntax could not be compiled.",
+                    actions=[("Alt+R", "Literal mode"), ("Ctrl+F", "Edit"), ("Esc", "Clear")],
+                    width=w,
+                    pal=pal,
+                    accent_key="alert",
+                )
             else:
-                _emit(Text("  No content matches found.", style=str(pal["dim"]), no_wrap=True, overflow="crop"))
-                if scanned_pdfs > 0:
-                    _emit(Text(f"  {scanned_pdfs} scanned PDF(s) skipped (no extractable text).", style=str(pal["warn"]), no_wrap=True, overflow="crop"))
-                _emit(Text("  Alt+R regex · Alt+E ext: · Alt+D deep · Esc clears", style=str(pal["dim"]), no_wrap=True, overflow="crop"))
+                q_clean = _single_line(getattr(app, "explorer_content_query", ""))
+                searched_n = int(getattr(app, "explorer_content_searched", 0) or 0)
+                pdf_tail = f" ({scanned_pdfs} scanned PDF(s) skipped)" if scanned_pdfs > 0 else ""
+                append_recovery_card(
+                    out,
+                    title="No content matches found",
+                    cause=f"Pattern '{q_clean}' checked {searched_n:,} file(s){pdf_tail}.",
+                    actions=[("Esc", "Clear"), ("Alt+R", "Regex"), ("Alt+E", "ext:"), ("Alt+D", "Deep")],
+                    width=w,
+                    pal=pal,
+                    accent_key="warn",
+                )
             return out
 
         cap = max(1, h - 5)
