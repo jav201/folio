@@ -78,6 +78,8 @@ __all__ = [
     "MAX_SPAN_CACHE_ENTRIES",
     "compute_folder_columns",
     "format_compare_mtime",
+    "format_size_delta",
+    "build_diff_composition_line",
     "status_badge_spec",
     "filter_folder_rows_ui",
     "CompareHeaderAction",
@@ -331,6 +333,110 @@ def format_compare_mtime(mtime: float | None) -> str:
     return _clip_cells(formatted, 12)
 
 
+def format_size_delta(left_size: int | None, right_size: int | None) -> tuple[str, int]:
+    """Format a diverging size-delta indicator ``(label, sign)`` for paired files.
+
+    Returns ``("", 0)`` if either size is missing, ``("0 B", 0)`` when equal,
+    ``("+<size> ▲", 1)`` when right grew, and ``("-<size> ▼", -1)`` when right shrank.
+    """
+    if left_size is None or right_size is None:
+        return ("", 0)
+    if isinstance(left_size, bool) or isinstance(right_size, bool):
+        return ("", 0)
+    delta = int(right_size) - int(left_size)
+    if delta == 0:
+        return ("0 B", 0)
+    if delta > 0:
+        return (f"+{fmt_bytes(delta)} ▲", 1)
+    return (f"-{fmt_bytes(-delta)} ▼", -1)
+
+
+def build_diff_composition_line(
+    counts: dict[str, int],
+    width: int,
+    pal: dict[str, str],
+) -> Text:
+    """Build a 1-row stacked Diff Composition Bar (double-coded glyph + semantic role)."""
+    w = max(1, int(width))
+    panel_bg = f"on {pal['panel']}"
+    c_diff = max(0, int(counts.get("diff", 0) or 0))
+    c_left = max(0, int(counts.get("left_only", 0) or 0))
+    c_right = max(0, int(counts.get("right_only", 0) or 0))
+    c_same = max(0, int(counts.get("same", 0) or 0))
+    if "link" in counts or "error" in counts:
+        c_err = max(0, int(counts.get("link", 0) or 0)) + max(0, int(counts.get("error", 0) or 0))
+    else:
+        c_err = max(0, int(counts.get("link_error", 0) or 0))
+
+    buckets: tuple[tuple[str, str, str, int], ...] = (
+        ("Diff", "▓", str(pal["warn"]), c_diff),
+        ("L", "█", str(pal["source"]), c_left),
+        ("R", "▒", str(pal["ready"]), c_right),
+        ("Err", "◆", str(pal["alert"]), c_err),
+        ("Same", "░", str(pal["dim"]), c_same),
+    )
+    total = sum(b[3] for b in buckets)
+    line = Text(no_wrap=True, overflow="crop")
+    if total <= 0:
+        line.append(_pad_cells(" COMP · empty", w), style=f"{pal['dim']} {panel_bg}")
+        return _safe_line_text(line, w)
+
+    prefix = " COMP " if w >= 48 else " "
+    prefix_w = cell_len(prefix)
+    active = [(lbl, g, col, cnt) for lbl, g, col, cnt in buckets if cnt > 0]
+
+    full_legend: list[tuple[str, str]] = []
+    compact_legend: list[tuple[str, str]] = []
+    for lbl, g, col, cnt in active:
+        pct = max(1, round((cnt / total) * 100)) if cnt > 0 else 0
+        full_legend.append((f"  {g} {pct}% {lbl}", f"{col} {panel_bg}"))
+        compact_legend.append((f" {g}{pct}%", f"{col} {panel_bg}"))
+
+    full_leg_w = sum(cell_len(t) for t, _ in full_legend)
+    compact_leg_w = sum(cell_len(t) for t, _ in compact_legend)
+
+    chosen_legend: list[tuple[str, str]] = []
+    if w - prefix_w - full_leg_w - 2 >= 14:
+        chosen_legend = full_legend
+        leg_w = full_leg_w
+    elif w - prefix_w - compact_leg_w - 2 >= 10:
+        chosen_legend = compact_legend
+        leg_w = compact_leg_w
+    else:
+        leg_w = 0
+
+    bar_w = max(4, min(44, w - prefix_w - leg_w - 1))
+    raw = [bar_w * (cnt / total) for _, _, _, cnt in active]
+    alloc = [int(x) for x in raw]
+    if bar_w >= len(active):
+        for i in range(len(active)):
+            if alloc[i] == 0:
+                alloc[i] = 1
+    diff_cells = bar_w - sum(alloc)
+    if diff_cells > 0:
+        order = sorted(range(len(active)), key=lambda i: raw[i] - int(raw[i]), reverse=True)
+        for i in order[:diff_cells]:
+            alloc[i] += 1
+    elif diff_cells < 0:
+        for _ in range(-diff_cells):
+            best = max(range(len(active)), key=lambda i: alloc[i])
+            if alloc[best] > 0:
+                alloc[best] -= 1
+
+    line.append(prefix, style=f"bold {pal['dim']} {panel_bg}")
+    for i, (_lbl, g, col, _cnt) in enumerate(active):
+        c = alloc[i]
+        if c > 0:
+            line.append(g * c, style=f"{col} {panel_bg}")
+    for txt, st in chosen_legend:
+        if cell_len(line.plain) + cell_len(txt) <= w:
+            line.append(txt, style=st)
+    rem = max(0, w - cell_len(line.plain))
+    if rem:
+        line.append(" " * rem, style=panel_bg)
+    return _safe_line_text(line, w)
+
+
 def status_badge_spec(status: str, pal: dict[str, str]) -> tuple[str, str]:
     """Map ``FolderCompareRow.status`` to a compact 6-cell label and Rich style."""
     if status in {"diff_content", "diff_size"}:
@@ -403,9 +509,9 @@ CompareRowActivated.handler_name = "on_compare_row_activated"
 
 
 class CompareHeaderBar(Static):
-    """Option A two-row Compare header with clickable Export, Close, and Filter chips."""
+    """Option A two/three-row Compare header with clickable chips and Diff Composition Bar."""
 
-    DEFAULT_CSS = "CompareHeaderBar { width: 1fr; height: 2; }"
+    DEFAULT_CSS = "CompareHeaderBar { width: 1fr; height: auto; min-height: 2; max-height: 3; }"
     can_focus = False
 
     def __init__(self, **kwargs) -> None:
@@ -670,10 +776,18 @@ class CompareHeaderBar(Static):
             line1.append(" " * rem1, style=panel_bg)
         line1 = _safe_line_text(line1, w)
 
+        total_items = c_diff + c_left + c_right + c_same + c_link_err
         out = Text(no_wrap=True, overflow="crop")
         out.append_text(line0)
         out.append("\n")
         out.append_text(line1)
+        if total_items > 0 and w >= 40:
+            line2 = build_diff_composition_line(counts, w, pal)
+            out.append("\n")
+            out.append_text(line2)
+            self.styles.height = 3
+        else:
+            self.styles.height = 2
         return (out, spans)
 
     def _build_file_header(
@@ -803,6 +917,7 @@ class CompareHeaderBar(Static):
         out.append_text(line0)
         out.append("\n")
         out.append_text(line1)
+        self.styles.height = 2
         return (out, spans)
 
 
@@ -838,6 +953,7 @@ class CompareFolderTable(Static):
         self.left_label: str = ""
         self.right_label: str = ""
         self.status_notice: str = ""
+        self.zoomed: bool = False
 
     @property
     def scroll_y(self) -> int:
@@ -1026,7 +1142,12 @@ class CompareFolderTable(Static):
             return _pad_cells(s, side_w)
 
         hdr_line = Text(no_wrap=True, overflow="crop")
-        hdr_line.append(_col_hdr(l_hdr_lbl), style=f"bold {pal['source']} {hdr_bg}")
+        if self.zoomed and side_w >= 14:
+            hdr_line.append(" ZOOM ", style=f"bold {pal['ground']} on {pal['warn']}")
+            l_zoom_hdr = _col_hdr(l_hdr_lbl)
+            hdr_line.append(_pad_cells(l_zoom_hdr[6:] if len(l_zoom_hdr) > 6 else l_hdr_lbl, side_w - 6), style=f"bold {pal['source']} {hdr_bg}")
+        else:
+            hdr_line.append(_col_hdr(l_hdr_lbl), style=f"bold {pal['source']} {hdr_bg}")
         hdr_line.append(" │ ", style=f"{pal['track']} {hdr_bg}")
         hdr_line.append(_pad_cells("STATUS", stat_w), style=f"bold {pal['accent']} {hdr_bg}")
         hdr_line.append("│ ", style=f"{pal['track']} {hdr_bg}")
@@ -1085,11 +1206,15 @@ class CompareFolderTable(Static):
                 phase_clean = _clean(cur.phase)
                 err_clean = _clean(cur.error)
                 parts = [f"{self.cursor + 1}/{len(self.rows)}", rel_clean]
+                if cur.status in {"diff_content", "diff_size"} and not cur.is_dir and not cur.is_link:
+                    d_lbl, _d_sign = format_size_delta(cur.left_size, cur.right_size)
+                    if d_lbl:
+                        parts.append(f"Δ {d_lbl}")
                 if phase_clean:
                     parts.append(f"tier={phase_clean}")
                 if err_clean:
                     parts.append(f"err={err_clean}")
-                parts.append("Enter=Diff · > L->R · < R->L · E Export")
+                parts.append("Alt+Z/Esc=Unzoom" if self.zoomed else "Enter=Diff · > L->R · < R->L · Alt+Z Zoom · E Export")
                 foot = " " + " · ".join(parts)
             else:
                 foot = " 0 items · 1-6 Filter · / Search · m Mode · r Refresh · E Export"
@@ -1141,22 +1266,56 @@ class CompareFolderTable(Static):
         ptr = "▸ " if is_sel else "  "
         side_used = 2 + name_w + (1 + size_w if size_w else 0) + (1 + mtime_w if mtime_w else 0)
 
+        delta_lbl = ""
+        delta_sign = 0
+        if (
+            col_w >= 112
+            and size_w > 0
+            and name_w >= 20
+            and row.status in {"diff_content", "diff_size"}
+            and not row.is_dir
+            and not row.is_link
+        ):
+            delta_lbl, delta_sign = format_size_delta(row.left_size, row.right_size)
+            if delta_lbl and cell_len(delta_lbl) + 8 > name_w:
+                delta_lbl = ""
+                delta_sign = 0
+
         if is_sel:
             sel_bg = f"on {pal['selected']}"
             row_bg = f"bold {pal['ink']} {sel_bg}"
             l_txt = f"{ptr}{_pad_cells(l_name, name_w)}"
-            r_txt = f"  {_pad_cells(r_name, name_w)}"
             if size_w:
                 l_txt += f" {_pad_cells(l_sz, size_w, align='right')}"
-                r_txt += f" {_pad_cells(r_sz, size_w, align='right')}"
             if mtime_w:
                 l_txt += f" {_pad_cells(l_mt, mtime_w, align='right')}"
-                r_txt += f" {_pad_cells(r_mt, mtime_w, align='right')}"
             line.append(_pad_cells(l_txt, side_w), style=f"bold {pal['accent']} {sel_bg}")
             line.append(" │ ", style=row_bg)
             line.append(_pad_cells(st_lbl, stat_w), style=f"{st_style} {sel_bg}")
             line.append("│ ", style=row_bg)
-            line.append(_pad_cells(r_txt, side_w), style=row_bg)
+            if delta_lbl:
+                d_w = cell_len(delta_lbl)
+                r_name_budget = max(4, name_w - d_w - 1)
+                r_clip = _clip_cells(r_name, r_name_budget)
+                gap_n = max(1, name_w - cell_len(r_clip) - d_w)
+                d_col = pal["ready"] if delta_sign > 0 else (pal["alert"] if delta_sign < 0 else pal["dim"])
+                line.append(f"  {r_clip}{' ' * gap_n}", style=row_bg)
+                line.append(delta_lbl, style=f"bold {d_col} {sel_bg}")
+                r_tail = ""
+                if size_w:
+                    r_tail += f" {_pad_cells(r_sz, size_w, align='right')}"
+                if mtime_w:
+                    r_tail += f" {_pad_cells(r_mt, mtime_w, align='right')}"
+                if side_used < side_w:
+                    r_tail += " " * (side_w - side_used)
+                line.append(r_tail, style=row_bg)
+            else:
+                r_txt = f"  {_pad_cells(r_name, name_w)}"
+                if size_w:
+                    r_txt += f" {_pad_cells(r_sz, size_w, align='right')}"
+                if mtime_w:
+                    r_txt += f" {_pad_cells(r_mt, mtime_w, align='right')}"
+                line.append(_pad_cells(r_txt, side_w), style=row_bg)
             rem = max(0, col_w - (side_w * 2 + stat_w + 5))
             if rem:
                 line.append(" " * rem, style=sel_bg)
@@ -1176,7 +1335,16 @@ class CompareFolderTable(Static):
             line.append(_pad_cells(st_lbl, stat_w), style=st_style)
             line.append("│ ", style=str(pal["track"]))
 
-            line.append("  " + _pad_cells(r_name, name_w), style=str(r_fg))
+            if delta_lbl:
+                d_w = cell_len(delta_lbl)
+                r_name_budget = max(4, name_w - d_w - 1)
+                r_clip = _clip_cells(r_name, r_name_budget)
+                gap_n = max(1, name_w - cell_len(r_clip) - d_w)
+                d_col = pal["ready"] if delta_sign > 0 else (pal["alert"] if delta_sign < 0 else pal["dim"])
+                line.append(f"  {r_clip}{' ' * gap_n}", style=str(r_fg))
+                line.append(delta_lbl, style=f"bold {d_col}" if delta_sign != 0 else str(d_col))
+            else:
+                line.append("  " + _pad_cells(r_name, name_w), style=str(r_fg))
             if size_w:
                 line.append(" " + _pad_cells(r_sz, size_w, align="right"), style=f"{pal['ink'] if has_right else pal['dim']} {meta_bg}")
             if mtime_w:
@@ -1320,6 +1488,7 @@ class CompareFileDiffView(Static):
         self.cursor_row: int = 0
         self.left_label: str = ""
         self.right_label: str = ""
+        self.zoomed: bool = False
         self._span_cache: dict[int, tuple[tuple[tuple[int, int], ...], tuple[tuple[int, int], ...]]] = {}
         self.last_span_computations: int = 0
         self._unified_lines: tuple[str, ...] = ()
@@ -1753,7 +1922,11 @@ class CompareFileDiffView(Static):
 
         out = Text(no_wrap=True, overflow="crop")
         hdr_line = Text(no_wrap=True, overflow="crop")
-        hdr_line.append(_pad_cells(f"  LN  {l_hdr}", side_w), style=f"bold {pal['source']} {hdr_bg}")
+        if self.zoomed and side_w >= 14:
+            hdr_line.append(" ZOOM ", style=f"bold {pal['ground']} on {pal['warn']}")
+            hdr_line.append(_pad_cells(f" LN  {l_hdr}", side_w - 6), style=f"bold {pal['source']} {hdr_bg}")
+        else:
+            hdr_line.append(_pad_cells(f"  LN  {l_hdr}", side_w), style=f"bold {pal['source']} {hdr_bg}")
         hdr_line.append("  Δ  " if gutter_w == 5 else " Δ ", style=f"bold {pal['accent']} {hdr_bg}")
         hdr_line.append(_pad_cells(f"  LN  {r_hdr}", right_side_w), style=f"bold {pal['ready']} {hdr_bg}")
         out.append_text(_safe_line_text(hdr_line, w))
@@ -1891,7 +2064,13 @@ class CompareFileDiffView(Static):
         )
 
         out = Text(no_wrap=True, overflow="crop")
-        out.append(_pad_cells(hdr_txt, w), style=f"bold {pal['source']} {hdr_bg}")
+        if self.zoomed and w >= 14:
+            u_hdr = Text(no_wrap=True, overflow="crop")
+            u_hdr.append(" ZOOM ", style=f"bold {pal['ground']} on {pal['warn']}")
+            u_hdr.append(_pad_cells(hdr_txt, w - 6), style=f"bold {pal['source']} {hdr_bg}")
+            out.append_text(_safe_line_text(u_hdr, w))
+        else:
+            out.append(_pad_cells(hdr_txt, w), style=f"bold {pal['source']} {hdr_bg}")
         out.append("\n")
         out.append("─" * w + "\n", style=str(pal["track"]))
 
@@ -1988,7 +2167,12 @@ class CompareFileDiffView(Static):
 
         out = Text(no_wrap=True, overflow="crop")
         hdr_line = Text(no_wrap=True, overflow="crop")
-        if tier == 1:
+        if self.zoomed and w >= 20:
+            hdr_line.append(" ZOOM ", style=f"bold {pal['ground']} on {pal['warn']}")
+            hex_rem = max(1, w - 6)
+            hex_lbl = f" HEX DIFF · {l_lbl} ⇄ {r_lbl} (Alt+Z/Esc unzoom)"
+            hdr_line.append(_pad_cells(hex_lbl, hex_rem), style=f"bold {pal['source']} {hdr_bg}")
+        elif tier == 1:
             hdr_line.append(" OFFSET   │ ", style=f"bold {pal['dim']} {hdr_bg}")
             hdr_line.append(_pad_cells(f"LEFT · {l_lbl} (16B Hex + ASCII)", 64), style=f"bold {pal['source']} {hdr_bg}")
             hdr_line.append(" │Δ│ ", style=f"bold {pal['accent']} {hdr_bg}")

@@ -84,4 +84,26 @@ Coordinates not captured here (`empty` first-run, `scanning` mid-flight, `settin
   - **Search 2.0:** Unified top Search bar (`CONTENT`/`NAME` + `ext:`/`*.ext` + `.* REGEX`) + conditional 1-row Regex Quick-Cheat strip + wide streaming Match Drawer + Match-Centered Live Dossier.
   - **Built-In Bash Terminal:** Full-width slide-up Bottom Bash Drawer (`` ` `` / `Ctrl+T`) backed by Git Bash → WSL → Linux `bash`, synced `cwd`, streaming ANSI output, `{path}`/`{dir}`/`{marked}` tokens, `Alt+!` fullscreen suspend handoff, and Bash-first `:` Command Bar.
 
+## 7. Folio v2.5 TUI Revamp (`tui-design 0.8.0` Audit & Upgrades — 2026-12-16)
+
+- **5×3 Adaptive Theme Roster (`src/folio/themes.py`, `t` / `Alt+T`):**
+  - Expanded from 3 palettes to **15 literal `Theme(...)` definitions** (`5` languages × `3` polarities: Dark, Light/physical counterpart, High-Contrast AAA `≥ 7.0:1`): **Corgi**, **Darkside**, **Ledger**, **Workbench (Slate)**, and **Blueprint**.
+  - Enforced Carbon 3-layer surface nesting (`$ground != $panel != $elevated`), WCAG AA (`≥ 4.5:1`) / HC AAA (`≥ 7.0:1`), `$border-control` (`≥ 3.0:1` / `4.5:1` HC), zero HLS grey-cliff, `≥ 20°` hue separation, and `Input > .input--placeholder { color: $dim; }` fixing Ledger Light placeholder legibility.
+  - `t` cycles design language preserving active polarity; `Alt+T` cycles Dark / Light / HC AAA with `Screen.hc-mode` heavy borders and focus-safe `:focus` rules.
+  - Hardened `render_bar()` (braille unlit track `"⣀"` instead of solid `"⣿"`, Law 3 microbar floor, Law 4 inked empty track).
+- **Dossier Visual Intelligence (`DATAVIZ.md` Tier S/M/L — `themes.py`, `preview.py`, `widgets.py`):**
+  - Upgraded folder `FORMAT PROFILE` with a 1-row 100% stacked composition bar (`render_stacked_composition`), double-coded categorical swatch + hue rows with `%` shares, and a bounded 500-node 30-day `ACTIVITY` sparkline (`render_recency_spark`).
+  - Added zero-extra-I/O binary byte-class & Shannon entropy inspection (`ByteProfile` / `render_byte_profile_bar`) showing `TXT / BIN / NUL` share bar and `H=…/8` verdict above binary hex dumps.
+- **Full-Canvas Pane Zoom (`Alt+Z`) & Live Telemetry Strip (`app.py`, `widgets.py`, `op_modals.py`):**
+  - Bound `Alt+Z` (keeping lowercase `z` as Zip/Extract) to zoom `#inspector`, `#tree`, `#explorer-right`, `#explorer-center`, `#pane-b`, or `#bash-drawer` to full canvas, showing a high-contrast `ZOOM` pill (`$ground on $warn`) and elevating zoomed `#inspector` to Tier L (`16`-byte wide hex on `120×34`). First `Esc` cleanly unzooms before clearing filters or closing the Bash drawer.
+  - Added bounded `deque(maxlen=12)` event-driven live telemetry strip (`● LIVE {LABEL} {sparkline} {count:,}`) on `EventLog` during active `SCAN`, `SEARCH`, `CONTENT`, and `FIND` jobs (zero new timers, narrow 1-cell glyphs).
+- **Compare Screen Upgrade (`compare_widgets.py`, `compare_screen.py`):**
+  - Added 1-row double-coded **Diff Composition Bar** (`COMP` row in `CompareHeaderBar`, keeping clickable lines 0–1 hit-tests intact), **diverging size-delta indicators** (`+N B ▲` / `-N B ▼`) in `CompareFolderTable` without changing `compute_folder_columns`, `Alt+Z` full-canvas Compare diff zoom, and `:focus` accent rails on `#cmp-folder-table`, `#cmp-file-view`, and `#cmp-filter-input` (resolving `TUI-RUN-FOC-02`).
+- **Component, Modal, Chip & Empty-State Remediation (`PATTERNS-02..08`):**
+  - Added segment-aware `middle_clip_path(path, width)` across TopBar, Workbench, Explorer, Dual Pane B, Dossier, Cockpit, and Bash Drawer headers.
+  - Upgraded empty and 0-hit states to structured 3-part recovery cards (`○ Title` + cause + 1-key recovery hints).
+  - Elevated `TrashConfirmModal` to destructive `variant="error"` with Tier-1 `Screen.CSS` (`border: heavy $alert`, `#op-scroll:focus` rail, bold `$ground on $alert` CTA) and `[D]` destructive chip styling in `DossierInspector`.
+  - Unified `CompareExportModal` radio glyphs (`●` / `○`) across `Format` and `Scope` and calmed unchecked `Inline` checkbox from `$warn` to neutral `$ink on $elevated`.
+
+
 

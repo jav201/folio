@@ -1107,7 +1107,7 @@ class CompareExportModal(ModalScreen[ExportResult | None]):
             if active:
                 style = f"bold {pal['ground']} on {pal['accent']}"
             elif disabled:
-                style = str(pal["track"])
+                style = str(pal["dim"])
             else:
                 style = str(pal["ink"])
             mark = "●" if active else "○"
@@ -1121,22 +1121,22 @@ class CompareExportModal(ModalScreen[ExportResult | None]):
         if has_folder:
             for sc_val, sc_lbl in (("diff_only", "DIFF ONLY"), ("all", "ALL ROWS")):
                 active = self.scope == sc_val
-                style = f"bold {pal['ground']} on {pal['source']}" if active else str(pal["dim"])
-                mark = "[●]" if active else "[ ]"
+                style = f"bold {pal['ground']} on {pal['source']}" if active else str(pal["ink"])
+                mark = "●" if active else "○"
                 scope_txt.append(f" {mark} {sc_lbl} ", style=style)
                 scope_txt.append(" ")
         else:
-            scope_txt.append(" [●] SINGLE FILE ", style=f"bold {pal['source']}")
+            scope_txt.append(" ● SINGLE FILE ", style=f"bold {pal['source']}")
         self.query_one("#cmp-export-scope", Static).update(scope_txt)
 
         inl_txt = Text(no_wrap=True, overflow="crop")
         inl_txt.append("Inline (i):    ", style=str(pal["dim"]))
         if self.fmt == "csv":
-            inl_txt.append(" [ ] N/A FOR CSV ", style=str(pal["dim"]))
+            inl_txt.append(" [ ] N/A for CSV ", style=f"{pal['dim']} on {pal['panel']}")
         elif self.include_inline_diffs:
-            inl_txt.append(" [x] Embed intra-line diffs ", style=f"bold {pal['ground']} on {pal['ready']}")
+            inl_txt.append(" [✓] Embed intra-line diffs ", style=f"bold {pal['ground']} on {pal['ready']}")
         else:
-            inl_txt.append(" [ ] Embed intra-line diffs ", style=f"bold {pal['ground']} on {pal['warn']}")
+            inl_txt.append(" [ ] Embed intra-line diffs ", style=f"{pal['ink']} on {pal['elevated']}")
         self.query_one("#cmp-export-inline", Static).update(inl_txt)
 
     def action_select_fmt(self, fmt: str) -> None:
@@ -1600,17 +1600,21 @@ class CompareScreen(ModalScreen[bool]):
     DEFAULT_CSS = """
     CompareScreen { align: center middle; }
     #cmp-root { width: 100%; height: 100%; }
-    #cmp-header { height: 2; width: 100%; }
+    #cmp-header { height: auto; min-height: 2; max-height: 3; width: 100%; }
     #cmp-filter-row { height: 1; width: 100%; }
     #cmp-filter-lbl { width: auto; height: 1; }
     #cmp-filter-input { width: 1fr; height: 1; border: none; }
+    #cmp-filter-input:focus { background: $selected; border-left: heavy $accent; }
     #cmp-folder-table { width: 100%; height: 1fr; }
+    #cmp-folder-table:focus { border-left: heavy $accent; }
     #cmp-file-view { width: 100%; height: 1fr; }
+    #cmp-file-view:focus { border-left: heavy $accent; }
     #cmp-footer { height: 1; width: 100%; }
     .hidden { display: none; }
     """
     BINDINGS = [
         Binding("escape", "escape_back", "Back / Close"),
+        Binding("alt+z", "toggle_diff_zoom", "Zoom", show=False),
         Binding("greater_than_sign", "copy_side('left_to_right')", "Copy L->R", show=False),
         Binding("less_than_sign", "copy_side('right_to_left')", "Copy R->L", show=False),
         Binding("right_square_bracket", "step_diff('next')", "Next diff", show=False),
@@ -1696,6 +1700,7 @@ class CompareScreen(ModalScreen[bool]):
 
         self._progress_subtitle: str = ""
         self._status_notice: str = ""
+        self.diff_zoomed: bool = False
 
     def compose(self) -> ComposeResult:
         with Vertical(id="cmp-root"):
@@ -1847,6 +1852,7 @@ class CompareScreen(ModalScreen[bool]):
                 ("m", "Mode"),
                 (">", "L→R"),
                 ("<", "R→L"),
+                ("Alt+Z", "Zoom"),
                 ("r", "Refresh"),
                 ("E", "Export"),
                 ("Esc", "Cancel" if self._folder_busy else "Close"),
@@ -1864,6 +1870,7 @@ class CompareScreen(ModalScreen[bool]):
                     ("PgUp/Dn", "64KB"),
                     ("]/[", "Diff"),
                     ("h", "Text"),
+                    ("Alt+Z", "Zoom"),
                     ("E", "Export"),
                     ("Esc", esc_lbl),
                 ]
@@ -1874,6 +1881,7 @@ class CompareScreen(ModalScreen[bool]):
                     ("u", "Unified"),
                     ("h", "Hex"),
                     ("w/i/l", "Opts"),
+                    ("Alt+Z", "Zoom"),
                     (">", "L→R"),
                     ("<", "R→L"),
                     ("E", "Export"),
@@ -2016,7 +2024,38 @@ class CompareScreen(ModalScreen[bool]):
 
     # --- File & Hex Diff Lifecycle (R-CMPU-006, R-CMPU-007, R-CMPU-008) ---
 
+    def _set_diff_zoom(self, enabled: bool) -> None:
+        if self._screen_closed or self._closed or not self.is_attached:
+            self.diff_zoomed = bool(enabled)
+            return
+        self.diff_zoomed = bool(enabled)
+        header = self.query_one("#cmp-header", CompareHeaderBar)
+        filter_row = self.query_one("#cmp-filter-row", Horizontal)
+        footer = self.query_one("#cmp-footer", Static)
+        table = self.query_one("#cmp-folder-table", CompareFolderTable)
+        file_view = self.query_one("#cmp-file-view", CompareFileDiffView)
+        table.zoomed = self.diff_zoomed
+        file_view.zoomed = self.diff_zoomed
+        header.set_class(self.diff_zoomed, "hidden")
+        footer.set_class(self.diff_zoomed, "hidden")
+        if self.diff_zoomed:
+            filter_row.add_class("hidden")
+        if self.active_view == "file":
+            file_view.refresh()
+        else:
+            table.refresh()
+        if not self.diff_zoomed:
+            self._refresh_header()
+            self._refresh_footer()
+
+    def action_toggle_diff_zoom(self) -> None:
+        if self._screen_closed or self._closed or isinstance(self.focused, Input):
+            return
+        self._set_diff_zoom(not self.diff_zoomed)
+
     def _enter_file_view(self) -> None:
+        if self.diff_zoomed:
+            self._set_diff_zoom(False)
         self.active_view = "file"
         self.query_one("#cmp-filter-row", Horizontal).add_class("hidden")
         self.query_one("#cmp-folder-table", CompareFolderTable).add_class("hidden")
@@ -2027,6 +2066,8 @@ class CompareScreen(ModalScreen[bool]):
         self._refresh_footer()
 
     def _return_to_folder_view(self) -> None:
+        if self.diff_zoomed:
+            self._set_diff_zoom(False)
         for ev in (self._file_cancel, self._hex_cancel):
             if ev is not None:
                 ev.set()
@@ -2803,6 +2844,11 @@ class CompareScreen(ModalScreen[bool]):
             self.query_one("#cmp-folder-table", CompareFolderTable).focus()
             self._refresh_header()
             self._refresh_footer()
+            return
+
+        # 1b. Restore full-canvas Compare zoom without cancelling or dismissing
+        if self.diff_zoomed:
+            self._set_diff_zoom(False)
             return
 
         # 2. Cooperatively cancel any active background worker without closing screen

@@ -1,9 +1,11 @@
 """Bounded, streaming read-only file previewer (text head/tail + binary hex/strings)."""
 from __future__ import annotations
 
+import math
 import os
 import re
 import zipfile
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
@@ -37,6 +39,61 @@ _PRINTABLE_ASCII_RE = re.compile(rb"[ -~]{4,40}")
 
 
 @dataclass(frozen=True, slots=True)
+class ByteProfile:
+    """Zero-extra-I/O byte-class & Shannon entropy summary of a binary sample."""
+
+    sample_bytes: int
+    printable_pct: float
+    nul_pct: float
+    high_pct: float
+    entropy: float
+    verdict: str  # "ZERO/PAD" | "PACKED/ENC" | "TEXT-LIKE" | "STRUCTURED" | "BINARY"
+
+
+def compute_byte_profile(sample: bytes) -> ByteProfile | None:
+    """Compute printable/NUL/binary composition and Shannon entropy (0..8 bits/byte)."""
+    n = len(sample)
+    if n == 0:
+        return None
+    counts = Counter(sample)
+    nul_n = counts.get(0, 0)
+    printable_n = sum(
+        c for b, c in counts.items() if (32 <= b < 127) or b in (9, 10, 13)
+    )
+    high_n = max(0, n - nul_n - printable_n)
+
+    entropy = 0.0
+    for c in counts.values():
+        p = c / n
+        entropy -= p * math.log2(p)
+    entropy = max(0.0, min(8.0, round(entropy, 2)))
+
+    printable_pct = round(printable_n / n * 100.0, 1)
+    nul_pct = round(nul_n / n * 100.0, 1)
+    high_pct = round(high_n / n * 100.0, 1)
+
+    if nul_pct >= 60.0:
+        verdict = "ZERO/PAD"
+    elif entropy >= 7.2:
+        verdict = "PACKED/ENC"
+    elif printable_pct >= 70.0:
+        verdict = "TEXT-LIKE"
+    elif entropy < 4.5:
+        verdict = "STRUCTURED"
+    else:
+        verdict = "BINARY"
+
+    return ByteProfile(
+        sample_bytes=n,
+        printable_pct=printable_pct,
+        nul_pct=nul_pct,
+        high_pct=high_pct,
+        entropy=entropy,
+        verdict=verdict,
+    )
+
+
+@dataclass(frozen=True, slots=True)
 class FilePreview:
     kind: str  # "text" | "binary" | "empty" | "cloud" | "encrypted" | "link" | "error"
     encoding: str
@@ -46,6 +103,7 @@ class FilePreview:
     strings: tuple[str, ...] = ()
     note: str = ""
     truncated: bool = False
+    byte_profile: ByteProfile | None = None
 
 
 def _is_binary_sample(sample: bytes) -> bool:
@@ -279,6 +337,7 @@ def read_file_preview(
             strings=strings,
             note=f"Bounded hex dump (first {min(size, hex_cap)} of {size:,} B)",
             truncated=size > hex_cap,
+            byte_profile=compute_byte_profile(head_raw),
         )
 
     head_text, enc = _decode_text(head_raw)
