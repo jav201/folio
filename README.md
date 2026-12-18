@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/folio-logo.png" width="152" alt="folio pixel-art logo — a running amber folder wearing glasses" />
+  <img src="docs/assets/folio-logo.gif" width="152" alt="folio animated pixel-art logo — a running amber folder wearing glasses" />
 </p>
 
 <h1 align="center">folio</h1>
