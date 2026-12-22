@@ -2139,6 +2139,7 @@ class DossierInspector(VerticalScroll):
         prev_w = self._last_resize_width
         self._last_resize_width = new_w
         if self._inspect_chip_span is not None:
+            self._sync_inspect_chip_span()
             self.call_after_refresh(self._sync_inspect_chip_span)
         if prev_w <= 0 or new_w <= 0 or new_w == prev_w:
             return
@@ -2217,6 +2218,7 @@ class DossierInspector(VerticalScroll):
         *,
         plugin_dossier: DossierPluginResult | None = None,
         plugin_match: LoadedPlugin | None = None,
+        pending: bool = False,
     ) -> None:
         self.query_one("#inspector-body", Static).update(
             self._build_text(
@@ -2224,9 +2226,11 @@ class DossierInspector(VerticalScroll):
                 preview,
                 plugin_dossier=plugin_dossier,
                 plugin_match=plugin_match,
+                pending=pending,
             )
         )
         if self._inspect_chip_span is not None:
+            self._sync_inspect_chip_span()
             self.call_after_refresh(self._sync_inspect_chip_span)
 
     def update_explorer_view(
@@ -2266,6 +2270,7 @@ class DossierInspector(VerticalScroll):
             )
         )
         if self._inspect_chip_span is not None:
+            self._sync_inspect_chip_span()
             self.call_after_refresh(self._sync_inspect_chip_span)
 
     def on_click(self, event: events.Click) -> None:
@@ -2633,6 +2638,8 @@ class DossierInspector(VerticalScroll):
             return out
 
         if pending:
+            if plugin_match is not None:
+                self._append_plugin_dossier(out, None, plugin_match, w, pal)
             out.append("Reading bounded preview…\n", style=str(pal["dim"]))
             return out
         if not self._append_plugin_dossier(out, plugin_dossier, plugin_match, w, pal):
@@ -2646,6 +2653,7 @@ class DossierInspector(VerticalScroll):
         *,
         plugin_dossier: DossierPluginResult | None = None,
         plugin_match: LoadedPlugin | None = None,
+        pending: bool = False,
     ) -> Text:
         self._inspect_chip_span = None
         app: FolioApp = self.app  # type: ignore[assignment]
@@ -2782,6 +2790,11 @@ class DossierInspector(VerticalScroll):
             out.append("\n")
 
         allow_plugin = (not entry.is_link) and (entry.state not in {"denied", "offline"})
+        if pending:
+            if allow_plugin and plugin_match is not None:
+                self._append_plugin_dossier(out, None, plugin_match, w, pal)
+            out.append("Reading bounded preview…\n", style=str(pal["dim"]))
+            return out
         if not (allow_plugin and self._append_plugin_dossier(out, plugin_dossier, plugin_match, w, pal)):
             self._append_preview_body(out, preview, w, pal, big)
         return out
