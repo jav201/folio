@@ -2117,6 +2117,7 @@ class _DossierBody(Static):
     def on_resize(self, _event: events.Resize) -> None:
         sync_fn = getattr(self.parent, "_sync_inspect_chip_span", None)
         if callable(sync_fn):
+            sync_fn()
             self.call_after_refresh(sync_fn)
 
 
@@ -2131,14 +2132,31 @@ class DossierInspector(VerticalScroll):
 
     def __init__(self, *children, **kwargs) -> None:
         super().__init__(*children, **kwargs)
-        self._inspect_chip_span: tuple[int, int, int] | None = None
+        self._inspect_chip_span_raw: tuple[int, int, int] | None = None
+        self._inspect_chip_sync_w: int = 0
         self._last_resize_width: int = 0
+
+    @property
+    def _inspect_chip_span(self) -> tuple[int, int, int] | None:
+        if self._inspect_chip_span_raw is not None:
+            try:
+                bw = self.query_one("#inspector-body", Static).content_size.width
+            except Exception:
+                bw = 0
+            if bw > 0 and bw != self._inspect_chip_sync_w:
+                self._sync_inspect_chip_span()
+        return self._inspect_chip_span_raw
+
+    @_inspect_chip_span.setter
+    def _inspect_chip_span(self, value: tuple[int, int, int] | None) -> None:
+        self._inspect_chip_span_raw = value
+        self._inspect_chip_sync_w = 0
 
     def on_resize(self, _event: events.Resize) -> None:
         new_w = self.size.width
         prev_w = self._last_resize_width
         self._last_resize_width = new_w
-        if self._inspect_chip_span is not None:
+        if self._inspect_chip_span_raw is not None:
             self._sync_inspect_chip_span()
             self.call_after_refresh(self._sync_inspect_chip_span)
         if prev_w <= 0 or new_w <= 0 or new_w == prev_w:
@@ -2150,11 +2168,12 @@ class DossierInspector(VerticalScroll):
 
     def _sync_inspect_chip_span(self) -> None:
         """Reconcile `_inspect_chip_span` against post-layout rendered strips (scrollbar/wrap safe)."""
-        if self._inspect_chip_span is None:
+        if self._inspect_chip_span_raw is None:
             return
         try:
             if not self.display:
-                self._inspect_chip_span = None
+                self._inspect_chip_span_raw = None
+                self._inspect_chip_sync_w = 0
                 return
             body = self.query_one("#inspector-body", Static)
             bw = body.content_size.width
@@ -2162,7 +2181,8 @@ class DossierInspector(VerticalScroll):
         except Exception:
             return
         if bw <= 0 or bh <= 0:
-            self._inspect_chip_span = None
+            self._inspect_chip_span_raw = None
+            self._inspect_chip_sync_w = 0
             return
         for y in range(bh):
             try:
@@ -2186,9 +2206,11 @@ class DossierInspector(VerticalScroll):
                     x1 = x + seg_w
                 x += seg_w
             if x0 is not None and x1 > x0:
-                self._inspect_chip_span = (y, x0, x1)
+                self._inspect_chip_span_raw = (y, x0, x1)
+                self._inspect_chip_sync_w = bw
                 return
-        self._inspect_chip_span = None
+        self._inspect_chip_span_raw = None
+        self._inspect_chip_sync_w = bw
 
     def action_explorer_open(self) -> None:
         app: FolioApp = self.app  # type: ignore[assignment]
